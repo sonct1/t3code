@@ -66,6 +66,8 @@ import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
   type BulkEligibilityResult,
+  buildHierarchicalGroupOptions,
+  expandGroupFilterIds,
   filterBulkEligibleThreads,
   formatTimeFilterChip,
   getGroupContainerStyle,
@@ -219,6 +221,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     toggleGroupCollapsed,
     reorderGroup,
     moveGroup,
+    setGroupParent,
     setGroupAutoPatterns,
     assignThreadToGroup,
     createLabel,
@@ -237,6 +240,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupParentId, setNewGroupParentId] = useState<string>("");
   const [newThreadModal, setNewThreadModal] = useState<{
     open: boolean;
     parentKey: string | null;
@@ -525,9 +529,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       return false;
     }
     if (filters.groupIds.length > 0) {
+      const expanded = expandGroupFilterIds(filters.groupIds, groups);
       const gid = groupOfThread.get(t.key) ?? null;
-      const matchesUngrouped = gid === null && filters.groupIds.includes("ungrouped");
-      const matchesGroup = gid !== null && filters.groupIds.includes(gid);
+      const matchesUngrouped = gid === null && expanded.has("ungrouped");
+      const matchesGroup = gid !== null && expanded.has(gid);
       if (!matchesUngrouped && !matchesGroup) return false;
     }
     if (filters.labelIds.length > 0) {
@@ -617,22 +622,48 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     [filteredThreads, pinnedKeySet, workingKeySet, effectiveParentOf],
   );
 
-  // Groups preserve user-defined order (supports drag-and-drop & up/down reordering)
+  const topLevelGroups = useMemo(
+    () => groups.filter((g) => !g.parentGroupId),
+    [groups],
+  );
+
+  const hierarchicalGroupOptions = useMemo(
+    () => buildHierarchicalGroupOptions(groups),
+    [groups],
+  );
+
+  // Top-level groups with nested 1-level subgroups (preserving user-defined order)
   const sortedGroupSections = useMemo(() => {
-    return groups
+    const topIds = new Set(topLevelGroups.map((g) => g.id));
+    const subsByParent = new Map<string, typeof groups>();
+    const orphans: typeof groups = [];
+    for (const g of groups) {
+      if (!g.parentGroupId) continue;
+      if (topIds.has(g.parentGroupId)) {
+        const list = subsByParent.get(g.parentGroupId) ?? [];
+        list.push(g);
+        subsByParent.set(g.parentGroupId, list);
+      } else {
+        orphans.push(g);
+      }
+    }
+    return [...topLevelGroups, ...orphans]
       .map((g) => {
         const roots = remainingRootThreads.filter((t) => groupOfThread.get(t.key) === g.id);
-        const latestMs = roots.reduce((max, t) => {
-          const childMax = (childrenByParent.get(t.key) ?? []).reduce(
-            (cm, c) => Math.max(cm, c.updatedAtMs),
-            t.updatedAtMs,
-          );
-          return Math.max(max, childMax);
-        }, 0);
-        return { group: g, roots, latestMs };
+        const subgroups = (subsByParent.get(g.id) ?? [])
+          .map((sub) => {
+            const subRoots = remainingRootThreads.filter(
+              (t) => groupOfThread.get(t.key) === sub.id,
+            );
+            return { group: sub, roots: subRoots };
+          })
+          .filter((s) => s.roots.length > 0 || activeFilterCount === 0);
+        const totalCount =
+          roots.length + subgroups.reduce((sum, s) => sum + s.roots.length, 0);
+        return { group: g, roots, subgroups, totalCount };
       })
-      .filter((s) => s.roots.length > 0 || activeFilterCount === 0);
-  }, [groups, remainingRootThreads, groupOfThread, childrenByParent, activeFilterCount]);
+      .filter((s) => s.totalCount > 0 || activeFilterCount === 0);
+  }, [groups, topLevelGroups, remainingRootThreads, groupOfThread, activeFilterCount]);
 
   const ungroupedRoots = useMemo(
     () => remainingRootThreads.filter((t) => !groupOfThread.has(t.key)),
@@ -1486,7 +1517,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               pluralNoun="groups"
               options={[
                 { id: "ungrouped", label: "Ungrouped" },
-                ...groups.map((g) => ({ id: g.id, label: g.name, dotColor: g.color })),
+                ...hierarchicalGroupOptions,
               ]}
               selectedIds={filters.groupIds}
               onToggle={(id) => toggleArrayFilter("groupIds", id)}
@@ -1796,38 +1827,56 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
 
             {newGroupOpen ? (
-              <div className="mx-1.5 flex gap-1">
-                <input
-                  type="text"
-                  autoFocus
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newGroupName.trim()) {
-                      createGroup(newGroupName);
+              <div className="mx-1.5 space-y-1">
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && newGroupName.trim()) {
+                        createGroup(newGroupName, newGroupParentId || null);
+                        setNewGroupName("");
+                        setNewGroupParentId("");
+                        setNewGroupOpen(false);
+                      }
+                    }}
+                    placeholder={newGroupParentId ? "Subgroup name…" : "Group name…"}
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newGroupName.trim()) return;
+                      createGroup(newGroupName, newGroupParentId || null);
                       setNewGroupName("");
+                      setNewGroupParentId("");
                       setNewGroupOpen(false);
-                    }
-                  }}
-                  placeholder="Group name…"
-                  className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-[11px]"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newGroupName.trim()) return;
-                    createGroup(newGroupName);
-                    setNewGroupName("");
-                    setNewGroupOpen(false);
-                  }}
-                  className="rounded bg-primary px-2 py-1 text-[10.5px] font-medium text-primary-foreground"
-                >
-                  Add
-                </button>
+                    }}
+                    className="rounded bg-primary px-2 py-1 text-[10.5px] font-medium text-primary-foreground"
+                  >
+                    Add
+                  </button>
+                </div>
+                {topLevelGroups.length > 0 ? (
+                  <select
+                    value={newGroupParentId}
+                    onChange={(e) => setNewGroupParentId(e.target.value)}
+                    className="w-full rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  >
+                    <option value="">Top-level group</option>
+                    {topLevelGroups.map((pg) => (
+                      <option key={pg.id} value={pg.id}>
+                        Subgroup inside {pg.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
               </div>
             ) : null}
 
-            {sortedGroupSections.map(({ group, roots }, groupIndex) => (
+            {sortedGroupSections.map(({ group, roots, subgroups, totalCount }, groupIndex) => (
               <div
                 key={group.id}
                 onDragOver={(e) => {
@@ -1850,7 +1899,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setDraggingGroupId(null);
                     setDropTarget(null);
                     if (draggedGrp !== group.id) {
-                      reorderGroup(draggedGrp, group.id);
+                      const draggedObj = groups.find((g) => g.id === draggedGrp);
+                      if (draggedObj?.parentGroupId && draggedObj.parentGroupId !== group.id) {
+                        // Dragging a subgroup onto another top-level group moves it into that parent
+                        setGroupParent(draggedGrp, group.id);
+                        setStatusNotice(`Moved "${draggedObj.name}" into "${group.name}"`);
+                        setTimeout(() => setStatusNotice(null), 2200);
+                      } else if (!draggedObj?.parentGroupId) {
+                        reorderGroup(draggedGrp, group.id);
+                      }
                     }
                     return;
                   }
@@ -1902,7 +1959,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       {group.name}
                     </span>
                     <span className="text-[10px] font-medium text-foreground/65">
-                      {roots.length}
+                      {totalCount}
                     </span>
                   </button>
                   <button
@@ -1932,7 +1989,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         ? "text-amber-500 opacity-95 hover:opacity-100"
                         : "opacity-0 group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
                     )}
-                    title={`Group scratchpad notes for ${group.name}`}
+                    title={`Notes, auto-routing & parent settings for ${group.name}`}
                   >
                     <StickyNoteIcon className="size-3" />
                   </button>
@@ -1985,18 +2042,229 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-1 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
                       />
                     </div>
+                    {subgroups.length === 0 ? (
+                      <div>
+                        <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                          Parent group (nest inside another group):
+                        </div>
+                        <select
+                          value={group.parentGroupId ?? ""}
+                          onChange={(e) => setGroupParent(group.id, e.target.value || null)}
+                          className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-1 text-[10px] text-foreground/90"
+                        >
+                          <option value="">Top-level (standalone)</option>
+                          {topLevelGroups
+                            .filter((pg) => pg.id !== group.id)
+                            .map((pg) => (
+                              <option key={pg.id} value={pg.id}>
+                                Inside {pg.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
                 {!group.collapsed ? (
-                  <div className="space-y-0.5 py-0.5">
+                  <div className="space-y-1 py-0.5">
                     {roots.length > 0 ? (
-                      roots.map((t) => renderThreadRow(t, 0, true))
-                    ) : (
+                      <div className="space-y-0.5">
+                        {roots.map((t) => renderThreadRow(t, 0, true))}
+                      </div>
+                    ) : subgroups.length === 0 ? (
                       <div className="px-6 py-1 text-[10.5px] text-muted-foreground/60">
                         No idle threads in this group
                       </div>
-                    )}
+                    ) : null}
+
+                    {/* Nested 1-level Subgroups */}
+                    {subgroups.map(({ group: sub, roots: subRoots }, subIndex) => (
+                      <div
+                        key={sub.id}
+                        onDragOver={(e) => {
+                          if (!draggingKey && !draggingGroupId) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setDropTarget(
+                            draggingGroupId ? `reorder-group:${sub.id}` : `group:${sub.id}`,
+                          );
+                        }}
+                        onDragLeave={(e) => {
+                          e.stopPropagation();
+                          if (
+                            dropTarget === `group:${sub.id}` ||
+                            dropTarget === `reorder-group:${sub.id}`
+                          ) {
+                            setDropTarget(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const draggedGrp =
+                            e.dataTransfer.getData("text/t3-group-id") || draggingGroupId;
+                          if (draggedGrp) {
+                            setDraggingGroupId(null);
+                            setDropTarget(null);
+                            if (draggedGrp !== sub.id) {
+                              const draggedObj = groups.find((g) => g.id === draggedGrp);
+                              if (draggedObj && draggedObj.parentGroupId !== group.id) {
+                                setGroupParent(draggedGrp, group.id);
+                              }
+                              reorderGroup(draggedGrp, sub.id);
+                            }
+                            return;
+                          }
+                          const dragged =
+                            e.dataTransfer.getData("text/t3-thread-key") || draggingKey;
+                          setDraggingKey(null);
+                          setDropTarget(null);
+                          if (!dragged) return;
+                          assignThreadToGroup(dragged, sub.id);
+                          setStatusNotice(`Moved to "${sub.name}"`);
+                          setTimeout(() => setStatusNotice(null), 2200);
+                        }}
+                        style={getGroupContainerStyle(sub.color)}
+                        className={cn(
+                          "mx-1.5 overflow-hidden rounded-md border border-border/40 bg-background/40 transition-colors",
+                          dropTarget === `group:${sub.id}` &&
+                            "bg-primary/10 ring-1 ring-primary/60",
+                          dropTarget === `reorder-group:${sub.id}` &&
+                            "border-t-2 border-t-primary",
+                        )}
+                      >
+                        <div
+                          draggable
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            setDraggingGroupId(sub.id);
+                            e.dataTransfer.setData("text/t3-group-id", sub.id);
+                            e.dataTransfer.effectAllowed = "move";
+                          }}
+                          onDragEnd={() => {
+                            setDraggingGroupId(null);
+                            setDropTarget(null);
+                          }}
+                          style={getGroupHeaderStyle(sub.color)}
+                          className="group/subhdr flex cursor-grab items-center gap-1 px-1.5 py-0.5 active:cursor-grabbing"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleGroupCollapsed(sub.id)}
+                            className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                          >
+                            {sub.collapsed ? (
+                              <ChevronRightIcon className="size-2.5 text-foreground/70" />
+                            ) : (
+                              <ChevronDownIcon className="size-2.5 text-foreground/70" />
+                            )}
+                            <span
+                              className="size-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: sub.color }}
+                            />
+                            <span className="truncate text-[10.5px] font-semibold text-foreground">
+                              {sub.name}
+                            </span>
+                            <span className="text-[9.5px] font-medium text-foreground/65">
+                              {subRoots.length}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveGroup(sub.id, -1)}
+                            disabled={subIndex === 0}
+                            className="opacity-0 transition-opacity group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                            title="Move subgroup up"
+                          >
+                            <ArrowUpIcon className="size-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveGroup(sub.id, 1)}
+                            disabled={subIndex === subgroups.length - 1}
+                            className="opacity-0 transition-opacity group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                            title="Move subgroup down"
+                          >
+                            <ArrowDownIcon className="size-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleGroupNoteOpen(sub.id)}
+                            className={cn(
+                              "transition-opacity",
+                              groupNotes[sub.id]?.trim() || openGroupNotes[sub.id]
+                                ? "text-amber-500 opacity-95 hover:opacity-100"
+                                : "opacity-0 group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground",
+                            )}
+                            title={`Notes, auto-routing & promote/move settings for ${sub.name}`}
+                          >
+                            <StickyNoteIcon className="size-2.5" />
+                          </button>
+                        </div>
+
+                        {openGroupNotes[sub.id] ? (
+                          <div className="mx-1.5 my-1 space-y-1.5">
+                            <textarea
+                              value={groupNotes[sub.id] ?? ""}
+                              onChange={(e) => setGroupNote(sub.id, e.target.value)}
+                              rows={2}
+                              placeholder={`Notes for ${sub.name}…`}
+                              className="w-full resize-y rounded-md border border-border/60 bg-background/80 p-1 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                            />
+                            <div>
+                              <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                                Auto-route titles containing (comma-separated):
+                              </div>
+                              <input
+                                type="text"
+                                value={(sub.autoMatchPatterns ?? []).join(", ")}
+                                onChange={(e) =>
+                                  setGroupAutoPatterns(
+                                    sub.id,
+                                    e.target.value
+                                      .split(",")
+                                      .map((s) => s.trim())
+                                      .filter(Boolean),
+                                  )
+                                }
+                                placeholder="e.g. OmaFeed Daily Digest"
+                                className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-0.5 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                                Parent group (or promote to top-level):
+                              </div>
+                              <select
+                                value={sub.parentGroupId ?? ""}
+                                onChange={(e) => setGroupParent(sub.id, e.target.value || null)}
+                                className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-0.5 text-[10px] text-foreground/90"
+                              >
+                                <option value="">Top-level (promote to parent group)</option>
+                                {topLevelGroups.map((pg) => (
+                                  <option key={pg.id} value={pg.id}>
+                                    Inside {pg.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {!sub.collapsed ? (
+                          <div className="space-y-0.5 py-0.5">
+                            {subRoots.length > 0 ? (
+                              subRoots.map((t) => renderThreadRow(t, 0, true))
+                            ) : (
+                              <div className="px-4 py-1 text-[10px] text-muted-foreground/60">
+                                No threads in {sub.name}
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
                   </div>
                 ) : null}
               </div>
@@ -2200,9 +2468,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 >
                   <option value="">Move to group…</option>
                   <option value="__ungrouped__">Ungrouped</option>
-                  {groups.map((g) => (
+                  {hierarchicalGroupOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name}
+                      {g.label}
                     </option>
                   ))}
                 </select>
@@ -2620,7 +2888,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   Move to group
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {groups.map((g) => (
+                  {hierarchicalGroupOptions.map((g) => (
                     <button
                       key={g.id}
                       type="button"
@@ -2637,9 +2905,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     >
                       <span
                         className="size-1.5 rounded-full"
-                        style={{ backgroundColor: g.color }}
+                        style={{ backgroundColor: g.dotColor }}
                       />
-                      {g.name}
+                      {g.label}
                     </button>
                   ))}
                   {ctGroupId ? (

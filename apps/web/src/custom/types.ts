@@ -35,6 +35,8 @@ export interface CustomGroup {
   name: string;
   color: string;
   collapsed?: boolean;
+  /** Optional parent group id for 1-level subgroup nesting (null/undefined = top-level group). */
+  parentGroupId?: string | null;
   memberThreadKeys: string[];
   /** Case-insensitive title substrings (or /regex/) that auto-route unmatched threads into this group. */
   autoMatchPatterns?: string[];

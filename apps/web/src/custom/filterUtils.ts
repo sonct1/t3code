@@ -261,14 +261,19 @@ export function getGroupContainerStyle(hexColor: string): CSSProperties {
 
 /**
  * Matches a thread title against a group's autoMatchPatterns (case-insensitive substring,
- * or /pattern/ regex). Returns the first matching group id, or null.
+ * or /pattern/ regex). Subgroups are checked before top-level groups so specific subgroup
+ * rules (e.g. OmaFeed under Automations) win over broad parent rules.
  */
 export function resolveAutoGroupId(
   thread: Pick<CustomThreadItem, "title">,
   groups: readonly CustomGroup[],
 ): string | null {
   const titleLower = thread.title.toLowerCase();
-  for (const g of groups) {
+  const ordered = [
+    ...groups.filter((g) => Boolean(g.parentGroupId)),
+    ...groups.filter((g) => !g.parentGroupId),
+  ];
+  for (const g of ordered) {
     const patterns = g.autoMatchPatterns;
     if (!patterns || patterns.length === 0) continue;
     for (const raw of patterns) {
@@ -286,4 +291,54 @@ export function resolveAutoGroupId(
     }
   }
   return null;
+}
+
+/**
+ * Expands selected group filter ids so selecting a parent group also matches all of its subgroups.
+ */
+export function expandGroupFilterIds(
+  selectedGroupIds: readonly string[],
+  groups: readonly CustomGroup[],
+): Set<string> {
+  const expanded = new Set<string>(selectedGroupIds);
+  for (const g of groups) {
+    if (g.parentGroupId && expanded.has(g.parentGroupId)) {
+      expanded.add(g.id);
+    }
+  }
+  return expanded;
+}
+
+/**
+ * Returns groups ordered cleanly for dropdowns/menus: each top-level group followed
+ * immediately by its subgroups (prefixed with "↳ ").
+ */
+export function buildHierarchicalGroupOptions(
+  groups: readonly CustomGroup[],
+): Array<{ id: string; label: string; dotColor: string; isSubgroup: boolean }> {
+  const topLevel = groups.filter((g) => !g.parentGroupId);
+  const topIds = new Set(topLevel.map((g) => g.id));
+  const byParent = new Map<string, CustomGroup[]>();
+  const orphans: CustomGroup[] = [];
+  for (const g of groups) {
+    if (!g.parentGroupId) continue;
+    if (topIds.has(g.parentGroupId)) {
+      const list = byParent.get(g.parentGroupId) ?? [];
+      list.push(g);
+      byParent.set(g.parentGroupId, list);
+    } else {
+      orphans.push(g);
+    }
+  }
+  const out: Array<{ id: string; label: string; dotColor: string; isSubgroup: boolean }> = [];
+  for (const g of topLevel) {
+    out.push({ id: g.id, label: g.name, dotColor: g.color, isSubgroup: false });
+    for (const sub of byParent.get(g.id) ?? []) {
+      out.push({ id: sub.id, label: `↳ ${sub.name}`, dotColor: sub.color, isSubgroup: true });
+    }
+  }
+  for (const o of orphans) {
+    out.push({ id: o.id, label: o.name, dotColor: o.color, isSubgroup: false });
+  }
+  return out;
 }

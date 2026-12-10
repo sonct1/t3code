@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "../lib/utils";
+import { expandGroupFilterIds } from "./filterUtils";
 import type { CustomThreadItem } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
@@ -71,7 +72,11 @@ export function CustomTabBar() {
       .map((k) => threadByKey.get(k))
       .filter((t): t is CustomThreadItem => Boolean(t));
     if (spaceScopedTabs && activeGroup) {
-      return resolved.filter((t) => groupOfThread.get(t.key) === activeGroup.id);
+      const allowed = expandGroupFilterIds([activeGroup.id], groups);
+      return resolved.filter((t) => {
+        const gid = groupOfThread.get(t.key);
+        return gid ? allowed.has(gid) : false;
+      });
     }
     return resolved;
   }, [openTabKeys, threadByKey, spaceScopedTabs, activeGroup, groupOfThread]);

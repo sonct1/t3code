@@ -19,6 +19,8 @@ import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import {
   type BulkEligibilityResult,
+  buildHierarchicalGroupOptions,
+  expandGroupFilterIds,
   filterBulkEligibleThreads,
   getLabelBadgeStyle,
   matchesStatusFilter,
@@ -107,9 +109,10 @@ export function MissionControlBoard() {
         return false;
       }
       if (filters.groupIds.length > 0) {
+        const expanded = expandGroupFilterIds(filters.groupIds, groups);
         const gid = groupOfThread.get(t.key) ?? null;
-        const matchesUngrouped = gid === null && filters.groupIds.includes("ungrouped");
-        const matchesGroup = gid !== null && filters.groupIds.includes(gid);
+        const matchesUngrouped = gid === null && expanded.has("ungrouped");
+        const matchesGroup = gid !== null && expanded.has(gid);
         if (!matchesUngrouped && !matchesGroup) return false;
       }
       const tLabelIds = effectiveLabelsOfThread.get(t.key) ?? [];
@@ -297,7 +300,7 @@ export function MissionControlBoard() {
             pluralNoun="groups"
             options={[
               { id: "ungrouped", label: "Ungrouped" },
-              ...groups.map((g) => ({ id: g.id, label: g.name, dotColor: g.color })),
+              ...buildHierarchicalGroupOptions(groups),
             ]}
             selectedIds={filters.groupIds}
             onToggle={(id) => toggleArrayFilter("groupIds", id)}

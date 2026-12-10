@@ -102,11 +102,12 @@ interface CustomWorkspaceState {
   setCustomHours: (raw: string) => void;
   resetFilters: () => void;
 
-  createGroup: (name: string) => string;
+  createGroup: (name: string, parentGroupId?: string | null) => string;
   deleteGroup: (groupId: string) => void;
   toggleGroupCollapsed: (groupId: string) => void;
   reorderGroup: (fromId: string, toId: string) => void;
   moveGroup: (groupId: string, delta: -1 | 1) => void;
+  setGroupParent: (groupId: string, parentGroupId: string | null) => void;
   setGroupAutoPatterns: (groupId: string, patterns: string[]) => void;
   assignThreadToGroup: (threadKey: string, groupId: string | null) => void;
 
@@ -271,23 +272,31 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
 
       resetFilters: () => set({ filters: { ...DEFAULT_FILTERS } }),
 
-      createGroup: (name) => {
+      createGroup: (name, parentGroupId = null) => {
         const trimmed = name.trim();
         if (!trimmed) return "";
         const id = `grp-${Date.now().toString(36)}`;
         const color = GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#0284c7";
+        const newGroup: CustomGroup = {
+          id,
+          name: trimmed,
+          color,
+          collapsed: false,
+          parentGroupId: parentGroupId ?? null,
+          memberThreadKeys: [],
+        };
         set((state) => ({
-          groups: [
-            { id, name: trimmed, color, collapsed: false, memberThreadKeys: [] },
-            ...state.groups,
-          ],
+          groups: parentGroupId ? [...state.groups, newGroup] : [newGroup, ...state.groups],
         }));
         return id;
       },
 
       deleteGroup: (groupId) =>
         set((state) => ({
-          groups: state.groups.filter((g) => g.id !== groupId),
+          // Promote any subgroups of a deleted parent to top-level rather than orphaning them
+          groups: state.groups
+            .filter((g) => g.id !== groupId)
+            .map((g) => (g.parentGroupId === groupId ? { ...g, parentGroupId: null } : g)),
           filters: {
             ...state.filters,
             groupIds: state.filters.groupIds.filter((id) => id !== groupId),
@@ -316,14 +325,41 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
 
       moveGroup: (groupId, delta) =>
         set((state) => {
-          const idx = state.groups.findIndex((g) => g.id === groupId);
-          const targetIdx = idx + delta;
-          if (idx < 0 || targetIdx < 0 || targetIdx >= state.groups.length) return state;
+          const target = state.groups.find((g) => g.id === groupId);
+          if (!target) return state;
+          const parentKey = target.parentGroupId ?? null;
+          // Move among siblings with the same parentGroupId
+          const siblingIndices = state.groups
+            .map((g, i) => ((g.parentGroupId ?? null) === parentKey ? i : -1))
+            .filter((i) => i >= 0);
+          const pos = siblingIndices.indexOf(state.groups.indexOf(target));
+          const swapPos = pos + delta;
+          if (pos < 0 || swapPos < 0 || swapPos >= siblingIndices.length) return state;
+          const idxA = siblingIndices[pos]!;
+          const idxB = siblingIndices[swapPos]!;
           const next = [...state.groups];
-          const [moved] = next.splice(idx, 1);
-          if (!moved) return state;
-          next.splice(targetIdx, 0, moved);
+          const tmp = next[idxA]!;
+          next[idxA] = next[idxB]!;
+          next[idxB] = tmp;
           return { groups: next };
+        }),
+
+      setGroupParent: (groupId, parentGroupId) =>
+        set((state) => {
+          if (parentGroupId === groupId) return state;
+          // Enforce clean 1-level nesting: a group that already has subgroups cannot become a subgroup,
+          // and a subgroup cannot be chosen as a parent.
+          const hasChildren = state.groups.some((g) => g.parentGroupId === groupId);
+          if (parentGroupId && hasChildren) return state;
+          const targetParent = parentGroupId
+            ? state.groups.find((g) => g.id === parentGroupId)
+            : null;
+          if (targetParent?.parentGroupId) return state;
+          return {
+            groups: state.groups.map((g) =>
+              g.id === groupId ? { ...g, parentGroupId: parentGroupId ?? null } : g,
+            ),
+          };
         }),
 
       setGroupAutoPatterns: (groupId, patterns) =>
