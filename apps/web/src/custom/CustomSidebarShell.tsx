@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   ArchiveIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   BookmarkIcon,
   StickyNoteIcon,
   ArrowRightLeftIcon,
@@ -10,6 +12,7 @@ import {
   BellOffIcon,
   FolderInputIcon,
   MailOpenIcon,
+  PanelTopIcon,
   PencilIcon,
   RefreshCwIcon,
   Trash2Icon,
@@ -38,9 +41,14 @@ import {
   XIcon,
 } from "lucide-react";
 
-import { useConnectedEnvironmentIds, useEnvironments } from "../state/environments";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { openThreadPopout } from "../threadPopoutStore";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
@@ -52,20 +60,19 @@ import ThreadSidebar from "../components/Sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { createInitialDemoEnvironments } from "./demoData";
+import {
+  getGroupContainerStyle,
+  getGroupHeaderStyle,
+  getLabelBadgeStyle,
+  matchesStatusFilter,
+  resolveTimeWindowMs,
+} from "./filterUtils";
 import type {
   CustomEnvironmentItem,
   CustomThreadItem,
   CustomThreadStatus,
-  TimeWindowFilter,
 } from "./types";
 import { useCustomWorkspaceStore } from "./workspaceStore";
-
-const TIME_WINDOW_MS: Record<Exclude<TimeWindowFilter, "all">, number> = {
-  "1h": 60 * 60_000,
-  "6h": 6 * 60 * 60_000,
-  "24h": 24 * 60 * 60_000,
-  "7d": 7 * 24 * 60 * 60_000,
-};
 
 function formatRelativeTime(ms: number): string {
   const diff = Math.max(0, Date.now() - ms);
@@ -145,6 +152,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     reportFailure: false,
   });
   const location = useLocation();
+  const {
+    activeDraftThread,
+    activeThread,
+    defaultProjectRef,
+    handleNewThread,
+  } = useHandleNewThread();
+
+  const startNativeNewThread = () => {
+    const targetRef =
+      (activeThread ? scopeProjectRef(activeThread.environmentId, activeThread.projectId) : null) ??
+      (activeDraftThread
+        ? scopeProjectRef(activeDraftThread.environmentId, activeDraftThread.projectId)
+        : null) ??
+      defaultProjectRef;
+    if (targetRef) {
+      void handleNewThread(targetRef);
+    } else {
+      setStatusNotice("No project available for new thread");
+      setTimeout(() => setStatusNotice(null), 2400);
+    }
+  };
 
   const {
     sidebarMode,
@@ -174,9 +202,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     setGroupNote,
     toggleGroupNoteOpen,
     setFilter,
+    toggleStatusFilter,
+    setCustomHours,
     resetFilters,
     createGroup,
     toggleGroupCollapsed,
+    reorderGroup,
+    moveGroup,
     assignThreadToGroup,
     createLabel,
     toggleThreadLabel,
@@ -212,7 +244,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     y: number;
   } | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [draggingGroupId, setDraggingGroupId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState("");
+  const [renameModal, setRenameModal] = useState<{
+    threadKey: string;
+    environmentId: string;
+    threadId: string;
+    isDemo: boolean;
+    value: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -229,6 +271,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   }, [contextMenu]);
 
   const realEnvironments = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const connectedEnvIds = useConnectedEnvironmentIds();
   const realProjects = useProjects();
   const realShells = useThreadShells();
@@ -236,17 +279,29 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const showDemo = demoMode;
 
   const environments: CustomEnvironmentItem[] = useMemo(() => {
-    const real: CustomEnvironmentItem[] = realEnvironments.environments.map((env) => ({
-      id: String(env.environmentId),
-      label: env.label || String(env.environmentId),
-      device: env.displayUrl || env.label || String(env.environmentId),
-      connected: connectedEnvIds.includes(env.environmentId),
-    }));
+    const primaryId = primaryEnvironmentId ? String(primaryEnvironmentId) : null;
+    const real: CustomEnvironmentItem[] = realEnvironments.environments.map((env) => {
+      const id = String(env.environmentId);
+      return {
+        id,
+        label: env.label || id,
+        device: env.displayUrl || env.label || id,
+        connected: connectedEnvIds.includes(env.environmentId),
+        isPrimary: primaryId !== null && id === primaryId,
+      };
+    });
+    real.sort((a, b) => {
+      if (a.isPrimary && !b.isPrimary) return -1;
+      if (!a.isPrimary && b.isPrimary) return 1;
+      if (a.connected && !b.connected) return -1;
+      if (!a.connected && b.connected) return 1;
+      return a.label.localeCompare(b.label);
+    });
     if (showDemo) {
       return [...real, ...createInitialDemoEnvironments()];
     }
     return real;
-  }, [realEnvironments, connectedEnvIds, showDemo]);
+  }, [realEnvironments, primaryEnvironmentId, connectedEnvIds, showDemo]);
 
   const envMap = useMemo(
     () => new Map(environments.map((e) => [e.id, e])),
@@ -271,9 +326,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         const env = envMap.get(envId);
         const nativeParentKey = s.delegatedFrom
           ? `${s.delegatedFrom.environmentId}:${s.delegatedFrom.threadId}`
-          : s.forkedFrom && "threadId" in s.forkedFrom
-            ? `${envId}:${s.forkedFrom.threadId}`
-            : null;
+          : s.lineage?.parentThreadId
+            ? `${envId}:${s.lineage.parentThreadId}`
+            : s.forkedFrom && "threadId" in s.forkedFrom
+              ? `${envId}:${s.forkedFrom.threadId}`
+              : null;
         const basePinned = Boolean(s.pinnedAt);
         const pinned = key in pinnedOverrides ? Boolean(pinnedOverrides[key]) : basePinned;
         return {
@@ -341,15 +398,55 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     return map;
   }, [allThreads, effectiveParentOf]);
 
+  // Direct + inherited group membership so nested child threads stay inside their parent's group
   const groupOfThread = useMemo(() => {
-    const map = new Map<string, string>();
+    const direct = new Map<string, string>();
     for (const g of groups) {
       for (const k of g.memberThreadKeys) {
-        map.set(k, g.id);
+        direct.set(k, g.id);
+      }
+    }
+    const resolved = new Map<string, string>(direct);
+    for (const t of allThreads) {
+      if (resolved.has(t.key)) continue;
+      let cur = effectiveParentOf.get(t.key);
+      const seen = new Set<string>([t.key]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const gid = direct.get(cur);
+        if (gid) {
+          resolved.set(t.key, gid);
+          break;
+        }
+        cur = effectiveParentOf.get(cur);
+      }
+    }
+    return resolved;
+  }, [groups, allThreads, effectiveParentOf]);
+
+  // Direct + inherited labels for nested child threads
+  const effectiveLabelsOfThread = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const t of allThreads) {
+      const own = threadLabels[t.key] ?? [];
+      if (own.length > 0) {
+        map.set(t.key, own);
+        continue;
+      }
+      let cur = effectiveParentOf.get(t.key);
+      const seen = new Set<string>([t.key]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const pLabels = threadLabels[cur];
+        if (pLabels && pLabels.length > 0) {
+          map.set(t.key, pLabels);
+          break;
+        }
+        cur = effectiveParentOf.get(cur);
       }
     }
     return map;
-  }, [groups]);
+  }, [allThreads, threadLabels, effectiveParentOf]);
 
   const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
 
@@ -368,15 +465,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     if (filters.projectId !== "all") n++;
     if (filters.groupId !== "all") n++;
     if (filters.labelId !== "all") n++;
-    if (filters.status !== "all") n++;
-    if (filters.timeWindow !== "all") n++;
+    if (filters.statuses.length > 0) n++;
+    if (resolveTimeWindowMs(filters.timeWindow, filters.customHours) !== null) n++;
     return n;
   }, [filters]);
 
   const matchesFilter = (t: CustomThreadItem): boolean => {
-    if (filters.status === "all") {
+    if (filters.statuses.length === 0) {
       if (t.status === "archived") return false;
-    } else if (t.status !== filters.status) {
+    } else if (!matchesStatusFilter(t.status, filters.statuses)) {
       return false;
     }
     if (filters.environmentId !== "all" && t.environmentId !== filters.environmentId) {
@@ -391,16 +488,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       if (filters.groupId !== "ungrouped" && gid !== filters.groupId) return false;
     }
     if (filters.labelId !== "all") {
-      const tLabels = threadLabels[t.key] ?? [];
+      const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
       if (!tLabels.includes(filters.labelId)) return false;
     }
-    if (filters.timeWindow !== "all") {
-      const cutoff = Date.now() - TIME_WINDOW_MS[filters.timeWindow];
+    const windowMs = resolveTimeWindowMs(filters.timeWindow, filters.customHours);
+    if (windowMs !== null) {
+      const cutoff = Date.now() - windowMs;
       if (t.updatedAtMs < cutoff) return false;
     }
     if (filters.query.trim()) {
       const q = filters.query.trim().toLowerCase();
-      const tLabels = (threadLabels[t.key] ?? [])
+      const tLabels = (effectiveLabelsOfThread.get(t.key) ?? [])
         .map((id) => labelById.get(id)?.name ?? "")
         .join(" ");
       const grpName = groups.find((g) => g.id === groupOfThread.get(t.key))?.name ?? "";
@@ -434,13 +532,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     [filteredThreads, effectiveParentOf],
   );
 
-  const workingThreads = useMemo(
-    () =>
-      filteredThreads
-        .filter((t) => !t.pinned && t.status === "working")
-        .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
-    [filteredThreads],
-  );
+  const workingThreads = useMemo(() => {
+    const rawWorking = filteredThreads.filter((t) => !t.pinned && t.status === "working");
+    const rawSet = new Set(rawWorking.map((t) => t.key));
+    return rawWorking
+      .filter((t) => {
+        const parent = effectiveParentOf.get(t.key);
+        return !parent || !rawSet.has(parent);
+      })
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }, [filteredThreads, effectiveParentOf]);
 
   const workingKeySet = useMemo(() => new Set(workingThreads.map((t) => t.key)), [workingThreads]);
   const pinnedKeySet = useMemo(() => new Set(pinnedThreads.map((t) => t.key)), [pinnedThreads]);
@@ -456,9 +557,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     [filteredThreads, pinnedKeySet, workingKeySet, effectiveParentOf],
   );
 
-  // Groups sorted by most recent activity across their member threads
+  // Groups preserve user-defined order (supports drag-and-drop & up/down reordering)
   const sortedGroupSections = useMemo(() => {
-    const sections = groups
+    return groups
       .map((g) => {
         const roots = remainingRootThreads.filter((t) => groupOfThread.get(t.key) === g.id);
         const latestMs = roots.reduce((max, t) => {
@@ -470,9 +571,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         }, 0);
         return { group: g, roots, latestMs };
       })
-      .filter((s) => s.roots.length > 0 || activeFilterCount === 0)
-      .sort((a, b) => b.latestMs - a.latestMs);
-    return sections;
+      .filter((s) => s.roots.length > 0 || activeFilterCount === 0);
   }, [groups, remainingRootThreads, groupOfThread, childrenByParent, activeFilterCount]);
 
   const ungroupedRoots = useMemo(
@@ -520,8 +619,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     allCollapsibleKeys.some((k) => !collapsedSections[k]) ||
     groups.some((g) => !g.collapsed);
 
-  const openThread = (t: CustomThreadItem) => {
-    openTab(t.key);
+  const openThread = (t: CustomThreadItem, opts?: { asTab?: boolean }) => {
+    if (opts?.asTab) {
+      openTab(t.key);
+    }
     if (t.isDemo) {
       setSelectedDemoThreadKey(t.key);
       setStatusNotice(`Previewing "${t.title}" (${t.environmentLabel})`);
@@ -543,7 +644,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         environmentId: newThreadEnvId,
       });
     } else {
-      void router.navigate({ to: "/new" });
+      startNativeNewThread();
     }
     setNewThreadTitle("");
     setNewThreadModal({ open: false, parentKey: null, groupId: null });
@@ -557,11 +658,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   };
 
   const handleImport = () => {
-    const raw = window.prompt("Paste exported Custom Workspace JSON:");
-    if (!raw) return;
-    const ok = importConfigJson(raw);
-    setStatusNotice(ok ? "Imported workspace config" : "Invalid JSON");
-    setTimeout(() => setStatusNotice(null), 2600);
+    setImportJsonText("");
+    setImportModalOpen(true);
   };
 
   const renderThreadRow = (t: CustomThreadItem, depth = 0, showChildren = true) => {
@@ -573,7 +671,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     const isSelected = t.isDemo
       ? selectedDemoThreadKey === t.key
       : location.pathname.includes(`/${t.id}`);
-    const tLabelIds = threadLabels[t.key] ?? [];
+    const tLabelIds = effectiveLabelsOfThread.get(t.key) ?? [];
     const currentGroupId = groupOfThread.get(t.key) ?? null;
     const currentParentKey = effectiveParentOf.get(t.key) ?? null;
     const isMenuOpen = menuThreadKey === t.key;
@@ -656,7 +754,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
           <button
             type="button"
-            onClick={() => openThread(t)}
+            onClick={(e) => openThread(t, { asTab: e.ctrlKey || e.metaKey })}
+            onAuxClick={(e) => {
+              if (e.button === 1) {
+                e.preventDefault();
+                openThread(t, { asTab: true });
+              }
+            }}
             className="min-w-0 flex-1 text-left"
           >
             <div className="flex items-center gap-1.5">
@@ -686,11 +790,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 return (
                   <span
                     key={lid}
-                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.25 text-[9.5px] font-medium"
-                    style={{
-                      backgroundColor: `${lbl.color}20`,
-                      color: lbl.color,
-                    }}
+                    className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.25 text-[9.5px] font-semibold shadow-2xs"
+                    style={getLabelBadgeStyle(lbl.color)}
                   >
                     {lbl.name}
                   </span>
@@ -699,15 +800,26 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
           </button>
 
-          {/* Hover quick actions: + Child & More */}
+          {/* Hover quick actions: Open in Tab, + Child & More */}
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openThread(t, { asTab: true });
+              }}
+              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+              title="Open in Tab (or Ctrl+Click / Middle-click)"
+            >
+              <PanelTopIcon className="size-3" />
+            </button>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 if (!t.isDemo) {
                   setPendingNewChildParentKey(t.key);
-                  void router.navigate({ to: "/new" });
+                  startNativeNewThread();
                 } else {
                   setNewThreadEnvId(t.environmentId);
                   setNewThreadModal({
@@ -899,7 +1011,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   if (sidebarMode === "stock") {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-center justify-between border-b border-border/60 px-2.5 py-1.5">
+        <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between border-b border-border/60 pr-2.5 pl-[calc(var(--workspace-controls-left,0.75rem)+2.25rem)]">
           <span className="text-[11px] font-medium text-muted-foreground">Stock Sidebar</span>
           <button
             type="button"
@@ -919,8 +1031,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground select-none">
-      {/* Header: Row 1 Mode Switcher, Row 2 Clean Action Bar (never clips) */}
-      <div className="space-y-1.5 border-b border-border/50 px-2.5 py-2">
+      {/* Header: clears native top-left [|<] sidebar toggle cleanly */}
+      <div className="space-y-1.5 border-b border-border/50 px-2.5 pt-[calc(var(--workspace-topbar-height,2.25rem)+0.15rem)] pb-2">
         <div className="flex items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
           <button
             type="button"
@@ -972,7 +1084,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             onClick={() => {
               if (!showDemo) {
                 setPendingNewChildParentKey(null);
-                void router.navigate({ to: "/new" });
+                startNativeNewThread();
               } else {
                 setNewThreadModal({ open: true, parentKey: null, groupId: null });
               }
@@ -1019,8 +1131,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         </div>
       </div>
 
-      {/* Quiet Environment Visibility Strip */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-border/40 px-2.5 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Quiet Environment Visibility Strip (local primary pinned first; wheel-scrollable) */}
+      <div
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
+        className="flex items-center gap-1 overflow-x-auto border-b border-border/40 px-2.5 py-1.5 [scrollbar-width:thin]"
+      >
         {environments.map((env) => {
           const workingCount = allThreads.filter(
             (t) => t.environmentId === env.id && t.status === "working",
@@ -1039,7 +1158,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   ? "border-primary/60 bg-primary/15 text-primary"
                   : "border-border/60 bg-background/50 text-muted-foreground hover:text-foreground",
               )}
-              title={`${env.device} — click to filter`}
+              title={`${env.device}${env.isPrimary ? " (this machine)" : ""} — click to filter, scroll horizontally for more`}
             >
               <span
                 className={cn(
@@ -1058,9 +1177,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         })}
       </div>
 
-      {/* Saved Filter Lenses (1-click views) */}
+      {/* Saved Filter Lenses (1-click views; wheel-scrollable with hover × delete) */}
       {savedLenses.length > 0 ? (
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-border/40 bg-muted/15 px-2.5 py-1 text-[10px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+          className="flex items-center gap-1 overflow-x-auto border-b border-border/40 bg-muted/15 px-2.5 py-1 text-[10px] [scrollbar-width:thin]"
+        >
           <BookmarkIcon className="size-2.5 shrink-0 text-muted-foreground/70" />
           {savedLenses.map((lens) => {
             const isMatch =
@@ -1069,7 +1195,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <div
                 key={lens.id}
                 className={cn(
-                  "group/lens inline-flex shrink-0 items-center gap-0.5 rounded-full border px-2 py-0.5 font-medium transition-colors",
+                  "group/lens inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
                   isMatch
                     ? "border-primary/60 bg-primary/15 text-primary"
                     : "border-border/50 bg-background/60 text-muted-foreground hover:text-foreground",
@@ -1084,8 +1210,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 <button
                   type="button"
                   onClick={() => deleteLens(lens.id)}
-                  className="ml-0.5 hidden opacity-60 hover:opacity-100 group-hover/lens:inline-flex"
-                  title="Remove lens"
+                  className="inline-flex opacity-50 transition-opacity hover:opacity-100"
+                  title={`Delete "${lens.name}" preset`}
                 >
                   <XIcon className="size-2.5" />
                 </button>
@@ -1109,27 +1235,44 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             />
           </div>
 
-          {/* Status filter */}
+          {/* Multi-select Status filter (All resets; individual chips toggle) */}
           <div className="flex flex-wrap gap-1">
-            {(["all", "working", "idle", "settled", "archived"] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setFilter("status", st)}
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors",
-                  filters.status === st
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background/80 text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {st}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setFilter("statuses", [])}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                filters.statuses.length === 0
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-background/80 text-muted-foreground hover:text-foreground",
+              )}
+              title="Show all active statuses (click individual statuses to multi-select)"
+            >
+              All
+            </button>
+            {(["working", "idle", "settled", "archived"] as const).map((st) => {
+              const selected = filters.statuses.includes(st);
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => toggleStatusFilter(st)}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors",
+                    selected
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-background/80 text-muted-foreground hover:text-foreground",
+                  )}
+                  title={`Toggle ${st} (multi-select supported)`}
+                >
+                  {st}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Time window filter */}
-          <div className="flex items-center gap-1">
+          {/* Time window filter + Custom hours input */}
+          <div className="flex flex-wrap items-center gap-1">
             <ClockIcon className="size-3 shrink-0 text-muted-foreground" />
             {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
               <button
@@ -1146,6 +1289,22 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 {tw === "all" ? "Any time" : tw}
               </button>
             ))}
+            <input
+              type="text"
+              value={filters.customHours}
+              onChange={(e) => setCustomHours(e.target.value)}
+              onFocus={() => {
+                if (filters.customHours.trim()) setFilter("timeWindow", "custom");
+              }}
+              placeholder="hrs…"
+              title="Custom time window in hours (e.g. 3, 12, or 30m / 3d)"
+              className={cn(
+                "w-12 rounded border px-1.5 py-0.5 text-[10px] tabular-nums focus:border-primary focus:outline-none",
+                filters.timeWindow === "custom" && filters.customHours.trim()
+                  ? "border-primary bg-primary/15 text-primary font-medium"
+                  : "border-border/70 bg-background/80 text-foreground",
+              )}
+            />
           </div>
 
           {/* Project / Group / Label selectors */}
@@ -1230,14 +1389,14 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       ) : activeFilterCount > 0 ? (
         <div className="flex flex-wrap items-center gap-1 border-b border-border/40 bg-muted/20 px-2.5 py-1 text-[10px]">
           <FilterIcon className="size-2.5 text-primary" />
-          {filters.status !== "all" ? (
+          {filters.statuses.length > 0 ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-              {filters.status}
+              {filters.statuses.join(" + ")}
             </span>
           ) : null}
-          {filters.timeWindow !== "all" ? (
+          {resolveTimeWindowMs(filters.timeWindow, filters.customHours) !== null ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-              last {filters.timeWindow}
+              last {filters.timeWindow === "custom" ? `${filters.customHours.trim()}${/^\d+(\.\d+)?$/.test(filters.customHours.trim()) ? "h" : ""}` : filters.timeWindow}
             </span>
           ) : null}
           {filters.groupId !== "all" ? (
@@ -1388,7 +1547,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </button>
             {!collapsedSections["working"] ? (
               <div className="space-y-0.5">
-                {workingThreads.map((t) => renderThreadRow(t, 0, false))}
+                {workingThreads.map((t) => renderThreadRow(t, 0, true))}
               </div>
             ) : null}
           </section>
@@ -1443,19 +1602,33 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               </div>
             ) : null}
 
-            {sortedGroupSections.map(({ group, roots }) => (
+            {sortedGroupSections.map(({ group, roots }, groupIndex) => (
               <div
                 key={group.id}
                 onDragOver={(e) => {
-                  if (!draggingKey) return;
+                  if (!draggingKey && !draggingGroupId) return;
                   e.preventDefault();
-                  setDropTarget(`group:${group.id}`);
+                  setDropTarget(draggingGroupId ? `reorder-group:${group.id}` : `group:${group.id}`);
                 }}
                 onDragLeave={() => {
-                  if (dropTarget === `group:${group.id}`) setDropTarget(null);
+                  if (
+                    dropTarget === `group:${group.id}` ||
+                    dropTarget === `reorder-group:${group.id}`
+                  ) {
+                    setDropTarget(null);
+                  }
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
+                  const draggedGrp = e.dataTransfer.getData("text/t3-group-id") || draggingGroupId;
+                  if (draggedGrp) {
+                    setDraggingGroupId(null);
+                    setDropTarget(null);
+                    if (draggedGrp !== group.id) {
+                      reorderGroup(draggedGrp, group.id);
+                    }
+                    return;
+                  }
                   const dragged = e.dataTransfer.getData("text/t3-thread-key") || draggingKey;
                   setDraggingKey(null);
                   setDropTarget(null);
@@ -1464,32 +1637,66 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   setStatusNotice(`Moved to "${group.name}"`);
                   setTimeout(() => setStatusNotice(null), 2200);
                 }}
+                style={getGroupContainerStyle(group.color)}
                 className={cn(
-                  "space-y-0.5 rounded-md transition-colors",
+                  "overflow-hidden rounded-lg border border-border/40 bg-background/25 transition-colors",
                   dropTarget === `group:${group.id}` && "bg-primary/10 ring-1 ring-primary/60",
+                  dropTarget === `reorder-group:${group.id}` && "border-t-2 border-t-primary",
                 )}
               >
-                <div className="group/hdr flex items-center gap-1.5 px-2 py-0.5">
+                <div
+                  draggable
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    setDraggingGroupId(group.id);
+                    e.dataTransfer.setData("text/t3-group-id", group.id);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => {
+                    setDraggingGroupId(null);
+                    setDropTarget(null);
+                  }}
+                  style={getGroupHeaderStyle(group.color)}
+                  className="group/hdr flex cursor-grab items-center gap-1.5 px-2 py-1 active:cursor-grabbing"
+                >
                   <button
                     type="button"
                     onClick={() => toggleGroupCollapsed(group.id)}
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                   >
                     {group.collapsed ? (
-                      <ChevronRightIcon className="size-3 text-muted-foreground" />
+                      <ChevronRightIcon className="size-3 text-foreground/70" />
                     ) : (
-                      <ChevronDownIcon className="size-3 text-muted-foreground" />
+                      <ChevronDownIcon className="size-3 text-foreground/70" />
                     )}
                     <span
                       className="size-2 shrink-0 rounded-full"
                       style={{ backgroundColor: group.color }}
                     />
-                    <span className="truncate text-[11.5px] font-semibold text-foreground/90">
+                    <span className="truncate text-[11.5px] font-semibold text-foreground">
                       {group.name}
                     </span>
-                    <span className="text-[10px] text-muted-foreground/70">
+                    <span className="text-[10px] font-medium text-foreground/65">
                       {roots.length}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveGroup(group.id, -1)}
+                    disabled={groupIndex === 0}
+                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                    title="Move group up"
+                  >
+                    <ArrowUpIcon className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveGroup(group.id, 1)}
+                    disabled={groupIndex === sortedGroupSections.length - 1}
+                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                    title="Move group down"
+                  >
+                    <ArrowDownIcon className="size-3" />
                   </button>
                   <button
                     type="button"
@@ -1497,8 +1704,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     className={cn(
                       "transition-opacity",
                       groupNotes[group.id]?.trim() || openGroupNotes[group.id]
-                        ? "text-amber-400 opacity-90 hover:opacity-100"
-                        : "opacity-0 group-hover/hdr:opacity-100 text-muted-foreground hover:text-foreground",
+                        ? "text-amber-500 opacity-95 hover:opacity-100"
+                        : "opacity-0 group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
                     )}
                     title={`Group scratchpad notes for ${group.name}`}
                   >
@@ -1506,14 +1713,18 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setNewThreadModal({
-                        open: true,
-                        parentKey: null,
-                        groupId: group.id,
-                      })
-                    }
-                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      if (showDemo) {
+                        setNewThreadModal({
+                          open: true,
+                          parentKey: null,
+                          groupId: group.id,
+                        });
+                      } else {
+                        startNativeNewThread();
+                      }
+                    }}
+                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground"
                     title={`New thread in ${group.name}`}
                   >
                     <PlusIcon className="size-3" />
@@ -1521,7 +1732,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 </div>
 
                 {openGroupNotes[group.id] ? (
-                  <div className="mx-2 mb-1">
+                  <div className="mx-2 my-1">
                     <textarea
                       value={groupNotes[group.id] ?? ""}
                       onChange={(e) => setGroupNote(group.id, e.target.value)}
@@ -1533,7 +1744,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 ) : null}
 
                 {!group.collapsed ? (
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 py-0.5">
                     {roots.length > 0 ? (
                       roots.map((t) => renderThreadRow(t, 0, true))
                     ) : (
@@ -1809,6 +2020,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <button
                 type="button"
                 onClick={() => {
+                  openThread(ct, { asTab: true });
+                  setContextMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+              >
+                <PanelTopIcon className="size-3.5 text-muted-foreground" />
+                Open in Tab
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   if (realRef) {
                     void openThreadPopout(realRef);
                   } else {
@@ -1884,18 +2106,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <button
                 type="button"
                 onClick={() => {
-                  const nextTitle = window.prompt("Rename thread:", ct.title);
-                  if (nextTitle && nextTitle.trim() && realRef) {
-                    void updateThreadMetadata({
-                      environmentId: realRef.environmentId,
-                      input: {
-                        threadId: realRef.threadId,
-                        title: nextTitle.trim(),
-                      },
-                    });
-                  } else if (nextTitle && nextTitle.trim()) {
-                    flash(`Renamed to "${nextTitle.trim()}"`);
-                  }
+                  setRenameModal({
+                    threadKey: ct.key,
+                    environmentId: ct.environmentId,
+                    threadId: ct.id,
+                    isDemo: Boolean(ct.isDemo),
+                    value: ct.title,
+                  });
                   setContextMenu(null);
                 }}
                 className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
@@ -1986,7 +2203,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 onClick={() => {
                   if (!ct.isDemo) {
                     setPendingNewChildParentKey(ct.key);
-                    void router.navigate({ to: "/new" });
+                    startNativeNewThread();
                   } else {
                     setNewThreadEnvId(ct.environmentId);
                     setNewThreadModal({ open: true, parentKey: ct.key, groupId: ctGroupId });
@@ -2172,6 +2389,123 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           </div>
         );
       })() : null}
+
+      {/* Electron-safe Rename Thread Modal (replaces unsupported window.prompt) */}
+      {renameModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setRenameModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 text-xs font-semibold">Rename thread</div>
+            <input
+              type="text"
+              autoFocus
+              value={renameModal.value}
+              onChange={(e) => setRenameModal({ ...renameModal, value: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setRenameModal(null);
+                if (e.key === "Enter" && renameModal.value.trim()) {
+                  const trimmed = renameModal.value.trim();
+                  if (!renameModal.isDemo) {
+                    void updateThreadMetadata({
+                      environmentId: renameModal.environmentId as EnvironmentId,
+                      input: {
+                        threadId: renameModal.threadId as ThreadId,
+                        title: trimmed,
+                      },
+                    });
+                  } else {
+                    setStatusNotice(`Renamed to "${trimmed}"`);
+                    setTimeout(() => setStatusNotice(null), 2200);
+                  }
+                  setRenameModal(null);
+                }
+              }}
+              className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+            />
+            <div className="mt-3 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRenameModal(null)}
+                className="rounded-md border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = renameModal.value.trim();
+                  if (!trimmed) return;
+                  if (!renameModal.isDemo) {
+                    void updateThreadMetadata({
+                      environmentId: renameModal.environmentId as EnvironmentId,
+                      input: {
+                        threadId: renameModal.threadId as ThreadId,
+                        title: trimmed,
+                      },
+                    });
+                  } else {
+                    setStatusNotice(`Renamed to "${trimmed}"`);
+                    setTimeout(() => setStatusNotice(null), 2200);
+                  }
+                  setRenameModal(null);
+                }}
+                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Electron-safe Import Config JSON Modal (replaces unsupported window.prompt) */}
+      {importModalOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setImportModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 text-xs font-semibold">Import Custom Workspace JSON</div>
+            <textarea
+              autoFocus
+              rows={6}
+              value={importJsonText}
+              onChange={(e) => setImportJsonText(e.target.value)}
+              placeholder='Paste exported JSON here…'
+              className="w-full rounded-md border border-border bg-background p-2 font-mono text-[11px] focus:border-primary focus:outline-none"
+            />
+            <div className="mt-3 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="rounded-md border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ok = importConfigJson(importJsonText);
+                  setStatusNotice(ok ? "Imported workspace config" : "Invalid JSON");
+                  setTimeout(() => setStatusNotice(null), 2600);
+                  if (ok) setImportModalOpen(false);
+                }}
+                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+              >
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

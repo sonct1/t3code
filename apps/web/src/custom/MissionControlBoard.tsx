@@ -8,20 +8,19 @@ import {
   LayoutGridIcon,
   MonitorIcon,
   PinIcon,
+  SearchIcon,
   XIcon,
 } from "lucide-react";
 
 import { cn } from "../lib/utils";
-import type { CustomThreadItem, TimeWindowFilter } from "./types";
+import {
+  getLabelBadgeStyle,
+  matchesStatusFilter,
+  resolveTimeWindowMs,
+} from "./filterUtils";
+import type { CustomThreadItem } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
-
-const TIME_WINDOW_MS: Record<Exclude<TimeWindowFilter, "all">, number> = {
-  "1h": 60 * 60_000,
-  "6h": 6 * 60 * 60_000,
-  "24h": 24 * 60 * 60_000,
-  "7d": 7 * 24 * 60 * 60_000,
-};
 
 function formatRel(ms: number): string {
   const diff = Math.max(0, Date.now() - ms);
@@ -39,37 +38,67 @@ export function MissionControlBoard() {
   const setOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const filters = useCustomWorkspaceStore((s) => s.filters);
   const setFilter = useCustomWorkspaceStore((s) => s.setFilter);
+  const toggleStatusFilter = useCustomWorkspaceStore((s) => s.toggleStatusFilter);
+  const setCustomHours = useCustomWorkspaceStore((s) => s.setCustomHours);
   const resetFilters = useCustomWorkspaceStore((s) => s.resetFilters);
   const groups = useCustomWorkspaceStore((s) => s.groups);
   const labels = useCustomWorkspaceStore((s) => s.labels);
-  const threadLabels = useCustomWorkspaceStore((s) => s.threadLabels);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
   const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
 
-  const { environments, allThreads, groupOfThread, childCountByParent } = useCustomThreadsData();
+  const {
+    environments,
+    allThreads,
+    groupOfThread,
+    effectiveLabelsOfThread,
+    childCountByParent,
+  } = useCustomThreadsData();
 
   const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
 
+  const distinctProjects = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of allThreads) {
+      map.set(t.projectId, t.projectName);
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [allThreads]);
+
   const visibleThreads = useMemo(() => {
+    const windowMs = resolveTimeWindowMs(filters.timeWindow, filters.customHours);
+    const cutoff = windowMs !== null ? Date.now() - windowMs : null;
+    const q = filters.query.trim().toLowerCase();
+
     return allThreads.filter((t) => {
-      if (t.status === "archived" && filters.status !== "archived") return false;
+      if (filters.statuses.length === 0) {
+        if (t.status === "archived") return false;
+      } else if (!matchesStatusFilter(t.status, filters.statuses)) {
+        return false;
+      }
       if (filters.environmentId !== "all" && t.environmentId !== filters.environmentId) return false;
+      if (filters.projectId !== "all" && t.projectId !== filters.projectId) return false;
       if (filters.groupId !== "all") {
         const gid = groupOfThread.get(t.key) ?? null;
         if (filters.groupId === "ungrouped" && gid !== null) return false;
         if (filters.groupId !== "ungrouped" && gid !== filters.groupId) return false;
       }
-      if (filters.labelId !== "all" && !(threadLabels[t.key] ?? []).includes(filters.labelId)) {
+      const tLabelIds = effectiveLabelsOfThread.get(t.key) ?? [];
+      if (filters.labelId !== "all" && !tLabelIds.includes(filters.labelId)) {
         return false;
       }
-      if (filters.timeWindow !== "all") {
-        const cutoff = Date.now() - TIME_WINDOW_MS[filters.timeWindow];
-        if (t.updatedAtMs < cutoff) return false;
+      if (cutoff !== null && t.updatedAtMs < cutoff) {
+        return false;
+      }
+      if (q) {
+        const lblText = tLabelIds.map((id) => labelById.get(id)?.name ?? "").join(" ");
+        const grpName = groupById.get(groupOfThread.get(t.key) ?? "")?.name ?? "";
+        const hay = `${t.title} ${t.environmentLabel} ${t.deviceLabel} ${t.projectName} ${t.branch ?? ""} ${lblText} ${grpName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [allThreads, filters, groupOfThread, threadLabels]);
+  }, [allThreads, filters, groupOfThread, effectiveLabelsOfThread, labelById, groupById]);
 
   const columns = useMemo(() => {
     const needsApproval = visibleThreads.filter((t) => t.hasPendingApproval);
@@ -80,21 +109,21 @@ export function MissionControlBoard() {
       {
         id: "approval",
         title: "Needs Approval",
-        accent: "text-amber-400",
+        accent: "text-amber-500",
         dot: "bg-amber-400",
         items: needsApproval,
       },
       {
         id: "working",
         title: "Working",
-        accent: "text-emerald-400",
+        accent: "text-emerald-500",
         dot: "bg-emerald-400",
         items: working,
       },
       {
         id: "idle",
         title: "Idle / Ready",
-        accent: "text-sky-400",
+        accent: "text-sky-500",
         dot: "bg-sky-400",
         items: idle,
       },
@@ -128,18 +157,51 @@ export function MissionControlBoard() {
       role="dialog"
       aria-label="Mission Control Board"
     >
-      {/* Top bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-5 py-3">
-        <div className="flex items-center gap-2">
-          <LayoutGridIcon className="size-4 text-primary" />
-          <h2 className="text-sm font-semibold tracking-tight">Mission Control</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-            {visibleThreads.length} threads
-          </span>
+      {/* Top bar — full filter parity with sidebar, wraps cleanly */}
+      <div className="space-y-2 border-b border-border/60 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            <LayoutGridIcon className="size-4 text-primary" />
+            <h2 className="text-sm font-semibold tracking-tight">Mission Control</h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+              {visibleThreads.length} threads
+            </span>
+          </div>
+
+          <div className="relative ml-2 min-w-44 flex-1 max-w-xs">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={filters.query}
+              onChange={(e) => setFilter("query", e.target.value)}
+              placeholder="Search threads, labels, projects…"
+              className="w-full rounded-md border border-border bg-background py-1 pr-2 pl-6.5 text-[11px] focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              Reset
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1 text-[11px] font-medium hover:bg-accent"
+              title="Close (Esc or Alt+B)"
+            >
+              <XIcon className="size-3.5" />
+              Esc
+            </button>
+          </div>
         </div>
 
-        {/* Quick cross-env & group & time filters */}
-        <div className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">
+        {/* Filter controls row */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           <select
             value={filters.groupId}
             onChange={(e) => setFilter("groupId", e.target.value)}
@@ -167,6 +229,64 @@ export function MissionControlBoard() {
             ))}
           </select>
 
+          <select
+            value={filters.projectId}
+            onChange={(e) => setFilter("projectId", e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
+          >
+            <option value="all">All projects</option>
+            {distinctProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filters.labelId}
+            onChange={(e) => setFilter("labelId", e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
+          >
+            <option value="all">All labels</option>
+            {labels.map((l) => (
+              <option key={l.id} value={l.id}>
+                #{l.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Multi-select Status toggles */}
+          <div className="flex items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5">
+            <button
+              type="button"
+              onClick={() => setFilter("statuses", [])}
+              className={cn(
+                "rounded px-1.5 py-0.5 text-[10.5px] font-medium",
+                filters.statuses.length === 0
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              All
+            </button>
+            {(["working", "idle", "settled", "archived"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => toggleStatusFilter(st)}
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10.5px] font-medium capitalize",
+                  filters.statuses.includes(st)
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          {/* Time window + Custom hours input */}
           <div className="flex items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5">
             <ClockIcon className="mx-1 size-3 text-muted-foreground" />
             {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
@@ -184,25 +304,23 @@ export function MissionControlBoard() {
                 {tw === "all" ? "Any" : tw}
               </button>
             ))}
+            <input
+              type="text"
+              value={filters.customHours}
+              onChange={(e) => setCustomHours(e.target.value)}
+              onFocus={() => {
+                if (filters.customHours.trim()) setFilter("timeWindow", "custom");
+              }}
+              placeholder="hrs…"
+              title="Custom time window in hours (e.g. 3, 12, or 30m / 3d)"
+              className={cn(
+                "ml-0.5 w-12 rounded border px-1.5 py-0.5 text-[10.5px] tabular-nums focus:border-primary focus:outline-none",
+                filters.timeWindow === "custom" && filters.customHours.trim()
+                  ? "border-primary bg-primary/15 text-primary font-medium"
+                  : "border-border/70 bg-background text-foreground",
+              )}
+            />
           </div>
-
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            Reset
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="ml-1 inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1 text-[11px] font-medium hover:bg-accent"
-            title="Close (Esc or Alt+B)"
-          >
-            <XIcon className="size-3.5" />
-            Esc
-          </button>
         </div>
       </div>
 
@@ -232,7 +350,7 @@ export function MissionControlBoard() {
                 col.items.map((t) => {
                   const grp = groupById.get(groupOfThread.get(t.key) ?? "");
                   const childCount = childCountByParent.get(t.key) ?? 0;
-                  const tLabels = (threadLabels[t.key] ?? [])
+                  const tLabels = (effectiveLabelsOfThread.get(t.key) ?? [])
                     .map((id) => labelById.get(id))
                     .filter((x): x is NonNullable<typeof x> => Boolean(x));
                   return (
@@ -289,11 +407,8 @@ export function MissionControlBoard() {
                             {tLabels.map((lbl) => (
                               <span
                                 key={lbl.id}
-                                className="rounded-full px-1.5 py-0.25 text-[9.5px] font-medium"
-                                style={{
-                                  backgroundColor: `${lbl.color}22`,
-                                  color: lbl.color,
-                                }}
+                                className="rounded-full border px-1.5 py-0.25 text-[9.5px] font-semibold shadow-2xs"
+                                style={getLabelBadgeStyle(lbl.color)}
                               >
                                 {lbl.name}
                               </span>

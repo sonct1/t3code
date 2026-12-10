@@ -1,5 +1,7 @@
-import { useEffect } from "react";
-import { useRouter } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef } from "react";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   AlertCircleIcon,
   LayoutGridIcon,
@@ -10,14 +12,47 @@ import {
 
 import { useSidebar } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
+import {
+  isRightPanelOpen,
+  selectThreadPanelOpen,
+  useRightPanelStore,
+} from "../rightPanelStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
+function parseRouteThreadRef(pathname: string): ScopedThreadRef | null {
+  const parts = pathname.split("/").filter(Boolean);
+  if (
+    parts.length === 2 &&
+    parts[0] &&
+    parts[1] &&
+    parts[0] !== "draft" &&
+    parts[0] !== "settings" &&
+    parts[0] !== "projects"
+  ) {
+    return scopeThreadRef(parts[0] as EnvironmentId, parts[1] as ThreadId);
+  }
+  return null;
+}
+
+interface PreZenSnapshot {
+  sidebarOpen: boolean;
+  threadRef: ScopedThreadRef | null;
+  rightPanelOpen: boolean;
+  threadPanelInlineOpen: boolean;
+  terminalOpen: boolean;
+}
+
 export function CustomOuterShell() {
   const router = useRouter();
-  const { setOpen: setSidebarOpen } = useSidebar();
+  const location = useLocation();
+  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
 
   const missionControlOpen = useCustomWorkspaceStore((s) => s.missionControlOpen);
   const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
@@ -30,23 +65,69 @@ export function CustomOuterShell() {
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
   const openTabKeys = useCustomWorkspaceStore((s) => s.openTabKeys);
   const activeTabKey = useCustomWorkspaceStore((s) => s.activeTabKey);
-  const openTab = useCustomWorkspaceStore((s) => s.openTab);
+  const setActiveTabKey = useCustomWorkspaceStore((s) => s.setActiveTabKey);
   const closeTab = useCustomWorkspaceStore((s) => s.closeTab);
 
   const { environments, allThreads } = useCustomThreadsData();
 
+  const routeRef = useMemo(() => parseRouteThreadRef(location.pathname), [location.pathname]);
+
   const workingCount = allThreads.filter((t) => t.status === "working").length;
   const pendingApprovalThreads = allThreads.filter((t) => t.hasPendingApproval);
 
-  // Sync Zen Mode with sidebar visibility and a clean DOM attribute
+  const prevZenRef = useRef<boolean>(zenMode);
+  const preZenSnapshotRef = useRef<PreZenSnapshot | null>(null);
+
+  // True Zen Mode: hide left sidebar, right panel, right details card, and bottom terminal
+  // Only acts on actual transitions (never forces sidebar open on initial mount).
   useEffect(() => {
     document.documentElement.dataset.customZen = zenMode ? "true" : "false";
+    const wasZen = prevZenRef.current;
+    prevZenRef.current = zenMode;
+    if (zenMode === wasZen) return;
+
     if (zenMode) {
+      const rpState = useRightPanelStore.getState();
+      const termState = useTerminalUiStateStore.getState();
+      const rightOpen = routeRef ? isRightPanelOpen(routeRef) : false;
+      const detailsInlineOpen = routeRef
+        ? selectThreadPanelOpen(rpState.threadPanelVisibilityByThreadKey, routeRef, "inline")
+        : true;
+      const termOpen = routeRef
+        ? selectThreadTerminalUiState(termState.terminalUiStateByThreadKey, routeRef).terminalOpen
+        : false;
+
+      preZenSnapshotRef.current = {
+        sidebarOpen,
+        threadRef: routeRef,
+        rightPanelOpen: rightOpen,
+        threadPanelInlineOpen: detailsInlineOpen,
+        terminalOpen: termOpen,
+      };
+
       setSidebarOpen(false);
+      if (routeRef) {
+        if (rightOpen) rpState.close(routeRef);
+        rpState.setThreadPanelOpen(routeRef, "inline", false);
+        rpState.setThreadPanelOpen(routeRef, "popover", false);
+        if (termOpen) termState.setTerminalOpen(routeRef, false);
+      }
     } else {
-      setSidebarOpen(true);
+      const snap = preZenSnapshotRef.current;
+      preZenSnapshotRef.current = null;
+      if (snap) {
+        setSidebarOpen(snap.sidebarOpen);
+        const ref = snap.threadRef ?? routeRef;
+        if (ref) {
+          const rpState = useRightPanelStore.getState();
+          const termState = useTerminalUiStateStore.getState();
+          if (snap.rightPanelOpen) rpState.show(ref);
+          rpState.setThreadPanelOpen(ref, "inline", snap.threadPanelInlineOpen);
+          if (snap.terminalOpen) termState.setTerminalOpen(ref, true);
+        }
+      }
     }
-  }, [zenMode, setSidebarOpen]);
+  }, [zenMode, sidebarOpen, setSidebarOpen, routeRef]);
 
   // Global keyboard shortcuts: Alt+B (Board), Alt+Z (Zen), Alt+1..9 (Groups), Alt+0 (Reset)
   useEffect(() => {
@@ -79,7 +160,6 @@ export function CustomOuterShell() {
           const curIdx = pendingApprovalThreads.findIndex((t) => t.key === activeTabKey);
           const next = pendingApprovalThreads[(curIdx + 1) % pendingApprovalThreads.length] ?? pendingApprovalThreads[0];
           if (next) {
-            openTab(next.key);
             if (next.isDemo) {
               setSelectedDemoThreadKey(next.key);
             } else {
@@ -100,7 +180,7 @@ export function CustomOuterShell() {
         const nextKey = openTabKeys[(curIdx + delta + openTabKeys.length) % openTabKeys.length];
         const nextThread = allThreads.find((t) => t.key === nextKey);
         if (nextThread) {
-          openTab(nextThread.key);
+          setActiveTabKey(nextThread.key);
           if (nextThread.isDemo) {
             setSelectedDemoThreadKey(nextThread.key);
           } else {
@@ -136,7 +216,7 @@ export function CustomOuterShell() {
     pendingApprovalThreads,
     activeTabKey,
     openTabKeys,
-    openTab,
+    setActiveTabKey,
     closeTab,
     allThreads,
     router,
@@ -175,8 +255,15 @@ export function CustomOuterShell() {
       ) : (
         /* Quiet Docked Bottom Status Bar (zero overlap with composer) */
         <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-sidebar/90 px-3 text-[10.5px] text-muted-foreground select-none">
-          {/* Live environments summary */}
-          <div className="hidden items-center gap-1 sm:flex">
+          {/* Live environments summary (wheel-scrollable) */}
+          <div
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="hidden min-w-0 items-center gap-1 overflow-x-auto sm:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {environments.map((env) => {
               const active = filters.environmentId === env.id;
               return (
@@ -185,7 +272,7 @@ export function CustomOuterShell() {
                   type="button"
                   onClick={() => setFilter("environmentId", active ? "all" : env.id)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors",
+                    "inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors",
                     active
                       ? "bg-primary/20 text-primary"
                       : "hover:bg-accent hover:text-foreground",
@@ -205,59 +292,59 @@ export function CustomOuterShell() {
             })}
           </div>
 
-          <div className="ml-auto flex items-center gap-1.5">
-          {/* Per-thread Token Telemetry */}
-          <ThreadTokenInspector />
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {/* Per-thread Token Telemetry */}
+            <ThreadTokenInspector />
 
-          <span className="h-3 w-px bg-border" />
+            <span className="h-3 w-px bg-border" />
 
-          {/* Working count */}
-          <button
-            type="button"
-            onClick={() => setMissionControlOpen(true)}
-            className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-emerald-400 hover:bg-emerald-500/15"
-            title="Open Mission Control Board (Alt+B)"
-          >
-            <span className="size-1.5 rounded-full bg-emerald-400" />
-            {workingCount} working
-          </button>
-
-          {/* Pending approval alert pill */}
-          {pendingApprovalThreads.length > 0 ? (
+            {/* Working count */}
             <button
               type="button"
-              onClick={jumpToNextApproval}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-medium text-amber-400 hover:bg-amber-500/30"
-              title="Jump to thread waiting for approval"
+              onClick={() => setMissionControlOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-emerald-500 hover:bg-emerald-500/15"
+              title="Open Mission Control Board (Alt+B)"
             >
-              <AlertCircleIcon className="size-3" />
-              {pendingApprovalThreads.length} approval
+              <span className="size-1.5 rounded-full bg-emerald-400" />
+              {workingCount} working
             </button>
-          ) : null}
 
-          <span className="h-3 w-px bg-border" />
+            {/* Pending approval alert pill */}
+            {pendingApprovalThreads.length > 0 ? (
+              <button
+                type="button"
+                onClick={jumpToNextApproval}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-medium text-amber-500 hover:bg-amber-500/30"
+                title="Jump to thread waiting for approval"
+              >
+                <AlertCircleIcon className="size-3" />
+                {pendingApprovalThreads.length} approval
+              </button>
+            ) : null}
 
-          {/* Board button */}
-          <button
-            type="button"
-            onClick={() => setMissionControlOpen(true)}
-            className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-foreground/85 hover:bg-accent"
-            title="Mission Control Board (Alt+B)"
-          >
-            <LayoutGridIcon className="size-3" />
-            Board
-          </button>
+            <span className="h-3 w-px bg-border" />
 
-          {/* Zen button */}
-          <button
-            type="button"
-            onClick={() => setZenMode(true)}
-            className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Zen / Focus Mode (Alt+Z)"
-          >
-            <Maximize2Icon className="size-3" />
-            Zen
-          </button>
+            {/* Board button */}
+            <button
+              type="button"
+              onClick={() => setMissionControlOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-foreground/85 hover:bg-accent"
+              title="Mission Control Board (Alt+B)"
+            >
+              <LayoutGridIcon className="size-3" />
+              Board
+            </button>
+
+            {/* Zen button */}
+            <button
+              type="button"
+              onClick={() => setZenMode(true)}
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Zen / Focus Mode (Alt+Z)"
+            >
+              <Maximize2Icon className="size-3" />
+              Zen
+            </button>
           </div>
         </div>
       )}

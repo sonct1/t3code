@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 
-import { useConnectedEnvironmentIds, useEnvironments } from "../state/environments";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import { useProjects, useThreadShells } from "../state/entities";
 import { createInitialDemoEnvironments } from "./demoData";
 import type { CustomEnvironmentItem, CustomThreadItem, CustomThreadStatus } from "./types";
@@ -30,8 +34,10 @@ export function useCustomThreadsData() {
   const pinnedOverrides = useCustomWorkspaceStore((s) => s.pinnedOverrides);
   const parentByThreadKey = useCustomWorkspaceStore((s) => s.parentByThreadKey);
   const groups = useCustomWorkspaceStore((s) => s.groups);
+  const threadLabels = useCustomWorkspaceStore((s) => s.threadLabels);
 
   const realEnvironments = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const connectedEnvIds = useConnectedEnvironmentIds();
   const realProjects = useProjects();
   const realShells = useThreadShells();
@@ -39,14 +45,27 @@ export function useCustomThreadsData() {
   const showDemo = demoMode;
 
   const environments: CustomEnvironmentItem[] = useMemo(() => {
-    const real: CustomEnvironmentItem[] = realEnvironments.environments.map((env) => ({
-      id: String(env.environmentId),
-      label: env.label || String(env.environmentId),
-      device: env.displayUrl || env.label || String(env.environmentId),
-      connected: connectedEnvIds.includes(env.environmentId),
-    }));
+    const primaryId = primaryEnvironmentId ? String(primaryEnvironmentId) : null;
+    const real: CustomEnvironmentItem[] = realEnvironments.environments.map((env) => {
+      const id = String(env.environmentId);
+      return {
+        id,
+        label: env.label || id,
+        device: env.displayUrl || env.label || id,
+        connected: connectedEnvIds.includes(env.environmentId),
+        isPrimary: primaryId !== null && id === primaryId,
+      };
+    });
+    // Pin primary/local machine first, then connected machines, then disconnected
+    real.sort((a, b) => {
+      if (a.isPrimary && !b.isPrimary) return -1;
+      if (!a.isPrimary && b.isPrimary) return 1;
+      if (a.connected && !b.connected) return -1;
+      if (!a.connected && b.connected) return 1;
+      return a.label.localeCompare(b.label);
+    });
     return showDemo ? [...real, ...createInitialDemoEnvironments()] : real;
-  }, [realEnvironments, connectedEnvIds, showDemo]);
+  }, [realEnvironments, primaryEnvironmentId, connectedEnvIds, showDemo]);
 
   const envMap = useMemo(() => new Map(environments.map((e) => [e.id, e])), [environments]);
 
@@ -68,9 +87,11 @@ export function useCustomThreadsData() {
         const env = envMap.get(envId);
         const nativeParentKey = s.delegatedFrom
           ? `${s.delegatedFrom.environmentId}:${s.delegatedFrom.threadId}`
-          : s.forkedFrom && "threadId" in s.forkedFrom
-            ? `${envId}:${s.forkedFrom.threadId}`
-            : null;
+          : s.lineage?.parentThreadId
+            ? `${envId}:${s.lineage.parentThreadId}`
+            : s.forkedFrom && "threadId" in s.forkedFrom
+              ? `${envId}:${s.forkedFrom.threadId}`
+              : null;
         const basePinned = Boolean(s.pinnedAt);
         const pinned = key in pinnedOverrides ? Boolean(pinnedOverrides[key]) : basePinned;
         return {
@@ -105,31 +126,81 @@ export function useCustomThreadsData() {
     return [...real, ...demo].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }, [realShells, showDemo, demoThreads, envMap, projectMap, pinnedOverrides]);
 
-  const groupOfThread = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const g of groups) {
-      for (const k of g.memberThreadKeys) m.set(k, g.id);
-    }
-    return m;
-  }, [groups]);
-
-  const childCountByParent = useMemo(() => {
-    const m = new Map<string, number>();
+  const effectiveParentByKey = useMemo(() => {
     const valid = new Set(allThreads.map((t) => t.key));
+    const m = new Map<string, string>();
     for (const t of allThreads) {
       const parent = parentByThreadKey[t.key] ?? t.nativeParentKey;
       if (parent && parent !== t.key && valid.has(parent)) {
-        m.set(parent, (m.get(parent) ?? 0) + 1);
+        m.set(t.key, parent);
       }
     }
     return m;
   }, [allThreads, parentByThreadKey]);
+
+  // Direct + inherited group membership (nested children stay in their parent's group)
+  const groupOfThread = useMemo(() => {
+    const direct = new Map<string, string>();
+    for (const g of groups) {
+      for (const k of g.memberThreadKeys) direct.set(k, g.id);
+    }
+    const resolved = new Map<string, string>(direct);
+    for (const t of allThreads) {
+      if (resolved.has(t.key)) continue;
+      let cur = effectiveParentByKey.get(t.key);
+      const seen = new Set<string>([t.key]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const gId = direct.get(cur);
+        if (gId) {
+          resolved.set(t.key, gId);
+          break;
+        }
+        cur = effectiveParentByKey.get(cur);
+      }
+    }
+    return resolved;
+  }, [groups, allThreads, effectiveParentByKey]);
+
+  // Direct + inherited labels for nested child threads
+  const effectiveLabelsOfThread = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const t of allThreads) {
+      const own = threadLabels[t.key] ?? [];
+      if (own.length > 0) {
+        m.set(t.key, own);
+        continue;
+      }
+      let cur = effectiveParentByKey.get(t.key);
+      const seen = new Set<string>([t.key]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const parentLabels = threadLabels[cur];
+        if (parentLabels && parentLabels.length > 0) {
+          m.set(t.key, parentLabels);
+          break;
+        }
+        cur = effectiveParentByKey.get(cur);
+      }
+    }
+    return m;
+  }, [allThreads, threadLabels, effectiveParentByKey]);
+
+  const childCountByParent = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const [, parent] of effectiveParentByKey) {
+      m.set(parent, (m.get(parent) ?? 0) + 1);
+    }
+    return m;
+  }, [effectiveParentByKey]);
 
   return {
     showDemo,
     environments,
     allThreads,
     groupOfThread,
+    effectiveParentByKey,
+    effectiveLabelsOfThread,
     childCountByParent,
   };
 }

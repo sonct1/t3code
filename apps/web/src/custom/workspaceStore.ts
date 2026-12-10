@@ -7,33 +7,31 @@ import {
   INITIAL_THREAD_LABELS,
   createInitialDemoThreads,
 } from "./demoData";
+import { DEFAULT_CUSTOM_FILTERS, normalizeFilters } from "./filterUtils";
 import type {
   CustomGroup,
   CustomLabel,
   CustomSidebarFilters,
   CustomSidebarMode,
   CustomThreadItem,
+  CustomThreadStatus,
   SavedFilterLens,
 } from "./types";
 
-const GROUP_COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#f59e0b", "#fb7185", "#2dd4bf"];
+const GROUP_COLORS = ["#0284c7", "#7c3aed", "#059669", "#d97706", "#e11d48", "#0d9488"];
 
-export const DEFAULT_FILTERS: CustomSidebarFilters = {
-  query: "",
-  environmentId: "all",
-  projectId: "all",
-  groupId: "all",
-  labelId: "all",
-  status: "all",
-  timeWindow: "all",
-};
-
+export const DEFAULT_FILTERS: CustomSidebarFilters = { ...DEFAULT_CUSTOM_FILTERS };
 
 const INITIAL_LENSES: SavedFilterLens[] = [
   {
+    id: "lens-active",
+    name: "Active",
+    filters: { ...DEFAULT_FILTERS, statuses: ["working", "idle"] },
+  },
+  {
     id: "lens-triage",
-    name: "Triage",
-    filters: { ...DEFAULT_FILTERS, status: "working" },
+    name: "Working",
+    filters: { ...DEFAULT_FILTERS, statuses: ["working"] },
   },
   {
     id: "lens-6h",
@@ -41,9 +39,9 @@ const INITIAL_LENSES: SavedFilterLens[] = [
     filters: { ...DEFAULT_FILTERS, timeWindow: "6h" },
   },
   {
-    id: "lens-omarchy",
-    name: "Omarchy",
-    filters: { ...DEFAULT_FILTERS, environmentId: "demo-omarchy" },
+    id: "lens-settled",
+    name: "Settled",
+    filters: { ...DEFAULT_FILTERS, statuses: ["settled"] },
   },
 ];
 
@@ -96,11 +94,15 @@ interface CustomWorkspaceState {
     key: K,
     value: CustomSidebarFilters[K],
   ) => void;
+  toggleStatusFilter: (status: CustomThreadStatus) => void;
+  setCustomHours: (raw: string) => void;
   resetFilters: () => void;
 
   createGroup: (name: string) => string;
   deleteGroup: (groupId: string) => void;
   toggleGroupCollapsed: (groupId: string) => void;
+  reorderGroup: (fromId: string, toId: string) => void;
+  moveGroup: (groupId: string, delta: -1 | 1) => void;
   assignThreadToGroup: (threadKey: string, groupId: string | null) => void;
 
   createLabel: (name: string, color?: string) => string;
@@ -185,7 +187,11 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set((state) => ({
           savedLenses: [
             ...state.savedLenses,
-            { id, name: trimmed, filters: { ...state.filters } },
+            {
+              id,
+              name: trimmed,
+              filters: { ...state.filters, statuses: [...state.filters.statuses] },
+            },
           ],
         }));
       },
@@ -193,7 +199,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       applyLens: (lensId) => {
         const lens = get().savedLenses.find((l) => l.id === lensId);
         if (!lens) return;
-        set({ filters: { ...lens.filters } });
+        set({ filters: normalizeFilters(lens.filters) });
       },
 
       deleteLens: (lensId) =>
@@ -217,17 +223,38 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setPendingNewChildParentKey: (pendingNewChildParentKey) =>
         set({ pendingNewChildParentKey }),
       setSelectedDemoThreadKey: (selectedDemoThreadKey) => set({ selectedDemoThreadKey }),
+
       setFilter: (key, value) =>
         set((state) => ({
           filters: { ...state.filters, [key]: value },
         })),
+
+      toggleStatusFilter: (status) =>
+        set((state) => {
+          const cur = state.filters.statuses;
+          const exists = cur.includes(status);
+          const next = exists ? cur.filter((s) => s !== status) : [...cur, status];
+          return {
+            filters: { ...state.filters, statuses: next },
+          };
+        }),
+
+      setCustomHours: (raw) =>
+        set((state) => ({
+          filters: {
+            ...state.filters,
+            customHours: raw,
+            timeWindow: raw.trim().length > 0 ? "custom" : state.filters.timeWindow === "custom" ? "all" : state.filters.timeWindow,
+          },
+        })),
+
       resetFilters: () => set({ filters: { ...DEFAULT_FILTERS } }),
 
       createGroup: (name) => {
         const trimmed = name.trim();
         if (!trimmed) return "";
         const id = `grp-${Date.now().toString(36)}`;
-        const color = GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#38bdf8";
+        const color = GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#0284c7";
         set((state) => ({
           groups: [
             { id, name: trimmed, color, collapsed: false, memberThreadKeys: [] },
@@ -253,6 +280,31 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           ),
         })),
 
+      reorderGroup: (fromId, toId) =>
+        set((state) => {
+          if (fromId === toId) return state;
+          const fromIdx = state.groups.findIndex((g) => g.id === fromId);
+          const toIdx = state.groups.findIndex((g) => g.id === toId);
+          if (fromIdx < 0 || toIdx < 0) return state;
+          const next = [...state.groups];
+          const [moved] = next.splice(fromIdx, 1);
+          if (!moved) return state;
+          next.splice(toIdx, 0, moved);
+          return { groups: next };
+        }),
+
+      moveGroup: (groupId, delta) =>
+        set((state) => {
+          const idx = state.groups.findIndex((g) => g.id === groupId);
+          const targetIdx = idx + delta;
+          if (idx < 0 || targetIdx < 0 || targetIdx >= state.groups.length) return state;
+          const next = [...state.groups];
+          const [moved] = next.splice(idx, 1);
+          if (!moved) return state;
+          next.splice(targetIdx, 0, moved);
+          return { groups: next };
+        }),
+
       assignThreadToGroup: (threadKey, groupId) =>
         set((state) => ({
           groups: state.groups.map((g) => {
@@ -271,7 +323,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         if (existing) return existing.id;
         const id = `lbl-${Date.now().toString(36)}`;
         const picked =
-          color ?? GROUP_COLORS[get().labels.length % GROUP_COLORS.length] ?? "#f59e0b";
+          color ?? GROUP_COLORS[get().labels.length % GROUP_COLORS.length] ?? "#d97706";
         set((state) => ({
           labels: [...state.labels, { id, name: trimmed, color: picked }],
         }));
@@ -442,6 +494,35 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
     }),
     {
       name: "t3code:custom-workspace:v1",
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<CustomWorkspaceState> & {
+          filters?: Partial<CustomSidebarFilters> & { status?: string };
+          savedLenses?: Array<{
+            id: string;
+            name: string;
+            filters: Partial<CustomSidebarFilters> & { status?: string };
+          }>;
+        };
+        const mergedLenses: SavedFilterLens[] = Array.isArray(persisted.savedLenses)
+          ? persisted.savedLenses
+              // Drop broken demo-coupled Omarchy preset from v1
+              .filter(
+                (l) =>
+                  !(l.id === "lens-omarchy" && l.filters?.environmentId === "demo-omarchy"),
+              )
+              .map((l) => ({
+                id: l.id,
+                name: l.name,
+                filters: normalizeFilters(l.filters),
+              }))
+          : currentState.savedLenses;
+        return {
+          ...currentState,
+          ...persisted,
+          filters: normalizeFilters(persisted.filters ?? currentState.filters),
+          savedLenses: mergedLenses,
+        };
+      },
       partialize: (state) => ({
         sidebarMode: state.sidebarMode,
         demoMode: state.demoMode,

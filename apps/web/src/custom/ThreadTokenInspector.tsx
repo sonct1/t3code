@@ -97,57 +97,18 @@ export function ThreadTokenInspector() {
         proj.providerThreads.at(-1) ??
         null;
       const u = activeProviderThread?.contextUsage ?? null;
-      if (u) {
-        const input = u.inputTokens ?? null;
-        const cached = u.cachedInputTokens ?? null;
-        const uncached =
-          input != null && cached != null ? Math.max(0, input - cached) : input;
-        const cacheHitPct =
-          input != null && input > 0 && cached != null
-            ? Math.round((cached / input) * 100)
-            : null;
-        const lastInput = u.lastInputTokens ?? null;
-        const lastCached = u.lastCachedInputTokens ?? null;
-        const lastUncached =
-          lastInput != null && lastCached != null
-            ? Math.max(0, lastInput - lastCached)
-            : lastInput;
-        return {
-          threadTitle: activeItem.title,
-          environmentLabel: activeItem.environmentLabel,
-          branch: activeItem.branch,
-          usedTokens: u.usedTokens,
-          maxTokens: u.maxTokens ?? null,
-          totalProcessedTokens: u.totalProcessedTokens ?? null,
-          inputTokens: input,
-          cachedInputTokens: cached,
-          uncachedInputTokens: uncached,
-          cacheHitPct,
-          outputTokens: u.outputTokens ?? null,
-          reasoningOutputTokens: u.reasoningOutputTokens ?? null,
-          lastUsedTokens: u.lastUsedTokens ?? null,
-          lastInputTokens: lastInput,
-          lastCachedInputTokens: lastCached,
-          lastUncachedInputTokens: lastUncached,
-          lastOutputTokens: u.lastOutputTokens ?? null,
-          lastReasoningOutputTokens: u.lastReasoningOutputTokens ?? null,
-          toolUses: u.toolUses ?? null,
-          durationMs: u.durationMs ?? null,
-          autoCompactThreshold: u.autoCompactThreshold ?? null,
-          costLabel: u.cost ? `${u.cost.currency === "USD" ? "$" : ""}${u.cost.amount.toFixed(4)}` : null,
-          isDemo: false,
-        };
-      }
-      // Fallback: aggregate from providerTurns if providerThread.contextUsage is not populated
+
+      // Always compute turn-level aggregation so partial contextUsage (e.g. ACP reporting only
+      // usedTokens/maxTokens) still falls back to turn.tokenUsage when available.
       const turns = proj.providerTurns ?? [];
       let sumIn = 0;
       let sumCached = 0;
       let sumOut = 0;
       let sumReason = 0;
-      let lastIn: number | null = null;
-      let lastCached: number | null = null;
-      let lastOut: number | null = null;
-      let lastReason: number | null = null;
+      let turnLastIn: number | null = null;
+      let turnLastCached: number | null = null;
+      let turnLastOut: number | null = null;
+      let turnLastReason: number | null = null;
       let hasAnyTurnUsage = false;
       for (const turn of turns) {
         const tu = turn.tokenUsage;
@@ -157,39 +118,68 @@ export function ThreadTokenInspector() {
           sumCached += tu.cachedInputTokens ?? 0;
           sumOut += tu.outputTokens ?? 0;
           sumReason += tu.reasoningOutputTokens ?? 0;
-          lastIn = tu.inputTokens ?? null;
-          lastCached = tu.cachedInputTokens ?? null;
-          lastOut = tu.outputTokens ?? null;
-          lastReason = tu.reasoningOutputTokens ?? null;
+          turnLastIn = tu.inputTokens ?? null;
+          turnLastCached = tu.cachedInputTokens ?? null;
+          turnLastOut = tu.outputTokens ?? null;
+          turnLastReason = tu.reasoningOutputTokens ?? null;
         }
       }
-      if (hasAnyTurnUsage) {
-        const uncached = Math.max(0, sumIn - sumCached);
+
+      if (u || hasAnyTurnUsage) {
+        const input = u?.inputTokens ?? (hasAnyTurnUsage ? sumIn : null);
+        const cached = u?.cachedInputTokens ?? (hasAnyTurnUsage ? sumCached : null);
+        const uncached =
+          input != null && cached != null ? Math.max(0, input - cached) : input;
+        const cacheHitPct =
+          input != null && input > 0 && cached != null
+            ? Math.round((cached / input) * 100)
+            : null;
+        const output = u?.outputTokens ?? (hasAnyTurnUsage ? sumOut : null);
+        const reasoning =
+          u?.reasoningOutputTokens ?? (hasAnyTurnUsage && sumReason > 0 ? sumReason : null);
+        const totalProcessed =
+          u?.totalProcessedTokens ??
+          (input != null || output != null ? (input ?? 0) + (output ?? 0) : null);
+
+        const lastInput = u?.lastInputTokens ?? (hasAnyTurnUsage ? turnLastIn : null);
+        const lastCached = u?.lastCachedInputTokens ?? (hasAnyTurnUsage ? turnLastCached : null);
         const lastUncached =
-          lastIn != null && lastCached != null ? Math.max(0, lastIn - lastCached) : lastIn;
+          lastInput != null && lastCached != null
+            ? Math.max(0, lastInput - lastCached)
+            : lastInput;
+        const lastOutput = u?.lastOutputTokens ?? (hasAnyTurnUsage ? turnLastOut : null);
+        const lastReasoning =
+          u?.lastReasoningOutputTokens ?? (hasAnyTurnUsage ? turnLastReason : null);
+
         return {
           threadTitle: activeItem.title,
           environmentLabel: activeItem.environmentLabel,
           branch: activeItem.branch,
-          usedTokens: sumIn + sumOut,
-          maxTokens: null,
-          totalProcessedTokens: sumIn + sumOut,
-          inputTokens: sumIn,
-          cachedInputTokens: sumCached,
+          usedTokens: u?.usedTokens ?? (hasAnyTurnUsage ? sumIn + sumOut : 0),
+          maxTokens: u?.maxTokens ?? null,
+          totalProcessedTokens: totalProcessed,
+          inputTokens: input,
+          cachedInputTokens: cached,
           uncachedInputTokens: uncached,
-          cacheHitPct: sumIn > 0 ? Math.round((sumCached / sumIn) * 100) : null,
-          outputTokens: sumOut,
-          reasoningOutputTokens: sumReason > 0 ? sumReason : null,
-          lastUsedTokens: (lastIn ?? 0) + (lastOut ?? 0),
-          lastInputTokens: lastIn,
+          cacheHitPct,
+          outputTokens: output,
+          reasoningOutputTokens: reasoning,
+          lastUsedTokens:
+            u?.lastUsedTokens ??
+            (lastInput != null || lastOutput != null
+              ? (lastInput ?? 0) + (lastOutput ?? 0)
+              : null),
+          lastInputTokens: lastInput,
           lastCachedInputTokens: lastCached,
           lastUncachedInputTokens: lastUncached,
-          lastOutputTokens: lastOut,
-          lastReasoningOutputTokens: lastReason,
-          toolUses: null,
-          durationMs: null,
-          autoCompactThreshold: null,
-          costLabel: null,
+          lastOutputTokens: lastOutput,
+          lastReasoningOutputTokens: lastReasoning,
+          toolUses: u?.toolUses ?? null,
+          durationMs: u?.durationMs ?? null,
+          autoCompactThreshold: u?.autoCompactThreshold ?? null,
+          costLabel: u?.cost
+            ? `${u.cost.currency === "USD" ? "$" : ""}${u.cost.amount.toFixed(4)}`
+            : null,
           isDemo: false,
         };
       }
@@ -344,84 +334,95 @@ export function ThreadTokenInspector() {
             ) : null}
           </div>
 
-          {/* Cumulative Thread Totals */}
-          <div className="mb-2.5 rounded-lg border border-border/50 bg-muted/25 p-2">
-            <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <span>Thread Totals</span>
-              {stats.costLabel ? (
-                <span className="font-mono text-emerald-400">{stats.costLabel}</span>
-              ) : null}
-            </div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Total processed</span>
-                <span className="font-medium">{fmtTokens(stats.totalProcessedTokens)}</span>
+          {/* Cumulative Thread Totals + Last Turn (or compact notice if provider only reports context window) */}
+          {stats.totalProcessedTokens != null ||
+          stats.inputTokens != null ||
+          stats.outputTokens != null ||
+          stats.lastInputTokens != null ||
+          stats.lastOutputTokens != null ? (
+            <>
+              <div className="mb-2.5 rounded-lg border border-border/50 bg-muted/25 p-2">
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span>Thread Totals</span>
+                  {stats.costLabel ? (
+                    <span className="font-mono text-emerald-500">{stats.costLabel}</span>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Total processed</span>
+                    <span className="font-medium">{fmtTokens(stats.totalProcessedTokens)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cache hit</span>
+                    <span className="font-medium text-emerald-500">
+                      {stats.cacheHitPct != null ? `${stats.cacheHitPct}%` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Uncached in</span>
+                    <span className="font-medium">{fmtTokens(stats.uncachedInputTokens)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cached in</span>
+                    <span className="font-medium text-emerald-500">
+                      {fmtTokens(stats.cachedInputTokens)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Output</span>
+                    <span className="font-medium">{fmtTokens(stats.outputTokens)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Reasoning</span>
+                    <span className="font-medium text-violet-500">
+                      {fmtTokens(stats.reasoningOutputTokens)}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Cache hit</span>
-                <span className="font-medium text-emerald-400">
-                  {stats.cacheHitPct != null ? `${stats.cacheHitPct}%` : "—"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Uncached in</span>
-                <span className="font-medium">{fmtTokens(stats.uncachedInputTokens)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Cached in</span>
-                <span className="font-medium text-emerald-400">
-                  {fmtTokens(stats.cachedInputTokens)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Output</span>
-                <span className="font-medium">{fmtTokens(stats.outputTokens)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Reasoning</span>
-                <span className="font-medium text-violet-400">
-                  {fmtTokens(stats.reasoningOutputTokens)}
-                </span>
-              </div>
-            </div>
-          </div>
 
-          {/* Last Turn (refreshes every turn) */}
-          <div className="rounded-lg border border-border/50 bg-muted/25 p-2">
-            <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <CpuIcon className="size-3" />
-                Last Turn
-              </span>
-              <span className="font-normal normal-case text-muted-foreground/80">
-                {stats.toolUses != null ? `${stats.toolUses} tools` : ""}
-                {stats.toolUses != null && stats.durationMs != null ? " · " : ""}
-                {stats.durationMs != null ? fmtDuration(stats.durationMs) : ""}
-              </span>
+              <div className="rounded-lg border border-border/50 bg-muted/25 p-2">
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <CpuIcon className="size-3" />
+                    Last Turn
+                  </span>
+                  <span className="font-normal normal-case text-muted-foreground/80">
+                    {stats.toolUses != null ? `${stats.toolUses} tools` : ""}
+                    {stats.toolUses != null && stats.durationMs != null ? " · " : ""}
+                    {stats.durationMs != null ? fmtDuration(stats.durationMs) : ""}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Uncached in</span>
+                    <span className="font-medium">{fmtTokens(stats.lastUncachedInputTokens)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cached in</span>
+                    <span className="font-medium text-emerald-500">
+                      {fmtTokens(stats.lastCachedInputTokens)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Output</span>
+                    <span className="font-medium">{fmtTokens(stats.lastOutputTokens)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Reasoning</span>
+                    <span className="font-medium text-violet-500">
+                      {fmtTokens(stats.lastReasoningOutputTokens)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg border border-border/50 bg-muted/25 px-2.5 py-2 text-[10.5px] text-muted-foreground">
+              Detailed input/output/cache breakdown is not reported by this provider (context window only).
             </div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Uncached in</span>
-                <span className="font-medium">{fmtTokens(stats.lastUncachedInputTokens)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Cached in</span>
-                <span className="font-medium text-emerald-400">
-                  {fmtTokens(stats.lastCachedInputTokens)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Output</span>
-                <span className="font-medium">{fmtTokens(stats.lastOutputTokens)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Reasoning</span>
-                <span className="font-medium text-violet-400">
-                  {fmtTokens(stats.lastReasoningOutputTokens)}
-                </span>
-              </div>
-            </div>
-          </div>
+          )}
 
           {stats.isDemo ? (
             <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">

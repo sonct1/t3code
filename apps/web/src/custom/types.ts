@@ -1,12 +1,13 @@
 export type CustomThreadStatus = "working" | "idle" | "settled" | "archived";
 export type CustomSidebarMode = "groups" | "projects" | "environments" | "stock";
-export type TimeWindowFilter = "all" | "1h" | "6h" | "24h" | "7d";
+export type TimeWindowFilter = "all" | "1h" | "6h" | "24h" | "7d" | "custom";
 
 export interface CustomEnvironmentItem {
   id: string;
   label: string;
   device: string;
   connected: boolean;
+  isPrimary?: boolean;
   isDemo?: boolean;
 }
 
@@ -48,8 +49,9 @@ export interface CustomSidebarFilters {
   projectId: string; // "all" or id
   groupId: string; // "all" | "ungrouped" | groupId
   labelId: string; // "all" or labelId
-  status: "all" | CustomThreadStatus;
+  statuses: CustomThreadStatus[]; // empty = all
   timeWindow: TimeWindowFilter;
+  customHours: string; // e.g. "3", "12", "30m", "3d"
 }
 
 export interface SavedFilterLens {
