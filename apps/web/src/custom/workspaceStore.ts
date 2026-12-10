@@ -1,0 +1,463 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+import {
+  INITIAL_CUSTOM_GROUPS,
+  INITIAL_CUSTOM_LABELS,
+  INITIAL_THREAD_LABELS,
+  createInitialDemoThreads,
+} from "./demoData";
+import type {
+  CustomGroup,
+  CustomLabel,
+  CustomSidebarFilters,
+  CustomSidebarMode,
+  CustomThreadItem,
+  SavedFilterLens,
+} from "./types";
+
+const GROUP_COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#f59e0b", "#fb7185", "#2dd4bf"];
+
+export const DEFAULT_FILTERS: CustomSidebarFilters = {
+  query: "",
+  environmentId: "all",
+  projectId: "all",
+  groupId: "all",
+  labelId: "all",
+  status: "all",
+  timeWindow: "all",
+};
+
+
+const INITIAL_LENSES: SavedFilterLens[] = [
+  {
+    id: "lens-triage",
+    name: "Triage",
+    filters: { ...DEFAULT_FILTERS, status: "working" },
+  },
+  {
+    id: "lens-6h",
+    name: "Last 6h",
+    filters: { ...DEFAULT_FILTERS, timeWindow: "6h" },
+  },
+  {
+    id: "lens-omarchy",
+    name: "Omarchy",
+    filters: { ...DEFAULT_FILTERS, environmentId: "demo-omarchy" },
+  },
+];
+
+const INITIAL_GROUP_NOTES: Record<string, string> = {
+  "grp-custom-frontend":
+    "Lucky Fox = read-only research; deploy hook from Omarchy. Target nightly tag: v0.1.16-nightly.20261209.5980.",
+};
+
+interface CustomWorkspaceState {
+  sidebarMode: CustomSidebarMode;
+  demoMode: boolean;
+  filtersExpanded: boolean;
+  missionControlOpen: boolean;
+  zenMode: boolean;
+  openTabKeys: string[];
+  activeTabKey: string | null;
+  spaceScopedTabs: boolean;
+  savedLenses: SavedFilterLens[];
+  groupNotes: Record<string, string>;
+  openGroupNotes: Record<string, boolean>;
+  pendingNewChildParentKey: string | null;
+  selectedDemoThreadKey: string | null;
+  filters: CustomSidebarFilters;
+  groups: CustomGroup[];
+  labels: CustomLabel[];
+  threadLabels: Record<string, string[]>;
+  parentByThreadKey: Record<string, string>;
+  collapsedParents: Record<string, boolean>;
+  collapsedSections: Record<string, boolean>;
+  pinnedOverrides: Record<string, boolean>;
+  demoThreads: CustomThreadItem[];
+
+  setSidebarMode: (mode: CustomSidebarMode) => void;
+  setDemoMode: (enabled: boolean) => void;
+  setFiltersExpanded: (expanded: boolean) => void;
+  setMissionControlOpen: (open: boolean) => void;
+  setZenMode: (enabled: boolean) => void;
+  openTab: (threadKey: string) => void;
+  closeTab: (threadKey: string) => void;
+  setActiveTabKey: (threadKey: string | null) => void;
+  setSpaceScopedTabs: (scoped: boolean) => void;
+  saveCurrentAsLens: (name: string) => void;
+  applyLens: (lensId: string) => void;
+  deleteLens: (lensId: string) => void;
+  setGroupNote: (groupId: string, note: string) => void;
+  toggleGroupNoteOpen: (groupId: string) => void;
+  setPendingNewChildParentKey: (parentKey: string | null) => void;
+  setSelectedDemoThreadKey: (key: string | null) => void;
+  setFilter: <K extends keyof CustomSidebarFilters>(
+    key: K,
+    value: CustomSidebarFilters[K],
+  ) => void;
+  resetFilters: () => void;
+
+  createGroup: (name: string) => string;
+  deleteGroup: (groupId: string) => void;
+  toggleGroupCollapsed: (groupId: string) => void;
+  assignThreadToGroup: (threadKey: string, groupId: string | null) => void;
+
+  createLabel: (name: string, color?: string) => string;
+  toggleThreadLabel: (threadKey: string, labelId: string) => void;
+
+  setThreadParent: (childKey: string, parentKey: string | null) => void;
+  toggleParentCollapsed: (parentKey: string) => void;
+  toggleSectionCollapsed: (sectionKey: string) => void;
+  setAllSectionsCollapsed: (keys: string[], collapsed: boolean) => void;
+  togglePinOverride: (threadKey: string, currentPinned: boolean) => void;
+
+  createDemoThread: (opts: {
+    title: string;
+    parentKey?: string | null;
+    groupId?: string | null;
+    environmentId?: string;
+  }) => string;
+  cycleDemoThreadStatus: (threadKey: string) => void;
+
+  exportConfigJson: () => string;
+  importConfigJson: (raw: string) => boolean;
+}
+
+export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
+  persist(
+    (set, get) => ({
+      sidebarMode: "groups",
+      demoMode: false,
+      filtersExpanded: false,
+      missionControlOpen: false,
+      zenMode: false,
+      openTabKeys: [],
+      activeTabKey: null,
+      spaceScopedTabs: false,
+      savedLenses: INITIAL_LENSES,
+      groupNotes: INITIAL_GROUP_NOTES,
+      openGroupNotes: {},
+      pendingNewChildParentKey: null,
+      selectedDemoThreadKey: null,
+      filters: { ...DEFAULT_FILTERS },
+      groups: INITIAL_CUSTOM_GROUPS,
+      labels: INITIAL_CUSTOM_LABELS,
+      threadLabels: INITIAL_THREAD_LABELS,
+      parentByThreadKey: {},
+      collapsedParents: {},
+      collapsedSections: {},
+      pinnedOverrides: {},
+      demoThreads: createInitialDemoThreads(),
+
+      setSidebarMode: (sidebarMode) => set({ sidebarMode }),
+      setDemoMode: (demoMode) => set({ demoMode }),
+      setFiltersExpanded: (filtersExpanded) => set({ filtersExpanded }),
+      setMissionControlOpen: (missionControlOpen) => set({ missionControlOpen }),
+      setZenMode: (zenMode) => set({ zenMode }),
+
+      openTab: (threadKey) =>
+        set((state) => ({
+          openTabKeys: state.openTabKeys.includes(threadKey)
+            ? state.openTabKeys
+            : [...state.openTabKeys, threadKey],
+          activeTabKey: threadKey,
+        })),
+
+      closeTab: (threadKey) =>
+        set((state) => {
+          const idx = state.openTabKeys.indexOf(threadKey);
+          const nextTabs = state.openTabKeys.filter((k) => k !== threadKey);
+          let nextActive = state.activeTabKey;
+          if (state.activeTabKey === threadKey) {
+            nextActive = nextTabs[Math.min(idx, nextTabs.length - 1)] ?? null;
+          }
+          return { openTabKeys: nextTabs, activeTabKey: nextActive };
+        }),
+
+      setActiveTabKey: (activeTabKey) => set({ activeTabKey }),
+      setSpaceScopedTabs: (spaceScopedTabs) => set({ spaceScopedTabs }),
+
+      saveCurrentAsLens: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const id = `lens-${Date.now().toString(36)}`;
+        set((state) => ({
+          savedLenses: [
+            ...state.savedLenses,
+            { id, name: trimmed, filters: { ...state.filters } },
+          ],
+        }));
+      },
+
+      applyLens: (lensId) => {
+        const lens = get().savedLenses.find((l) => l.id === lensId);
+        if (!lens) return;
+        set({ filters: { ...lens.filters } });
+      },
+
+      deleteLens: (lensId) =>
+        set((state) => ({
+          savedLenses: state.savedLenses.filter((l) => l.id !== lensId),
+        })),
+
+      setGroupNote: (groupId, note) =>
+        set((state) => ({
+          groupNotes: { ...state.groupNotes, [groupId]: note },
+        })),
+
+      toggleGroupNoteOpen: (groupId) =>
+        set((state) => ({
+          openGroupNotes: {
+            ...state.openGroupNotes,
+            [groupId]: !state.openGroupNotes[groupId],
+          },
+        })),
+
+      setPendingNewChildParentKey: (pendingNewChildParentKey) =>
+        set({ pendingNewChildParentKey }),
+      setSelectedDemoThreadKey: (selectedDemoThreadKey) => set({ selectedDemoThreadKey }),
+      setFilter: (key, value) =>
+        set((state) => ({
+          filters: { ...state.filters, [key]: value },
+        })),
+      resetFilters: () => set({ filters: { ...DEFAULT_FILTERS } }),
+
+      createGroup: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return "";
+        const id = `grp-${Date.now().toString(36)}`;
+        const color = GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#38bdf8";
+        set((state) => ({
+          groups: [
+            { id, name: trimmed, color, collapsed: false, memberThreadKeys: [] },
+            ...state.groups,
+          ],
+        }));
+        return id;
+      },
+
+      deleteGroup: (groupId) =>
+        set((state) => ({
+          groups: state.groups.filter((g) => g.id !== groupId),
+          filters:
+            state.filters.groupId === groupId
+              ? { ...state.filters, groupId: "all" }
+              : state.filters,
+        })),
+
+      toggleGroupCollapsed: (groupId) =>
+        set((state) => ({
+          groups: state.groups.map((g) =>
+            g.id === groupId ? { ...g, collapsed: !g.collapsed } : g,
+          ),
+        })),
+
+      assignThreadToGroup: (threadKey, groupId) =>
+        set((state) => ({
+          groups: state.groups.map((g) => {
+            const without = g.memberThreadKeys.filter((k) => k !== threadKey);
+            if (groupId && g.id === groupId) {
+              return { ...g, memberThreadKeys: [...without, threadKey] };
+            }
+            return { ...g, memberThreadKeys: without };
+          }),
+        })),
+
+      createLabel: (name, color) => {
+        const trimmed = name.trim().toLowerCase();
+        if (!trimmed) return "";
+        const existing = get().labels.find((l) => l.name.toLowerCase() === trimmed);
+        if (existing) return existing.id;
+        const id = `lbl-${Date.now().toString(36)}`;
+        const picked =
+          color ?? GROUP_COLORS[get().labels.length % GROUP_COLORS.length] ?? "#f59e0b";
+        set((state) => ({
+          labels: [...state.labels, { id, name: trimmed, color: picked }],
+        }));
+        return id;
+      },
+
+      toggleThreadLabel: (threadKey, labelId) =>
+        set((state) => {
+          const current = state.threadLabels[threadKey] ?? [];
+          const exists = current.includes(labelId);
+          return {
+            threadLabels: {
+              ...state.threadLabels,
+              [threadKey]: exists
+                ? current.filter((id) => id !== labelId)
+                : [...current, labelId],
+            },
+          };
+        }),
+
+      setThreadParent: (childKey, parentKey) =>
+        set((state) => {
+          if (parentKey === childKey) return state;
+          const next = { ...state.parentByThreadKey };
+          if (!parentKey) {
+            delete next[childKey];
+          } else {
+            next[childKey] = parentKey;
+          }
+          return { parentByThreadKey: next };
+        }),
+
+      toggleParentCollapsed: (parentKey) =>
+        set((state) => ({
+          collapsedParents: {
+            ...state.collapsedParents,
+            [parentKey]: !state.collapsedParents[parentKey],
+          },
+        })),
+
+      toggleSectionCollapsed: (sectionKey) =>
+        set((state) => ({
+          collapsedSections: {
+            ...state.collapsedSections,
+            [sectionKey]: !state.collapsedSections[sectionKey],
+          },
+        })),
+
+      setAllSectionsCollapsed: (keys, collapsed) =>
+        set((state) => {
+          const nextSections = { ...state.collapsedSections };
+          for (const k of keys) nextSections[k] = collapsed;
+          return {
+            collapsedSections: nextSections,
+            groups: state.groups.map((g) => ({ ...g, collapsed })),
+          };
+        }),
+
+      togglePinOverride: (threadKey, currentPinned) =>
+        set((state) => ({
+          pinnedOverrides: {
+            ...state.pinnedOverrides,
+            [threadKey]: !currentPinned,
+          },
+        })),
+
+      createDemoThread: ({ title, parentKey, groupId, environmentId }) => {
+        const envId = environmentId ?? "demo-omarchy";
+        const envMeta =
+          envId === "demo-lucky-fox"
+            ? { label: "Lucky Fox", device: "lucky-fox (server)" }
+            : envId === "demo-bold-comet"
+              ? { label: "bold-comet-6423", device: "instabox-vm" }
+              : { label: "Omarchy Laptop", device: "omarchy-laptop" };
+        const id = `t-${Date.now().toString(36)}`;
+        const key = `${envId}:${id}`;
+        const newThread: CustomThreadItem = {
+          key,
+          id,
+          environmentId: envId,
+          environmentLabel: envMeta.label,
+          deviceLabel: envMeta.device,
+          projectId: "proj-t3code",
+          projectName: "t3code",
+          title: title.trim() || "Untitled thread",
+          branch: "custom-frontend",
+          status: "working",
+          hasPendingApproval: false,
+          pinned: false,
+          updatedAtMs: Date.now(),
+          nativeParentKey: parentKey ?? null,
+          isDemo: true,
+        };
+        set((state) => {
+          const targetGroupId =
+            groupId ??
+            (parentKey
+              ? state.groups.find((g) => g.memberThreadKeys.includes(parentKey))?.id ?? null
+              : null);
+          const groups = targetGroupId
+            ? state.groups.map((g) =>
+                g.id === targetGroupId
+                  ? { ...g, memberThreadKeys: [...g.memberThreadKeys, key] }
+                  : g,
+              )
+            : state.groups;
+          const parentByThreadKey = parentKey
+            ? { ...state.parentByThreadKey, [key]: parentKey }
+            : state.parentByThreadKey;
+          return {
+            demoThreads: [newThread, ...state.demoThreads],
+            groups,
+            parentByThreadKey,
+            selectedDemoThreadKey: key,
+          };
+        });
+        return key;
+      },
+
+      cycleDemoThreadStatus: (threadKey) =>
+        set((state) => {
+          const order: Array<CustomThreadItem["status"]> = [
+            "working",
+            "idle",
+            "settled",
+            "archived",
+          ];
+          return {
+            demoThreads: state.demoThreads.map((t) => {
+              if (t.key !== threadKey) return t;
+              const next = order[(order.indexOf(t.status) + 1) % order.length] ?? "idle";
+              return { ...t, status: next, updatedAtMs: Date.now() };
+            }),
+          };
+        }),
+
+      exportConfigJson: () => {
+        const s = get();
+        return JSON.stringify(
+          {
+            version: 1,
+            groups: s.groups,
+            labels: s.labels,
+            threadLabels: s.threadLabels,
+            parentByThreadKey: s.parentByThreadKey,
+            pinnedOverrides: s.pinnedOverrides,
+          },
+          null,
+          2,
+        );
+      },
+
+      importConfigJson: (raw) => {
+        try {
+          const parsed = JSON.parse(raw) as Partial<CustomWorkspaceState>;
+          set((state) => ({
+            groups: Array.isArray(parsed.groups) ? parsed.groups : state.groups,
+            labels: Array.isArray(parsed.labels) ? parsed.labels : state.labels,
+            threadLabels: parsed.threadLabels ?? state.threadLabels,
+            parentByThreadKey: parsed.parentByThreadKey ?? state.parentByThreadKey,
+            pinnedOverrides: parsed.pinnedOverrides ?? state.pinnedOverrides,
+          }));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    }),
+    {
+      name: "t3code:custom-workspace:v1",
+      partialize: (state) => ({
+        sidebarMode: state.sidebarMode,
+        demoMode: state.demoMode,
+        groups: state.groups,
+        labels: state.labels,
+        threadLabels: state.threadLabels,
+        parentByThreadKey: state.parentByThreadKey,
+        collapsedParents: state.collapsedParents,
+        collapsedSections: state.collapsedSections,
+        openTabKeys: state.openTabKeys,
+        activeTabKey: state.activeTabKey,
+        spaceScopedTabs: state.spaceScopedTabs,
+        savedLenses: state.savedLenses,
+        groupNotes: state.groupNotes,
+        pinnedOverrides: state.pinnedOverrides,
+      }),
+    },
+  ),
+);

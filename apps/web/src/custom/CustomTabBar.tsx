@@ -1,0 +1,239 @@
+import { useEffect, useMemo } from "react";
+import { useLocation, useRouter } from "@tanstack/react-router";
+import {
+  AlertCircleIcon,
+  FolderKanbanIcon,
+  LayoutGridIcon,
+  MonitorIcon,
+  XIcon,
+} from "lucide-react";
+
+import { cn } from "../lib/utils";
+import type { CustomThreadItem } from "./types";
+import { useCustomThreadsData } from "./useCustomThreadsData";
+import { useCustomWorkspaceStore } from "./workspaceStore";
+
+export function CustomTabBar() {
+  const router = useRouter();
+  const location = useLocation();
+
+  const openTabKeys = useCustomWorkspaceStore((s) => s.openTabKeys);
+  const activeTabKey = useCustomWorkspaceStore((s) => s.activeTabKey);
+  const spaceScopedTabs = useCustomWorkspaceStore((s) => s.spaceScopedTabs);
+  const setSpaceScopedTabs = useCustomWorkspaceStore((s) => s.setSpaceScopedTabs);
+  const openTab = useCustomWorkspaceStore((s) => s.openTab);
+  const closeTab = useCustomWorkspaceStore((s) => s.closeTab);
+  const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
+  const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
+  const filters = useCustomWorkspaceStore((s) => s.filters);
+  const groups = useCustomWorkspaceStore((s) => s.groups);
+  const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
+  const pendingNewChildParentKey = useCustomWorkspaceStore((s) => s.pendingNewChildParentKey);
+  const setPendingNewChildParentKey = useCustomWorkspaceStore((s) => s.setPendingNewChildParentKey);
+  const setThreadParent = useCustomWorkspaceStore((s) => s.setThreadParent);
+  const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
+
+  const { allThreads, groupOfThread } = useCustomThreadsData();
+
+  const threadByKey = useMemo(
+    () => new Map(allThreads.map((t) => [t.key, t])),
+    [allThreads],
+  );
+
+  const activeGroup = useMemo(
+    () =>
+      filters.groupId !== "all" && filters.groupId !== "ungrouped"
+        ? groups.find((g) => g.id === filters.groupId) ?? null
+        : null,
+    [filters.groupId, groups],
+  );
+
+  const visibleTabs = useMemo(() => {
+    const resolved = openTabKeys
+      .map((k) => threadByKey.get(k))
+      .filter((t): t is CustomThreadItem => Boolean(t));
+    if (spaceScopedTabs && activeGroup) {
+      return resolved.filter((t) => groupOfThread.get(t.key) === activeGroup.id);
+    }
+    return resolved;
+  }, [openTabKeys, threadByKey, spaceScopedTabs, activeGroup, groupOfThread]);
+
+  const needsYouThreads = useMemo(
+    () => allThreads.filter((t) => t.hasPendingApproval),
+    [allThreads],
+  );
+
+
+  // Auto-open/focus a tab whenever the user navigates to any real thread (via sidebar, Ctrl+K, notification, or link)
+  useEffect(() => {
+    const parts = location.pathname.split("/").filter(Boolean);
+    if (
+      parts.length === 2 &&
+      parts[0] &&
+      parts[1] &&
+      parts[0] !== "draft" &&
+      parts[0] !== "settings" &&
+      parts[0] !== "projects"
+    ) {
+      const key = `${parts[0]}:${parts[1]}`;
+      openTab(key);
+      if (pendingNewChildParentKey && pendingNewChildParentKey !== key) {
+        setThreadParent(key, pendingNewChildParentKey);
+        const parentGrp = groupOfThread.get(pendingNewChildParentKey) ?? null;
+        if (parentGrp) assignThreadToGroup(key, parentGrp);
+        setPendingNewChildParentKey(null);
+      }
+    }
+  }, [
+    location.pathname,
+    openTab,
+    pendingNewChildParentKey,
+    setThreadParent,
+    assignThreadToGroup,
+    groupOfThread,
+    setPendingNewChildParentKey,
+  ]);
+
+  if (sidebarMode === "stock") return null;
+
+  const activateThread = (t: CustomThreadItem) => {
+    openTab(t.key);
+    if (t.isDemo) {
+      setSelectedDemoThreadKey(t.key);
+    } else {
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: t.environmentId, threadId: t.id },
+      });
+    }
+  };
+
+  const jumpToNextNeedsYou = () => {
+    if (needsYouThreads.length === 0) return;
+    const curIdx = needsYouThreads.findIndex((t) => t.key === activeTabKey);
+    const next = needsYouThreads[(curIdx + 1) % needsYouThreads.length] ?? needsYouThreads[0];
+    if (next) activateThread(next);
+  };
+
+  return (
+    <div className="relative z-30 flex h-9 shrink-0 items-center gap-1.5 border-b border-border/50 bg-sidebar/95 pl-20 pr-24 text-[11px] backdrop-blur select-none">
+      {/* Space scope pill */}
+      {activeGroup ? (
+        <button
+          type="button"
+          onClick={() => setSpaceScopedTabs(!spaceScopedTabs)}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+            spaceScopedTabs
+              ? "border-primary/50 bg-primary/15 text-primary"
+              : "border-border/60 bg-background/60 text-muted-foreground hover:text-foreground",
+          )}
+          title={
+            spaceScopedTabs
+              ? `Showing tabs in Space "${activeGroup.name}" — click to show all tabs`
+              : `Showing all tabs — click to scope tabs to Space "${activeGroup.name}"`
+          }
+        >
+          <span
+            className="size-1.5 rounded-full"
+            style={{ backgroundColor: activeGroup.color }}
+          />
+          <FolderKanbanIcon className="size-3 opacity-80" />
+          <span className="max-w-24 truncate">{activeGroup.name}</span>
+        </button>
+      ) : null}
+
+      {/* Open Thread Tabs */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {visibleTabs.length === 0 ? (
+          <span className="px-2 text-[10.5px] text-muted-foreground/60">
+            Click any thread in the sidebar to open a tab
+          </span>
+        ) : (
+          visibleTabs.map((t) => {
+            const isActive = t.isDemo
+              ? activeTabKey === t.key
+              : location.pathname.includes(`/${t.id}`) || activeTabKey === t.key;
+            return (
+              <div
+                key={t.key}
+                onMouseDown={(e) => {
+                  // Middle-click closes tab like Herdr / Chrome
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    closeTab(t.key);
+                  }
+                }}
+                onClick={() => activateThread(t)}
+                className={cn(
+                  "group flex max-w-52 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors",
+                  isActive
+                    ? "border-border bg-background text-foreground shadow-xs"
+                    : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground",
+                )}
+              >
+                {t.hasPendingApproval ? (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                    title="Needs you"
+                  />
+                ) : t.status === "working" ? (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-emerald-400"
+                    title="Working"
+                  />
+                ) : (
+                  <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
+                )}
+
+                <span className="truncate font-medium">{t.title}</span>
+
+                <span className="hidden shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-muted/80 px-1 py-0.25 text-[9.5px] text-muted-foreground md:inline-flex">
+                  <MonitorIcon className="size-2.5 opacity-60" />
+                  {t.environmentLabel.split(" ")[0]?.slice(0, 10)}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeTab(t.key);
+                  }}
+                  className="ml-0.5 rounded p-0.5 opacity-50 hover:bg-accent hover:opacity-100"
+                  title="Close tab (Alt+W)"
+                >
+                  <XIcon className="size-2.5" />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Right side: Needs You queue (Alt+N) + Board (Alt+B) */}
+      <div className="flex shrink-0 items-center gap-1 pl-1">
+        {needsYouThreads.length > 0 ? (
+          <button
+            type="button"
+            onClick={jumpToNextNeedsYou}
+            className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-semibold text-amber-400 hover:bg-amber-500/30"
+            title="Jump to next agent that needs you (Alt+N)"
+          >
+            <AlertCircleIcon className="size-3" />
+            Needs you ({needsYouThreads.length})
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={() => setMissionControlOpen(true)}
+          className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="Mission Control Board (Alt+B)"
+        >
+          <LayoutGridIcon className="size-3" />
+          <span className="hidden sm:inline">Board</span>
+        </button>
+      </div>
+    </div>
+  );
+}
