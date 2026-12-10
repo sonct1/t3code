@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type {
+  CustomGroup,
   CustomSidebarFilters,
   CustomThreadItem,
   CustomThreadStatus,
@@ -256,4 +257,33 @@ export function getGroupContainerStyle(hexColor: string): CSSProperties {
   return {
     borderColor: `rgba(${r}, ${g}, ${b}, 0.26)`,
   };
+}
+
+/**
+ * Matches a thread title against a group's autoMatchPatterns (case-insensitive substring,
+ * or /pattern/ regex). Returns the first matching group id, or null.
+ */
+export function resolveAutoGroupId(
+  thread: Pick<CustomThreadItem, "title">,
+  groups: readonly CustomGroup[],
+): string | null {
+  const titleLower = thread.title.toLowerCase();
+  for (const g of groups) {
+    const patterns = g.autoMatchPatterns;
+    if (!patterns || patterns.length === 0) continue;
+    for (const raw of patterns) {
+      const pat = raw.trim();
+      if (!pat) continue;
+      if (pat.startsWith("/") && pat.endsWith("/") && pat.length > 2) {
+        try {
+          if (new RegExp(pat.slice(1, -1), "i").test(thread.title)) return g.id;
+        } catch {
+          // ignore malformed regex
+        }
+      } else if (titleLower.includes(pat.toLowerCase())) {
+        return g.id;
+      }
+    }
+  }
+  return null;
 }

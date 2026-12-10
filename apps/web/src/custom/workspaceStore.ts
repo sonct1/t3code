@@ -107,6 +107,7 @@ interface CustomWorkspaceState {
   toggleGroupCollapsed: (groupId: string) => void;
   reorderGroup: (fromId: string, toId: string) => void;
   moveGroup: (groupId: string, delta: -1 | 1) => void;
+  setGroupAutoPatterns: (groupId: string, patterns: string[]) => void;
   assignThreadToGroup: (threadKey: string, groupId: string | null) => void;
 
   createLabel: (name: string, color?: string) => string;
@@ -324,6 +325,13 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           next.splice(targetIdx, 0, moved);
           return { groups: next };
         }),
+
+      setGroupAutoPatterns: (groupId, patterns) =>
+        set((state) => ({
+          groups: state.groups.map((g) =>
+            g.id === groupId ? { ...g, autoMatchPatterns: patterns } : g,
+          ),
+        })),
 
       assignThreadToGroup: (threadKey, groupId) =>
         set((state) => ({

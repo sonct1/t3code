@@ -36,6 +36,8 @@ export interface CustomGroup {
   color: string;
   collapsed?: boolean;
   memberThreadKeys: string[];
+  /** Case-insensitive title substrings (or /regex/) that auto-route unmatched threads into this group. */
+  autoMatchPatterns?: string[];
 }
 
 export interface CustomLabel {

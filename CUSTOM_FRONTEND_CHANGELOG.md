@@ -5,6 +5,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-10
 
 ### Added
+- **Auto-routing rules per group (`autoMatchPatterns`)**: Any group can specify comma-separated title patterns (or `/regex/`) inside its group notes drawer so new recurring/automation threads (e.g., `OmaFeed Daily Digest`, `Social Shareability Radar`, `Daily Bifrost Catalog Ops`, `Laptop Storage & Unused App Audit`) automatically land in `Automations` (collapsed by default) without cluttering `Ungrouped`.
 - **Multi-select dropdown filters**: Reusable portaled `MultiSelectDropdown` for **Environments**, **Projects**, **Groups**, and **Labels** in both the Sidebar Filter panel (2×2 grid) and Mission Control / Kanban Board, with full Saved Lens persistence and legacy single-select migration.
 - **`Last` vs `Older than` time filter + custom hours input**: Added `Last | Older than` direction toggle alongside `Any / 1h / 6h / 24h / 7d` presets and an inline `hrs…` input (supports bare hours like `3`, `72`, or units like `30m`, `3d`).
 - **Multi-Select mode & Bulk Action Bar**: Toggle Select mode in the sidebar (`Esc` to exit) to check multiple threads and bulk Move to group, Add label, Pin/Unpin, Settle, or Archive.

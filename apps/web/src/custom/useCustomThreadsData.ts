@@ -7,6 +7,7 @@ import {
 } from "../state/environments";
 import { useProjects, useThreadShells } from "../state/entities";
 import { createInitialDemoEnvironments } from "./demoData";
+import { resolveAutoGroupId } from "./filterUtils";
 import type { CustomEnvironmentItem, CustomThreadItem, CustomThreadStatus } from "./types";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
@@ -138,7 +139,7 @@ export function useCustomThreadsData() {
     return m;
   }, [allThreads, parentByThreadKey]);
 
-  // Direct + inherited group membership (nested children stay in their parent's group)
+  // Direct + inherited + auto-matched group membership
   const groupOfThread = useMemo(() => {
     const direct = new Map<string, string>();
     for (const g of groups) {
@@ -157,6 +158,10 @@ export function useCustomThreadsData() {
           break;
         }
         cur = effectiveParentByKey.get(cur);
+      }
+      if (!resolved.has(t.key)) {
+        const autoId = resolveAutoGroupId(t, groups);
+        if (autoId) resolved.set(t.key, autoId);
       }
     }
     return resolved;

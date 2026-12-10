@@ -73,6 +73,7 @@ import {
   getLabelBadgeStyle,
   matchesStatusFilter,
   matchesTimeWindow,
+  resolveAutoGroupId,
   resolveTimeWindowMs,
 } from "./filterUtils";
 import type {
@@ -218,6 +219,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     toggleGroupCollapsed,
     reorderGroup,
     moveGroup,
+    setGroupAutoPatterns,
     assignThreadToGroup,
     createLabel,
     toggleThreadLabel,
@@ -434,7 +436,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     return map;
   }, [allThreads, effectiveParentOf]);
 
-  // Direct + inherited group membership so nested child threads stay inside their parent's group
+  // Direct + inherited + auto-matched group membership
   const groupOfThread = useMemo(() => {
     const direct = new Map<string, string>();
     for (const g of groups) {
@@ -455,6 +457,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           break;
         }
         cur = effectiveParentOf.get(cur);
+      }
+      if (!resolved.has(t.key)) {
+        const autoId = resolveAutoGroupId(t, groups);
+        if (autoId) resolved.set(t.key, autoId);
       }
     }
     return resolved;
@@ -1932,7 +1938,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 </div>
 
                 {openGroupNotes[group.id] ? (
-                  <div className="mx-2 my-1">
+                  <div className="mx-2 my-1 space-y-1.5">
                     <textarea
                       value={groupNotes[group.id] ?? ""}
                       onChange={(e) => setGroupNote(group.id, e.target.value)}
@@ -1940,6 +1946,26 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       placeholder={`Notes / handoff context for ${group.name}…`}
                       className="w-full resize-y rounded-md border border-border/60 bg-background/80 p-1.5 text-[10.5px] leading-relaxed text-foreground/90 focus:border-primary focus:outline-none"
                     />
+                    <div>
+                      <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                        Auto-route titles containing (comma-separated):
+                      </div>
+                      <input
+                        type="text"
+                        value={(group.autoMatchPatterns ?? []).join(", ")}
+                        onChange={(e) =>
+                          setGroupAutoPatterns(
+                            group.id,
+                            e.target.value
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          )
+                        }
+                        placeholder="e.g. OmaFeed Daily Digest, Daily Bifrost"
+                        className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-1 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                      />
+                    </div>
                   </div>
                 ) : null}
 
