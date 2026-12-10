@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
@@ -189,9 +190,9 @@ export function MissionControlBoard() {
     setOpen(false);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-md"
+      className="fixed inset-0 z-[9990] flex flex-col bg-background/95 backdrop-blur-md [-webkit-app-region:no-drag]"
       role="dialog"
       aria-label="Mission Control Board"
     >
@@ -541,6 +542,7 @@ export function MissionControlBoard() {
           setTimeout(() => setBoardNotice(null), 3200);
         }}
       />
-    </div>
+    </div>,
+    document.body,
   );
 }
