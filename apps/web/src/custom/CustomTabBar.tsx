@@ -61,13 +61,10 @@ export function CustomTabBar() {
   const currentThread = currentRouteKey ? threadByKey.get(currentRouteKey) ?? null : null;
   const currentIsTabbed = currentRouteKey ? openTabKeys.includes(currentRouteKey) : false;
 
-  const activeGroup = useMemo(
-    () =>
-      filters.groupId !== "all" && filters.groupId !== "ungrouped"
-        ? groups.find((g) => g.id === filters.groupId) ?? null
-        : null,
-    [filters.groupId, groups],
-  );
+  const activeGroup = useMemo(() => {
+    const firstNonUngrouped = filters.groupIds.find((id) => id !== "ungrouped");
+    return firstNonUngrouped ? groups.find((g) => g.id === firstNonUngrouped) ?? null : null;
+  }, [filters.groupIds, groups]);
 
   const visibleTabs = useMemo(() => {
     const resolved = openTabKeys

@@ -16,6 +16,7 @@ import {
 
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import {
   type BulkEligibilityResult,
   filterBulkEligibleThreads,
@@ -43,6 +44,7 @@ export function MissionControlBoard() {
   const setOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const filters = useCustomWorkspaceStore((s) => s.filters);
   const setFilter = useCustomWorkspaceStore((s) => s.setFilter);
+  const toggleArrayFilter = useCustomWorkspaceStore((s) => s.toggleArrayFilter);
   const toggleStatusFilter = useCustomWorkspaceStore((s) => s.toggleStatusFilter);
   const setCustomHours = useCustomWorkspaceStore((s) => s.setCustomHours);
   const resetFilters = useCustomWorkspaceStore((s) => s.resetFilters);
@@ -98,15 +100,23 @@ export function MissionControlBoard() {
       } else if (!matchesStatusFilter(t.status, filters.statuses)) {
         return false;
       }
-      if (filters.environmentId !== "all" && t.environmentId !== filters.environmentId) return false;
-      if (filters.projectId !== "all" && t.projectId !== filters.projectId) return false;
-      if (filters.groupId !== "all") {
+      if (filters.environmentIds.length > 0 && !filters.environmentIds.includes(t.environmentId)) {
+        return false;
+      }
+      if (filters.projectIds.length > 0 && !filters.projectIds.includes(t.projectId)) {
+        return false;
+      }
+      if (filters.groupIds.length > 0) {
         const gid = groupOfThread.get(t.key) ?? null;
-        if (filters.groupId === "ungrouped" && gid !== null) return false;
-        if (filters.groupId !== "ungrouped" && gid !== filters.groupId) return false;
+        const matchesUngrouped = gid === null && filters.groupIds.includes("ungrouped");
+        const matchesGroup = gid !== null && filters.groupIds.includes(gid);
+        if (!matchesUngrouped && !matchesGroup) return false;
       }
       const tLabelIds = effectiveLabelsOfThread.get(t.key) ?? [];
-      if (filters.labelId !== "all" && !tLabelIds.includes(filters.labelId)) {
+      if (
+        filters.labelIds.length > 0 &&
+        !filters.labelIds.some((lid) => tLabelIds.includes(lid))
+      ) {
         return false;
       }
       if (
@@ -266,60 +276,54 @@ export function MissionControlBoard() {
           </div>
         </div>
 
-        {/* Filter controls row */}
+        {/* Filter controls row — all multi-select dropdowns */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <select
-            value={filters.groupId}
-            onChange={(e) => setFilter("groupId", e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
-          >
-            <option value="all">All groups</option>
-            <option value="ungrouped">Ungrouped</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
+          <MultiSelectDropdown
+            placeholder="All environments"
+            pluralNoun="envs"
+            options={environments.map((e) => ({
+              id: e.id,
+              label: e.label,
+              dotColor: e.connected ? "#34d399" : "#94a3b8",
+            }))}
+            selectedIds={filters.environmentIds}
+            onToggle={(id) => toggleArrayFilter("environmentIds", id)}
+            onClear={() => setFilter("environmentIds", [])}
+            className="min-w-32 px-2 py-1 text-[11px]"
+          />
 
-          <select
-            value={filters.environmentId}
-            onChange={(e) => setFilter("environmentId", e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
-          >
-            <option value="all">All environments</option>
-            {environments.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.label}
-              </option>
-            ))}
-          </select>
+          <MultiSelectDropdown
+            placeholder="All groups"
+            pluralNoun="groups"
+            options={[
+              { id: "ungrouped", label: "Ungrouped" },
+              ...groups.map((g) => ({ id: g.id, label: g.name, dotColor: g.color })),
+            ]}
+            selectedIds={filters.groupIds}
+            onToggle={(id) => toggleArrayFilter("groupIds", id)}
+            onClear={() => setFilter("groupIds", [])}
+            className="min-w-28 px-2 py-1 text-[11px]"
+          />
 
-          <select
-            value={filters.projectId}
-            onChange={(e) => setFilter("projectId", e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
-          >
-            <option value="all">All projects</option>
-            {distinctProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <MultiSelectDropdown
+            placeholder="All projects"
+            pluralNoun="projects"
+            options={distinctProjects.map((p) => ({ id: p.id, label: p.name }))}
+            selectedIds={filters.projectIds}
+            onToggle={(id) => toggleArrayFilter("projectIds", id)}
+            onClear={() => setFilter("projectIds", [])}
+            className="min-w-28 px-2 py-1 text-[11px]"
+          />
 
-          <select
-            value={filters.labelId}
-            onChange={(e) => setFilter("labelId", e.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-[11px]"
-          >
-            <option value="all">All labels</option>
-            {labels.map((l) => (
-              <option key={l.id} value={l.id}>
-                #{l.name}
-              </option>
-            ))}
-          </select>
+          <MultiSelectDropdown
+            placeholder="All labels"
+            pluralNoun="labels"
+            options={labels.map((l) => ({ id: l.id, label: `#${l.name}`, dotColor: l.color }))}
+            selectedIds={filters.labelIds}
+            onToggle={(id) => toggleArrayFilter("labelIds", id)}
+            onClear={() => setFilter("labelIds", [])}
+            className="min-w-28 px-2 py-1 text-[11px]"
+          />
 
           {/* Multi-select Status toggles */}
           <div className="flex items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5">

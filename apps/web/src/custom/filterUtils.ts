@@ -19,10 +19,10 @@ const VALID_STATUSES = new Set<CustomThreadStatus>(["working", "idle", "settled"
 
 export const DEFAULT_CUSTOM_FILTERS: CustomSidebarFilters = {
   query: "",
-  environmentId: "all",
-  projectId: "all",
-  groupId: "all",
-  labelId: "all",
+  environmentIds: [],
+  projectIds: [],
+  groupIds: [],
+  labelIds: [],
   statuses: [],
   timeWindow: "all",
   timeDirection: "within",
@@ -133,7 +133,16 @@ export function matchesStatusFilter(
 }
 
 export function normalizeFilters(
-  raw: (Partial<CustomSidebarFilters> & { status?: string }) | undefined | null,
+  raw:
+    | (Partial<CustomSidebarFilters> & {
+        status?: string;
+        environmentId?: string;
+        projectId?: string;
+        groupId?: string;
+        labelId?: string;
+      })
+    | undefined
+    | null,
 ): CustomSidebarFilters {
   if (!raw) return { ...DEFAULT_CUSTOM_FILTERS };
   let statuses: CustomThreadStatus[] = [];
@@ -144,6 +153,15 @@ export function normalizeFilters(
       statuses = [raw.status as CustomThreadStatus];
     }
   }
+  const toIdArray = (arr: unknown, legacySingle: unknown): string[] => {
+    if (Array.isArray(arr)) {
+      return arr.filter((x): x is string => typeof x === "string" && x.length > 0 && x !== "all");
+    }
+    if (typeof legacySingle === "string" && legacySingle.length > 0 && legacySingle !== "all") {
+      return [legacySingle];
+    }
+    return [];
+  };
   const timeWindow: TimeWindowFilter =
     raw.timeWindow === "1h" ||
     raw.timeWindow === "6h" ||
@@ -155,10 +173,10 @@ export function normalizeFilters(
   const timeDirection: TimeDirection = raw.timeDirection === "older" ? "older" : "within";
   return {
     query: typeof raw.query === "string" ? raw.query : "",
-    environmentId: typeof raw.environmentId === "string" ? raw.environmentId : "all",
-    projectId: typeof raw.projectId === "string" ? raw.projectId : "all",
-    groupId: typeof raw.groupId === "string" ? raw.groupId : "all",
-    labelId: typeof raw.labelId === "string" ? raw.labelId : "all",
+    environmentIds: toIdArray(raw.environmentIds, raw.environmentId),
+    projectIds: toIdArray(raw.projectIds, raw.projectId),
+    groupIds: toIdArray(raw.groupIds, raw.groupId),
+    labelIds: toIdArray(raw.labelIds, raw.labelId),
     statuses,
     timeWindow,
     timeDirection,

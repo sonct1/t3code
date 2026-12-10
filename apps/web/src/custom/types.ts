@@ -46,10 +46,10 @@ export interface CustomLabel {
 
 export interface CustomSidebarFilters {
   query: string;
-  environmentId: string; // "all" or id
-  projectId: string; // "all" or id
-  groupId: string; // "all" | "ungrouped" | groupId
-  labelId: string; // "all" or labelId
+  environmentIds: string[]; // empty = all
+  projectIds: string[]; // empty = all
+  groupIds: string[]; // empty = all; may contain "ungrouped" or group ids
+  labelIds: string[]; // empty = all
   statuses: CustomThreadStatus[]; // empty = all
   timeWindow: TimeWindowFilter;
   timeDirection: TimeDirection;

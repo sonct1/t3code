@@ -94,6 +94,10 @@ interface CustomWorkspaceState {
     key: K,
     value: CustomSidebarFilters[K],
   ) => void;
+  toggleArrayFilter: (
+    key: "environmentIds" | "projectIds" | "groupIds" | "labelIds",
+    id: string,
+  ) => void;
   toggleStatusFilter: (status: CustomThreadStatus) => void;
   setCustomHours: (raw: string) => void;
   resetFilters: () => void;
@@ -190,7 +194,14 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             {
               id,
               name: trimmed,
-              filters: { ...state.filters, statuses: [...state.filters.statuses] },
+              filters: {
+                ...state.filters,
+                environmentIds: [...state.filters.environmentIds],
+                projectIds: [...state.filters.projectIds],
+                groupIds: [...state.filters.groupIds],
+                labelIds: [...state.filters.labelIds],
+                statuses: [...state.filters.statuses],
+              },
             },
           ],
         }));
@@ -228,6 +239,15 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set((state) => ({
           filters: { ...state.filters, [key]: value },
         })),
+
+      toggleArrayFilter: (key, id) =>
+        set((state) => {
+          const cur = state.filters[key];
+          const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+          return {
+            filters: { ...state.filters, [key]: next },
+          };
+        }),
 
       toggleStatusFilter: (status) =>
         set((state) => {
@@ -267,10 +287,10 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       deleteGroup: (groupId) =>
         set((state) => ({
           groups: state.groups.filter((g) => g.id !== groupId),
-          filters:
-            state.filters.groupId === groupId
-              ? { ...state.filters, groupId: "all" }
-              : state.filters,
+          filters: {
+            ...state.filters,
+            groupIds: state.filters.groupIds.filter((id) => id !== groupId),
+          },
         })),
 
       toggleGroupCollapsed: (groupId) =>
@@ -496,11 +516,23 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       name: "t3code:custom-workspace:v1",
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<CustomWorkspaceState> & {
-          filters?: Partial<CustomSidebarFilters> & { status?: string };
+          filters?: Partial<CustomSidebarFilters> & {
+            status?: string;
+            environmentId?: string;
+            projectId?: string;
+            groupId?: string;
+            labelId?: string;
+          };
           savedLenses?: Array<{
             id: string;
             name: string;
-            filters: Partial<CustomSidebarFilters> & { status?: string };
+            filters: Partial<CustomSidebarFilters> & {
+              status?: string;
+              environmentId?: string;
+              projectId?: string;
+              groupId?: string;
+              labelId?: string;
+            };
           }>;
         };
         const mergedLenses: SavedFilterLens[] = Array.isArray(persisted.savedLenses)
@@ -508,7 +540,11 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
               // Drop broken demo-coupled Omarchy preset from v1
               .filter(
                 (l) =>
-                  !(l.id === "lens-omarchy" && l.filters?.environmentId === "demo-omarchy"),
+                  !(
+                    l.id === "lens-omarchy" &&
+                    (l.filters?.environmentId === "demo-omarchy" ||
+                      l.filters?.environmentIds?.includes("demo-omarchy"))
+                  ),
               )
               .map((l) => ({
                 id: l.id,

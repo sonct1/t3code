@@ -59,7 +59,7 @@ export function CustomOuterShell() {
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const setZenMode = useCustomWorkspaceStore((s) => s.setZenMode);
   const filters = useCustomWorkspaceStore((s) => s.filters);
-  const setFilter = useCustomWorkspaceStore((s) => s.setFilter);
+  const toggleArrayFilter = useCustomWorkspaceStore((s) => s.toggleArrayFilter);
   const resetFilters = useCustomWorkspaceStore((s) => s.resetFilters);
   const groups = useCustomWorkspaceStore((s) => s.groups);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
@@ -198,7 +198,7 @@ export function CustomOuterShell() {
         const grp = groups[idx];
         if (grp) {
           e.preventDefault();
-          setFilter("groupId", filters.groupId === grp.id ? "all" : grp.id);
+          toggleArrayFilter("groupIds", grp.id);
         }
       }
     };
@@ -208,10 +208,9 @@ export function CustomOuterShell() {
     missionControlOpen,
     zenMode,
     groups,
-    filters.groupId,
     setMissionControlOpen,
     setZenMode,
-    setFilter,
+    toggleArrayFilter,
     resetFilters,
     pendingApprovalThreads,
     activeTabKey,
@@ -265,12 +264,12 @@ export function CustomOuterShell() {
             className="hidden min-w-0 items-center gap-1 overflow-x-auto sm:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {environments.map((env) => {
-              const active = filters.environmentId === env.id;
+              const active = filters.environmentIds.includes(env.id);
               return (
                 <button
                   key={env.id}
                   type="button"
-                  onClick={() => setFilter("environmentId", active ? "all" : env.id)}
+                  onClick={() => toggleArrayFilter("environmentIds", env.id)}
                   className={cn(
                     "inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors",
                     active

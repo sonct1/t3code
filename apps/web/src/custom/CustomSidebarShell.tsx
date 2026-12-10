@@ -62,6 +62,7 @@ import ThreadSidebar from "../components/Sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
   type BulkEligibilityResult,
@@ -209,6 +210,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     setGroupNote,
     toggleGroupNoteOpen,
     setFilter,
+    toggleArrayFilter,
     toggleStatusFilter,
     setCustomHours,
     resetFilters,
@@ -495,10 +497,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (filters.query.trim()) n++;
-    if (filters.environmentId !== "all") n++;
-    if (filters.projectId !== "all") n++;
-    if (filters.groupId !== "all") n++;
-    if (filters.labelId !== "all") n++;
+    if (filters.environmentIds.length > 0) n++;
+    if (filters.projectIds.length > 0) n++;
+    if (filters.groupIds.length > 0) n++;
+    if (filters.labelIds.length > 0) n++;
     if (filters.statuses.length > 0) n++;
     if (resolveTimeWindowMs(filters.timeWindow, filters.customHours) !== null) n++;
     return n;
@@ -510,20 +512,21 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     } else if (!matchesStatusFilter(t.status, filters.statuses)) {
       return false;
     }
-    if (filters.environmentId !== "all" && t.environmentId !== filters.environmentId) {
+    if (filters.environmentIds.length > 0 && !filters.environmentIds.includes(t.environmentId)) {
       return false;
     }
-    if (filters.projectId !== "all" && t.projectId !== filters.projectId) {
+    if (filters.projectIds.length > 0 && !filters.projectIds.includes(t.projectId)) {
       return false;
     }
-    if (filters.groupId !== "all") {
+    if (filters.groupIds.length > 0) {
       const gid = groupOfThread.get(t.key) ?? null;
-      if (filters.groupId === "ungrouped" && gid !== null) return false;
-      if (filters.groupId !== "ungrouped" && gid !== filters.groupId) return false;
+      const matchesUngrouped = gid === null && filters.groupIds.includes("ungrouped");
+      const matchesGroup = gid !== null && filters.groupIds.includes(gid);
+      if (!matchesUngrouped && !matchesGroup) return false;
     }
-    if (filters.labelId !== "all") {
+    if (filters.labelIds.length > 0) {
       const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
-      if (!tLabels.includes(filters.labelId)) return false;
+      if (!filters.labelIds.some((lid) => tLabels.includes(lid))) return false;
     }
     if (!matchesTimeWindow(t.updatedAtMs, filters.timeWindow, filters.customHours, filters.timeDirection)) {
       return false;
@@ -1230,14 +1233,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           const workingCount = allThreads.filter(
             (t) => t.environmentId === env.id && t.status === "working",
           ).length;
-          const active = filters.environmentId === env.id;
+          const active = filters.environmentIds.includes(env.id);
           return (
             <button
               key={env.id}
               type="button"
-              onClick={() =>
-                setFilter("environmentId", active ? "all" : env.id)
-              }
+              onClick={() => toggleArrayFilter("environmentIds", env.id)}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
                 active
@@ -1431,47 +1432,50 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
           </div>
 
-          {/* Project / Group / Label selectors */}
+          {/* Multi-select Environment / Project / Group / Label dropdowns (2×2 grid) */}
           <div className="grid grid-cols-2 gap-1.5">
-            <select
-              value={filters.projectId}
-              onChange={(e) => setFilter("projectId", e.target.value)}
-              className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10.5px]"
-            >
-              <option value="all">All projects</option>
-              {distinctProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelectDropdown
+              placeholder="All envs"
+              pluralNoun="envs"
+              options={environments.map((e) => ({
+                id: e.id,
+                label: e.label,
+                dotColor: e.connected ? "#34d399" : "#94a3b8",
+              }))}
+              selectedIds={filters.environmentIds}
+              onToggle={(id) => toggleArrayFilter("environmentIds", id)}
+              onClear={() => setFilter("environmentIds", [])}
+            />
 
-            <select
-              value={filters.groupId}
-              onChange={(e) => setFilter("groupId", e.target.value)}
-              className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10.5px]"
-            >
-              <option value="all">All groups</option>
-              <option value="ungrouped">Ungrouped</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelectDropdown
+              placeholder="All projects"
+              pluralNoun="projects"
+              options={distinctProjects.map((p) => ({ id: p.id, label: p.name }))}
+              selectedIds={filters.projectIds}
+              onToggle={(id) => toggleArrayFilter("projectIds", id)}
+              onClear={() => setFilter("projectIds", [])}
+            />
 
-            <select
-              value={filters.labelId}
-              onChange={(e) => setFilter("labelId", e.target.value)}
-              className="col-span-2 rounded border border-border/70 bg-background px-1.5 py-1 text-[10.5px]"
-            >
-              <option value="all">All labels</option>
-              {labels.map((l) => (
-                <option key={l.id} value={l.id}>
-                  #{l.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelectDropdown
+              placeholder="All groups"
+              pluralNoun="groups"
+              options={[
+                { id: "ungrouped", label: "Ungrouped" },
+                ...groups.map((g) => ({ id: g.id, label: g.name, dotColor: g.color })),
+              ]}
+              selectedIds={filters.groupIds}
+              onToggle={(id) => toggleArrayFilter("groupIds", id)}
+              onClear={() => setFilter("groupIds", [])}
+            />
+
+            <MultiSelectDropdown
+              placeholder="All labels"
+              pluralNoun="labels"
+              options={labels.map((l) => ({ id: l.id, label: `#${l.name}`, dotColor: l.color }))}
+              selectedIds={filters.labelIds}
+              onToggle={(id) => toggleArrayFilter("labelIds", id)}
+              onClear={() => setFilter("labelIds", [])}
+            />
           </div>
 
           {activeFilterCount > 0 ? (
@@ -1555,14 +1559,34 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               {formatTimeFilterChip(filters.timeWindow, filters.customHours, filters.timeDirection)}
             </span>
           ) : null}
-          {filters.groupId !== "all" ? (
+          {filters.environmentIds.length > 0 ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-              {groups.find((g) => g.id === filters.groupId)?.name ?? filters.groupId}
+              {filters.environmentIds.length === 1
+                ? environments.find((e) => e.id === filters.environmentIds[0])?.label ?? "1 env"
+                : `${filters.environmentIds.length} envs`}
             </span>
           ) : null}
-          {filters.labelId !== "all" ? (
+          {filters.projectIds.length > 0 ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-              #{labelById.get(filters.labelId)?.name}
+              {filters.projectIds.length === 1
+                ? distinctProjects.find((p) => p.id === filters.projectIds[0])?.name ?? "1 project"
+                : `${filters.projectIds.length} projects`}
+            </span>
+          ) : null}
+          {filters.groupIds.length > 0 ? (
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
+              {filters.groupIds.length === 1
+                ? filters.groupIds[0] === "ungrouped"
+                  ? "Ungrouped"
+                  : groups.find((g) => g.id === filters.groupIds[0])?.name ?? "1 group"
+                : `${filters.groupIds.length} groups`}
+            </span>
+          ) : null}
+          {filters.labelIds.length > 0 ? (
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
+              {filters.labelIds.length === 1
+                ? `#${labelById.get(filters.labelIds[0]!)?.name ?? "label"}`
+                : `${filters.labelIds.length} labels`}
             </span>
           ) : null}
           {bulkFilterSettle.eligible.length > 0 ? (
@@ -2499,7 +2523,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <button
                 type="button"
                 onClick={() => {
-                  setFilter("environmentId", ct.environmentId);
+                  setFilter("environmentIds", [ct.environmentId]);
                   setContextMenu(null);
                 }}
                 className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
