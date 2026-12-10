@@ -48,14 +48,18 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git remote add upstream https://github.com/pingdotgg/t3code.git 2>/dev/null || true
-          git fetch upstream --tags --quiet
 
           TARGET_TAG="${{ inputs.target_tag }}"
           if [ -z "$TARGET_TAG" ]; then
-            TARGET_TAG=$(git tag -l "v*-nightly.*" --sort=-creatordate | head -n 1)
+            TARGET_TAG=$(git ls-remote --tags --refs https://github.com/pingdotgg/t3code.git "refs/tags/v*-nightly.*" \
+              | awk '{sub("refs/tags/", "", $2); print $2}' \
+              | sort -V \
+              | tail -n 1)
           fi
           echo "Target upstream tag: $TARGET_TAG"
           echo "tag=$TARGET_TAG" >> "$GITHUB_OUTPUT"
+
+          git fetch upstream "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}" --quiet
 
           if git merge-base --is-ancestor "$TARGET_TAG" HEAD; then
             echo "Already based on $TARGET_TAG"
