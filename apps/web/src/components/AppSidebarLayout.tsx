@@ -513,9 +513,11 @@ export function AppSidebarLayout({
             </Sidebar>
           </>
         ) : null}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <CustomTabBar />
-          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden [&>*]:h-full! [&>*]:max-h-full! [&>*]:min-h-0! [&_[data-slot=sidebar-inset]]:h-full! [&_[data-slot=sidebar-inset]]:max-h-full! [&_[data-slot=sidebar-inset]]:min-h-0!">
+            {children}
+          </div>
           <CustomOuterShell />
         </div>
         <BackgroundThreadAnnouncer />
