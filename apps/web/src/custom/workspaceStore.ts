@@ -515,7 +515,10 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
     {
       name: "t3code:custom-workspace:v1",
       merge: (persistedState, currentState) => {
-        const persisted = (persistedState ?? {}) as Partial<CustomWorkspaceState> & {
+        const persisted = (persistedState ?? {}) as Omit<
+          Partial<CustomWorkspaceState>,
+          "filters" | "savedLenses"
+        > & {
           filters?: Partial<CustomSidebarFilters> & {
             status?: string;
             environmentId?: string;
