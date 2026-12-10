@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 
-import type { CustomSidebarFilters, CustomThreadStatus, TimeWindowFilter } from "./types";
+import type {
+  CustomSidebarFilters,
+  CustomThreadItem,
+  CustomThreadStatus,
+  TimeDirection,
+  TimeWindowFilter,
+} from "./types";
 
 const PRESET_TIME_WINDOW_MS: Record<Exclude<TimeWindowFilter, "all" | "custom">, number> = {
   "1h": 60 * 60_000,
@@ -19,6 +25,7 @@ export const DEFAULT_CUSTOM_FILTERS: CustomSidebarFilters = {
   labelId: "all",
   statuses: [],
   timeWindow: "all",
+  timeDirection: "within",
   customHours: "",
 };
 
@@ -48,6 +55,76 @@ export function resolveTimeWindowMs(
   return PRESET_TIME_WINDOW_MS[timeWindow] ?? null;
 }
 
+export function matchesTimeWindow(
+  updatedAtMs: number,
+  timeWindow: TimeWindowFilter,
+  customHours: string,
+  timeDirection: TimeDirection,
+  nowMs = Date.now(),
+): boolean {
+  const windowMs = resolveTimeWindowMs(timeWindow, customHours);
+  if (windowMs === null) return true;
+  const cutoff = nowMs - windowMs;
+  return timeDirection === "older" ? updatedAtMs <= cutoff : updatedAtMs >= cutoff;
+}
+
+export function formatTimeFilterChip(
+  timeWindow: TimeWindowFilter,
+  customHours: string,
+  timeDirection: TimeDirection,
+): string {
+  const unitLabel =
+    timeWindow === "custom"
+      ? `${customHours.trim()}${/^\d+(\.\d+)?$/.test(customHours.trim()) ? "h" : ""}`
+      : timeWindow;
+  return timeDirection === "older" ? `older than ${unitLabel}` : `last ${unitLabel}`;
+}
+
+export interface BulkEligibilityResult {
+  eligible: CustomThreadItem[];
+  skippedPinned: number;
+  skippedWorking: number;
+  skippedAlready: number;
+}
+
+/**
+ * Filters a candidate list of threads for bulk Settle / Archive.
+ * Offline environments are INCLUDED (T3 Code queues triage outbox actions).
+ * Pinned threads, working/needs-approval threads, parents with working children,
+ * and threads already in the target state are excluded.
+ */
+export function filterBulkEligibleThreads(
+  candidates: readonly CustomThreadItem[],
+  action: "settle" | "archive",
+  parentsWithWorkingChild: ReadonlySet<string>,
+): BulkEligibilityResult {
+  const eligible: CustomThreadItem[] = [];
+  let skippedPinned = 0;
+  let skippedWorking = 0;
+  let skippedAlready = 0;
+
+  for (const t of candidates) {
+    if (t.pinned) {
+      skippedPinned++;
+      continue;
+    }
+    if (t.status === "working" || t.hasPendingApproval || parentsWithWorkingChild.has(t.key)) {
+      skippedWorking++;
+      continue;
+    }
+    if (action === "settle" && (t.status === "settled" || t.status === "archived")) {
+      skippedAlready++;
+      continue;
+    }
+    if (action === "archive" && t.status === "archived") {
+      skippedAlready++;
+      continue;
+    }
+    eligible.push(t);
+  }
+  return { eligible, skippedPinned, skippedWorking, skippedAlready };
+}
+
 export function matchesStatusFilter(
   status: CustomThreadStatus,
   statuses: readonly CustomThreadStatus[],
@@ -75,6 +152,7 @@ export function normalizeFilters(
     raw.timeWindow === "custom"
       ? raw.timeWindow
       : "all";
+  const timeDirection: TimeDirection = raw.timeDirection === "older" ? "older" : "within";
   return {
     query: typeof raw.query === "string" ? raw.query : "",
     environmentId: typeof raw.environmentId === "string" ? raw.environmentId : "all",
@@ -83,6 +161,7 @@ export function normalizeFilters(
     labelId: typeof raw.labelId === "string" ? raw.labelId : "all",
     statuses,
     timeWindow,
+    timeDirection,
     customHours: typeof raw.customHours === "string" ? raw.customHours : "",
   };
 }

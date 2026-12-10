@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -17,6 +18,7 @@ import {
   RefreshCwIcon,
   Trash2Icon,
   CheckCircle2Icon,
+  CheckSquareIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
@@ -59,12 +61,17 @@ import { useProjects, useThreadShells } from "../state/entities";
 import ThreadSidebar from "../components/Sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
+import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
+  type BulkEligibilityResult,
+  filterBulkEligibleThreads,
+  formatTimeFilterChip,
   getGroupContainerStyle,
   getGroupHeaderStyle,
   getLabelBadgeStyle,
   matchesStatusFilter,
+  matchesTimeWindow,
   resolveTimeWindowMs,
 } from "./filterUtils";
 import type {
@@ -255,6 +262,33 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     isDemo: boolean;
     value: string;
   } | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<{
+    action: "settle" | "archive";
+    result: BulkEligibilityResult;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectMode(false);
+        setSelectedKeys(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectMode]);
+
+  const toggleSelectKey = (key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -491,10 +525,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
       if (!tLabels.includes(filters.labelId)) return false;
     }
-    const windowMs = resolveTimeWindowMs(filters.timeWindow, filters.customHours);
-    if (windowMs !== null) {
-      const cutoff = Date.now() - windowMs;
-      if (t.updatedAtMs < cutoff) return false;
+    if (!matchesTimeWindow(t.updatedAtMs, filters.timeWindow, filters.customHours, filters.timeDirection)) {
+      return false;
     }
     if (filters.query.trim()) {
       const q = filters.query.trim().toLowerCase();
@@ -523,6 +555,25 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       .filter((t) => visible.has(t.key))
       .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }, [allThreads, filters, groupOfThread, threadLabels, labelById, groups, effectiveParentOf]);
+
+  const parentsWithWorkingChild = useMemo(() => {
+    const s = new Set<string>();
+    for (const [parentKey, kids] of childrenByParent) {
+      if (kids.some((c) => c.status === "working" || c.hasPendingApproval)) {
+        s.add(parentKey);
+      }
+    }
+    return s;
+  }, [childrenByParent]);
+
+  const bulkFilterSettle = useMemo(
+    () => filterBulkEligibleThreads(filteredThreads, "settle", parentsWithWorkingChild),
+    [filteredThreads, parentsWithWorkingChild],
+  );
+  const bulkFilterArchive = useMemo(
+    () => filterBulkEligibleThreads(filteredThreads, "archive", parentsWithWorkingChild),
+    [filteredThreads, parentsWithWorkingChild],
+  );
 
   const pinnedThreads = useMemo(
     () =>
@@ -752,9 +803,26 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </span>
           )}
 
+          {selectMode ? (
+            <input
+              type="checkbox"
+              checked={selectedKeys.has(t.key)}
+              onChange={() => toggleSelectKey(t.key)}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1 size-3.5 shrink-0 cursor-pointer rounded accent-primary"
+              aria-label={`Select ${t.title}`}
+            />
+          ) : null}
+
           <button
             type="button"
-            onClick={(e) => openThread(t, { asTab: e.ctrlKey || e.metaKey })}
+            onClick={(e) => {
+              if (selectMode) {
+                toggleSelectKey(t.key);
+                return;
+              }
+              openThread(t, { asTab: e.ctrlKey || e.metaKey });
+            }}
             onAuxClick={(e) => {
               if (e.button === 1) {
                 e.preventDefault();
@@ -1113,6 +1181,24 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
           <button
             type="button"
+            onClick={() => {
+              const next = !selectMode;
+              setSelectMode(next);
+              if (!next) setSelectedKeys(new Set());
+            }}
+            className={cn(
+              "flex size-6.5 shrink-0 items-center justify-center rounded-md border transition-colors",
+              selectMode
+                ? "border-primary/60 bg-primary/15 text-primary"
+                : "border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+            title={selectMode ? "Exit multi-select mode (Esc)" : "Select multiple threads for bulk actions"}
+          >
+            <CheckSquareIcon className="size-3" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAllSectionsCollapsed(allCollapsibleKeys, anyExpanded)}
             className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground"
             title={anyExpanded ? "Collapse all sections" : "Expand all sections"}
@@ -1271,40 +1357,78 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             })}
           </div>
 
-          {/* Time window filter + Custom hours input */}
-          <div className="flex flex-wrap items-center gap-1">
-            <ClockIcon className="size-3 shrink-0 text-muted-foreground" />
-            {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
-              <button
-                key={tw}
-                type="button"
-                onClick={() => setFilter("timeWindow", tw)}
+          {/* Time window filter: Row 1 (Last | Older than + custom hrs), Row 2 (quick presets) */}
+          <div className="space-y-1">
+            <div className="flex items-center gap-1">
+              <ClockIcon className="size-3 shrink-0 text-muted-foreground" />
+              <div
                 className={cn(
-                  "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-                  filters.timeWindow === tw
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background/80 text-muted-foreground hover:text-foreground",
+                  "inline-flex rounded border border-border/70 bg-background/80 p-0.5 text-[10px] transition-opacity",
+                  filters.timeWindow === "all" && "opacity-60",
                 )}
               >
-                {tw === "all" ? "Any time" : tw}
-              </button>
-            ))}
-            <input
-              type="text"
-              value={filters.customHours}
-              onChange={(e) => setCustomHours(e.target.value)}
-              onFocus={() => {
-                if (filters.customHours.trim()) setFilter("timeWindow", "custom");
-              }}
-              placeholder="hrs…"
-              title="Custom time window in hours (e.g. 3, 12, or 30m / 3d)"
-              className={cn(
-                "w-12 rounded border px-1.5 py-0.5 text-[10px] tabular-nums focus:border-primary focus:outline-none",
-                filters.timeWindow === "custom" && filters.customHours.trim()
-                  ? "border-primary bg-primary/15 text-primary font-medium"
-                  : "border-border/70 bg-background/80 text-foreground",
-              )}
-            />
+                <button
+                  type="button"
+                  onClick={() => setFilter("timeDirection", "within")}
+                  className={cn(
+                    "rounded px-1.5 py-0.25 font-medium transition-colors",
+                    filters.timeDirection === "within"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  title="Threads updated within the last N hours"
+                >
+                  Last
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter("timeDirection", "older")}
+                  className={cn(
+                    "rounded px-1.5 py-0.25 font-medium transition-colors",
+                    filters.timeDirection === "older"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  title="Threads older than N hours (great for cleanup sweeps)"
+                >
+                  Older than
+                </button>
+              </div>
+              <input
+                type="text"
+                value={filters.customHours}
+                onChange={(e) => setCustomHours(e.target.value)}
+                onFocus={() => {
+                  if (filters.customHours.trim()) setFilter("timeWindow", "custom");
+                }}
+                placeholder="hrs…"
+                title="Custom time window in hours (e.g. 3, 72, or 30m / 3d)"
+                className={cn(
+                  "ml-auto w-14 rounded border px-1.5 py-0.5 text-[10px] tabular-nums focus:border-primary focus:outline-none",
+                  filters.timeWindow === "custom" && filters.customHours.trim()
+                    ? "border-primary bg-primary/15 text-primary font-medium"
+                    : "border-border/70 bg-background/80 text-foreground",
+                )}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 pl-4">
+              {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
+                <button
+                  key={tw}
+                  type="button"
+                  onClick={() => setFilter("timeWindow", tw)}
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                    filters.timeWindow === tw
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-background/80 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tw === "all" ? "Any" : tw}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Project / Group / Label selectors */}
@@ -1351,38 +1475,70 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           </div>
 
           {activeFilterCount > 0 ? (
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <input
-                type="text"
-                value={newLensName}
-                onChange={(e) => setNewLensName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newLensName.trim()) {
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newLensName}
+                  onChange={(e) => setNewLensName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newLensName.trim()) {
+                      saveCurrentAsLens(newLensName);
+                      setNewLensName("");
+                    }
+                  }}
+                  placeholder="Save filter as lens…"
+                  className="min-w-0 flex-1 rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10.5px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newLensName.trim()) return;
                     saveCurrentAsLens(newLensName);
                     setNewLensName("");
-                  }
-                }}
-                placeholder="Save filter as lens…"
-                className="min-w-0 flex-1 rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10.5px]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!newLensName.trim()) return;
-                  saveCurrentAsLens(newLensName);
-                  setNewLensName("");
-                }}
-                className="rounded bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="text-[10.5px] font-medium text-muted-foreground hover:text-foreground"
-              >
-                Reset
-              </button>
+                  }}
+                  className="rounded bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-[10.5px] font-medium text-muted-foreground hover:text-foreground"
+                >
+                  Reset
+                </button>
+              </div>
+              {bulkFilterSettle.eligible.length > 0 || bulkFilterArchive.eligible.length > 0 ? (
+                <div className="flex items-center gap-1.5 border-t border-border/40 pt-1.5">
+                  {bulkFilterSettle.eligible.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBulkConfirm({ action: "settle", result: bulkFilterSettle })
+                      }
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent"
+                      title="Review and settle matching non-pinned, non-working threads"
+                    >
+                      <CheckCircle2Icon className="size-3 text-primary" />
+                      Settle {bulkFilterSettle.eligible.length}
+                    </button>
+                  ) : null}
+                  {bulkFilterArchive.eligible.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBulkConfirm({ action: "archive", result: bulkFilterArchive })
+                      }
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent"
+                      title="Review and archive matching non-pinned, non-working threads"
+                    >
+                      <ArchiveIcon className="size-3 text-amber-500" />
+                      Archive {bulkFilterArchive.eligible.length}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1396,7 +1552,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           ) : null}
           {resolveTimeWindowMs(filters.timeWindow, filters.customHours) !== null ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
-              last {filters.timeWindow === "custom" ? `${filters.customHours.trim()}${/^\d+(\.\d+)?$/.test(filters.customHours.trim()) ? "h" : ""}` : filters.timeWindow}
+              {formatTimeFilterChip(filters.timeWindow, filters.customHours, filters.timeDirection)}
             </span>
           ) : null}
           {filters.groupId !== "all" ? (
@@ -1408,6 +1564,26 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
               #{labelById.get(filters.labelId)?.name}
             </span>
+          ) : null}
+          {bulkFilterSettle.eligible.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setBulkConfirm({ action: "settle", result: bulkFilterSettle })}
+              className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
+              title="Settle matching threads (excludes pinned & working)"
+            >
+              Settle {bulkFilterSettle.eligible.length}
+            </button>
+          ) : null}
+          {bulkFilterArchive.eligible.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setBulkConfirm({ action: "archive", result: bulkFilterArchive })}
+              className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
+              title="Archive matching threads (excludes pinned & working)"
+            >
+              Archive {bulkFilterArchive.eligible.length}
+            </button>
           ) : null}
           <button
             type="button"
@@ -1899,6 +2075,143 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         ) : null}
       </div>
 
+      {/* Multi-Select Bulk Action Bar */}
+      {selectMode ? (
+        <div className="space-y-1.5 border-t border-primary/30 bg-primary/8 px-2.5 py-2 text-[10.5px]">
+          <div className="flex items-center justify-between gap-1">
+            <span className="font-semibold text-foreground">
+              {selectedKeys.size} selected
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedKeys(new Set(filteredThreads.map((t) => t.key)))}
+                className="text-primary hover:underline"
+              >
+                All ({filteredThreads.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedKeys(new Set())}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                None
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode(false);
+                  setSelectedKeys(new Set());
+                }}
+                className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground hover:bg-accent"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          {selectedKeys.size > 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-1">
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    const targetGroup = val === "__ungrouped__" ? null : val;
+                    for (const k of selectedKeys) assignThreadToGroup(k, targetGroup);
+                    const gName =
+                      targetGroup === null
+                        ? "Ungrouped"
+                        : groups.find((g) => g.id === targetGroup)?.name ?? "group";
+                    setStatusNotice(`Moved ${selectedKeys.size} threads to ${gName}`);
+                    setTimeout(() => setStatusNotice(null), 2400);
+                  }}
+                  className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10px]"
+                >
+                  <option value="">Move to group…</option>
+                  <option value="__ungrouped__">Ungrouped</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const lid = e.target.value;
+                    if (!lid) return;
+                    for (const k of selectedKeys) {
+                      if (!(threadLabels[k] ?? []).includes(lid)) {
+                        toggleThreadLabel(k, lid);
+                      }
+                    }
+                    const lName = labelById.get(lid)?.name ?? "label";
+                    setStatusNotice(`Added #${lName} to ${selectedKeys.size} threads`);
+                    setTimeout(() => setStatusNotice(null), 2400);
+                  }}
+                  className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10px]"
+                >
+                  <option value="">Add label…</option>
+                  {labels.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      #{l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const picked = allThreads.filter((t) => selectedKeys.has(t.key));
+                    const res = filterBulkEligibleThreads(picked, "settle", parentsWithWorkingChild);
+                    setBulkConfirm({ action: "settle", result: res });
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background px-1.5 py-1 text-[10px] font-medium hover:bg-accent"
+                >
+                  <CheckCircle2Icon className="size-3 text-primary" />
+                  Settle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const picked = allThreads.filter((t) => selectedKeys.has(t.key));
+                    const res = filterBulkEligibleThreads(picked, "archive", parentsWithWorkingChild);
+                    setBulkConfirm({ action: "archive", result: res });
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background px-1.5 py-1 text-[10px] font-medium hover:bg-accent"
+                >
+                  <ArchiveIcon className="size-3 text-amber-500" />
+                  Archive
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const picked = allThreads.filter((t) => selectedKeys.has(t.key));
+                    const allPinned = picked.every((t) => t.pinned);
+                    for (const t of picked) {
+                      if (allPinned ? t.pinned : !t.pinned) {
+                        togglePinOverride(t.key, t.pinned);
+                      }
+                    }
+                    setStatusNotice(`${allPinned ? "Unpinned" : "Pinned"} ${picked.length} threads`);
+                    setTimeout(() => setStatusNotice(null), 2200);
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded border border-border/70 bg-background px-2 py-1 text-[10px] font-medium hover:bg-accent"
+                  title="Pin or unpin selected threads"
+                >
+                  <PinIcon className="size-3" />
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Status Toast */}
       {statusNotice ? (
         <div className="mx-2 mb-1 rounded-md border border-border/60 bg-popover px-2 py-1 text-[10.5px] text-muted-foreground">
@@ -2005,11 +2318,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           setStatusNotice(msg);
           setTimeout(() => setStatusNotice(null), 2200);
         };
-        return (
+        return createPortal(
           <div
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-50 max-h-[82vh] w-60 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl"
+            className="fixed z-[9999] max-h-[82vh] w-60 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl"
           >
             <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
               {ct.title}
@@ -2386,14 +2699,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 Delete
               </button>
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })() : null}
 
-      {/* Electron-safe Rename Thread Modal (replaces unsupported window.prompt) */}
-      {renameModal ? (
+      {/* Electron-safe Rename Thread Modal (portaled above all chrome) */}
+      {renameModal
+        ? createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
           onClick={() => setRenameModal(null)}
         >
           <div
@@ -2460,13 +2775,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
 
-      {/* Electron-safe Import Config JSON Modal (replaces unsupported window.prompt) */}
-      {importModalOpen ? (
+      {/* Electron-safe Import Config JSON Modal (portaled above all chrome) */}
+      {importModalOpen
+        ? createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
           onClick={() => setImportModalOpen(false)}
         >
           <div
@@ -2504,8 +2821,23 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
+
+      <BulkActionConfirmModal
+        action={bulkConfirm?.action ?? null}
+        result={bulkConfirm?.result ?? null}
+        onClose={() => setBulkConfirm(null)}
+        onComplete={(summary) => {
+          setStatusNotice(summary);
+          setTimeout(() => setStatusNotice(null), 3200);
+          if (selectMode) {
+            setSelectMode(false);
+            setSelectedKeys(new Set());
+          }
+        }}
+      />
     </div>
   );
 }

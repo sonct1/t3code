@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
+  ArchiveIcon,
   CheckCircle2Icon,
   ClockIcon,
   CornerDownRightIcon,
@@ -13,10 +14,13 @@ import {
 } from "lucide-react";
 
 import { cn } from "../lib/utils";
+import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
 import {
+  type BulkEligibilityResult,
+  filterBulkEligibleThreads,
   getLabelBadgeStyle,
   matchesStatusFilter,
-  resolveTimeWindowMs,
+  matchesTimeWindow,
 } from "./filterUtils";
 import type { CustomThreadItem } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
@@ -50,12 +54,30 @@ export function MissionControlBoard() {
     environments,
     allThreads,
     groupOfThread,
+    effectiveParentByKey,
     effectiveLabelsOfThread,
     childCountByParent,
   } = useCustomThreadsData();
 
+  const [bulkConfirm, setBulkConfirm] = useState<{
+    action: "settle" | "archive";
+    result: BulkEligibilityResult;
+  } | null>(null);
+  const [boardNotice, setBoardNotice] = useState<string | null>(null);
+
   const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
+
+  const parentsWithWorkingChild = useMemo(() => {
+    const s = new Set<string>();
+    for (const t of allThreads) {
+      if (t.status === "working" || t.hasPendingApproval) {
+        const parent = effectiveParentByKey.get(t.key);
+        if (parent) s.add(parent);
+      }
+    }
+    return s;
+  }, [allThreads, effectiveParentByKey]);
 
   const distinctProjects = useMemo(() => {
     const map = new Map<string, string>();
@@ -66,8 +88,7 @@ export function MissionControlBoard() {
   }, [allThreads]);
 
   const visibleThreads = useMemo(() => {
-    const windowMs = resolveTimeWindowMs(filters.timeWindow, filters.customHours);
-    const cutoff = windowMs !== null ? Date.now() - windowMs : null;
+    const nowMs = Date.now();
     const q = filters.query.trim().toLowerCase();
 
     return allThreads.filter((t) => {
@@ -87,7 +108,15 @@ export function MissionControlBoard() {
       if (filters.labelId !== "all" && !tLabelIds.includes(filters.labelId)) {
         return false;
       }
-      if (cutoff !== null && t.updatedAtMs < cutoff) {
+      if (
+        !matchesTimeWindow(
+          t.updatedAtMs,
+          filters.timeWindow,
+          filters.customHours,
+          filters.timeDirection,
+          nowMs,
+        )
+      ) {
         return false;
       }
       if (q) {
@@ -99,6 +128,15 @@ export function MissionControlBoard() {
       return true;
     });
   }, [allThreads, filters, groupOfThread, effectiveLabelsOfThread, labelById, groupById]);
+
+  const bulkSettle = useMemo(
+    () => filterBulkEligibleThreads(visibleThreads, "settle", parentsWithWorkingChild),
+    [visibleThreads, parentsWithWorkingChild],
+  );
+  const bulkArchive = useMemo(
+    () => filterBulkEligibleThreads(visibleThreads, "archive", parentsWithWorkingChild),
+    [visibleThreads, parentsWithWorkingChild],
+  );
 
   const columns = useMemo(() => {
     const needsApproval = visibleThreads.filter((t) => t.hasPendingApproval);
@@ -179,7 +217,34 @@ export function MissionControlBoard() {
             />
           </div>
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {boardNotice ? (
+              <span className="rounded-md bg-primary/15 px-2 py-1 text-[11px] font-medium text-primary">
+                {boardNotice}
+              </span>
+            ) : null}
+            {bulkSettle.eligible.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBulkConfirm({ action: "settle", result: bulkSettle })}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+                title="Review and settle matching non-pinned, non-working threads"
+              >
+                <CheckCircle2Icon className="size-3 text-primary" />
+                Settle {bulkSettle.eligible.length}
+              </button>
+            ) : null}
+            {bulkArchive.eligible.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBulkConfirm({ action: "archive", result: bulkArchive })}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+                title="Review and archive matching non-pinned, non-working threads"
+              >
+                <ArchiveIcon className="size-3 text-amber-500" />
+                Archive {bulkArchive.eligible.length}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={resetFilters}
@@ -286,9 +351,40 @@ export function MissionControlBoard() {
             ))}
           </div>
 
-          {/* Time window + Custom hours input */}
-          <div className="flex items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5">
+          {/* Time window + Last/Older than + Custom hours input */}
+          <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5">
             <ClockIcon className="mx-1 size-3 text-muted-foreground" />
+            <div
+              className={cn(
+                "mr-1 inline-flex rounded border border-border/60 bg-background/80 p-0.5 text-[10px]",
+                filters.timeWindow === "all" && "opacity-60",
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => setFilter("timeDirection", "within")}
+                className={cn(
+                  "rounded px-1.5 py-0.25 font-medium",
+                  filters.timeDirection === "within"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Last
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter("timeDirection", "older")}
+                className={cn(
+                  "rounded px-1.5 py-0.25 font-medium",
+                  filters.timeDirection === "older"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Older than
+              </button>
+            </div>
             {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
               <button
                 key={tw}
@@ -312,9 +408,9 @@ export function MissionControlBoard() {
                 if (filters.customHours.trim()) setFilter("timeWindow", "custom");
               }}
               placeholder="hrs…"
-              title="Custom time window in hours (e.g. 3, 12, or 30m / 3d)"
+              title="Custom time window in hours (e.g. 3, 72, or 30m / 3d)"
               className={cn(
-                "ml-0.5 w-12 rounded border px-1.5 py-0.5 text-[10.5px] tabular-nums focus:border-primary focus:outline-none",
+                "ml-0.5 w-14 rounded border px-1.5 py-0.5 text-[10.5px] tabular-nums focus:border-primary focus:outline-none",
                 filters.timeWindow === "custom" && filters.customHours.trim()
                   ? "border-primary bg-primary/15 text-primary font-medium"
                   : "border-border/70 bg-background text-foreground",
@@ -436,6 +532,15 @@ export function MissionControlBoard() {
           </div>
         ))}
       </div>
+      <BulkActionConfirmModal
+        action={bulkConfirm?.action ?? null}
+        result={bulkConfirm?.result ?? null}
+        onClose={() => setBulkConfirm(null)}
+        onComplete={(summary) => {
+          setBoardNotice(summary);
+          setTimeout(() => setBoardNotice(null), 3200);
+        }}
+      />
     </div>
   );
 }
