@@ -136,17 +136,17 @@ jobs:
           VERSION="${TAG}+${SHA}"
           NOTES="Automated T3 Code Custom Frontend build.\n\n- Upstream nightly tag: \`${TAG}\`\n- Fork commit: \`${SHA}\`\n- Install target: \`~/.local/share/t3code-custom-frontend/\`"
 
-          if gh release view custom-frontend-latest >/dev/null 2>&1; then
-            gh release upload custom-frontend-latest \
+          if gh release view custom-frontend-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
               release-out/t3code-custom-frontend.tar.gz \
               release-out/VERSION \
               release-out/SHA256SUMS \
               --clobber
-            gh release edit custom-frontend-latest \
+            gh release edit custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
               --title "Custom Frontend (${VERSION})" \
               --notes "$(echo -e "$NOTES")"
           else
-            gh release create custom-frontend-latest \
+            gh release create custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
               release-out/t3code-custom-frontend.tar.gz \
               release-out/VERSION \
               release-out/SHA256SUMS \
