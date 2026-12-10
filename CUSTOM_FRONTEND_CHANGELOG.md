@@ -22,6 +22,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 - **Light-mode contrast & visual separation**: Added tinted group header bars with 3px left accent borders and container framing; switched label badges to saturated darker fills with crisp white text.
 - **Environment & Saved Lenses strips**: Pinned primary local environment first, added horizontal mouse-wheel scrolling, dropped broken demo-coupled `Omarchy` preset, and added direct `×` delete buttons on lens chips.
 - **Electron compatibility**: Wired `+ New` / `+ Child` to native `useHandleNewThread()` (replacing invalid `/new` route) and replaced unsupported `window.prompt()` calls (Rename thread & Import JSON) with in-app modals.
+- **Sidebar quick Archive & scrollable context menu**: Added a hover Archive icon button directly on each sidebar thread row, and constrained right-click menu `maxHeight` to `calc(100vh - top - 12px)` with `overscroll-contain` so menus on lower threads never clip off-screen and always scroll cleanly.
 - **Token Telemetry popover**: Merged `providerTurns` fallback when `contextUsage` only reports context window, and replaced empty `—` tables with a compact notice when a provider does not emit detailed token breakdowns.
 - **Multi-select Status filter**: Toggle any combination of `Working`, `Idle`, `Settled`, and `Archived` simultaneously (`All` resets).
 

@@ -774,9 +774,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             e.preventDefault();
             e.stopPropagation();
             setMenuThreadKey(null);
-            const x = Math.min(e.clientX, window.innerWidth - 240);
-            const y = Math.min(e.clientY, window.innerHeight - 500);
-            setContextMenu({ threadKey: t.key, x: Math.max(8, x), y: Math.max(8, y) });
+            const x = Math.min(e.clientX, window.innerWidth - 252);
+            const desiredH = Math.min(window.innerHeight - 24, 560);
+            const y = Math.min(e.clientY, window.innerHeight - desiredH - 12);
+            setContextMenu({ threadKey: t.key, x: Math.max(8, x), y: Math.max(12, y) });
           }}
           className={cn(
             "group relative flex items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors cursor-grab active:cursor-grabbing",
@@ -877,7 +878,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
           </button>
 
-          {/* Hover quick actions: Open in Tab, + Child & More */}
+          {/* Hover quick actions: Open in Tab, + Child, Archive & More */}
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
             <button
               type="button"
@@ -911,6 +912,24 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             >
               <PlusIcon className="size-3" />
             </button>
+            {t.status !== "archived" ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!t.isDemo) {
+                    const ref = scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId);
+                    void archiveThread(ref);
+                  }
+                  setStatusNotice(`Archived "${t.title}"`);
+                  setTimeout(() => setStatusNotice(null), 2200);
+                }}
+                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-amber-500"
+                title="Archive thread"
+              >
+                <ArchiveIcon className="size-3" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={(e) => {
@@ -2370,9 +2389,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         };
         return createPortal(
           <div
-            style={{ left: contextMenu.x, top: contextMenu.y }}
+            style={{
+              left: contextMenu.x,
+              top: contextMenu.y,
+              maxHeight: `calc(100vh - ${contextMenu.y}px - 12px)`,
+            }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[9999] max-h-[82vh] w-60 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl"
+            className="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
           >
             <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
               {ct.title}
