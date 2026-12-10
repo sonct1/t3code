@@ -134,7 +134,25 @@ jobs:
           TAG="${{ steps.rebase.outputs.tag }}"
           SHA="${{ steps.rebase.outputs.sha }}"
           VERSION="${TAG}+${SHA}"
-          NOTES="Automated T3 Code Custom Frontend build.\n\n- Upstream nightly tag: \`${TAG}\`\n- Fork commit: \`${SHA}\`\n- Install target: \`~/.local/share/t3code-custom-frontend/\`"
+          NOTES_FILE="release-out/RELEASE_NOTES.md"
+          {
+            echo "Automated T3 Code Custom Frontend build."
+            echo ""
+            echo "- **Upstream nightly tag**: \`${TAG}\`"
+            echo "- **Fork commit**: \`${SHA}\`"
+            echo "- **Install target**: \`~/.local/share/t3code-custom-frontend/\`"
+            echo "- **Docs & Install Guide**: [CUSTOM_FRONTEND.md](https://github.com/${GITHUB_REPOSITORY}/blob/custom-frontend/CUSTOM_FRONTEND.md)"
+            echo "- **Full Changelog**: [CUSTOM_FRONTEND_CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/custom-frontend/CUSTOM_FRONTEND_CHANGELOG.md)"
+            echo ""
+            echo "### Fork Commits on \`${TAG}\`"
+            git log --no-merges --pretty=format:"- \`%h\` %s" "${TAG}..HEAD" || true
+            echo ""
+            if [ -f CUSTOM_FRONTEND_CHANGELOG.md ]; then
+              echo ""
+              echo "### Latest UI Changelog"
+              awk 'BEGIN{p=0} /^## /{if(p==1) exit; p=1} p{print}' CUSTOM_FRONTEND_CHANGELOG.md
+            fi
+          } > "$NOTES_FILE"
 
           if gh release view custom-frontend-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
@@ -144,12 +162,12 @@ jobs:
               --clobber
             gh release edit custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
               --title "Custom Frontend (${VERSION})" \
-              --notes "$(echo -e "$NOTES")"
+              --notes-file "$NOTES_FILE"
           else
             gh release create custom-frontend-latest --repo "$GITHUB_REPOSITORY" \
               release-out/t3code-custom-frontend.tar.gz \
               release-out/VERSION \
               release-out/SHA256SUMS \
               --title "Custom Frontend (${VERSION})" \
-              --notes "$(echo -e "$NOTES")"
+              --notes-file "$NOTES_FILE"
           fi

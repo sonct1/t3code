@@ -1,0 +1,28 @@
+# Custom Frontend Changelog
+
+All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
+
+## 2026-12-10
+
+### Added
+- **Multi-select dropdown filters**: Reusable portaled `MultiSelectDropdown` for **Environments**, **Projects**, **Groups**, and **Labels** in both the Sidebar Filter panel (2×2 grid) and Mission Control / Kanban Board, with full Saved Lens persistence and legacy single-select migration.
+- **`Last` vs `Older than` time filter + custom hours input**: Added `Last | Older than` direction toggle alongside `Any / 1h / 6h / 24h / 7d` presets and an inline `hrs…` input (supports bare hours like `3`, `72`, or units like `30m`, `3d`).
+- **Multi-Select mode & Bulk Action Bar**: Toggle Select mode in the sidebar (`Esc` to exit) to check multiple threads and bulk Move to group, Add label, Pin/Unpin, Settle, or Archive.
+- **Filter-based `Settle N` / `Archive N` sweeps**: Shared `BulkActionConfirmModal` in both Sidebar and Kanban Board — includes offline threads, unconditionally protects pinned / working / needs-approval / parents-with-working-children threads, supports per-thread unchecking, and runs in batches of 5.
+- **Group reordering**: Persisted drag-and-drop reordering on group headers plus hover Move Up / Move Down buttons.
+- **Documentation & automated release notes**: Added `CUSTOM_FRONTEND.md`, `CUSTOM_FRONTEND_CHANGELOG.md`, top-level `README.md` callout, and automated changelog inclusion in `custom-frontend-latest` GitHub Releases.
+
+### Changed & Fixed
+- **Composer bottom clipping**: Constrained `<SidebarInset>` (`h-dvh`) inside the custom flex shell in `AppSidebarLayout.tsx` so the composer and model picker are never clipped by the bottom status bar.
+- **Deliberate Tab Bar**: Stopped auto-tabbing every clicked thread; open tabs deliberately via `+ Pin tab`, `Ctrl+Click` / middle-click, hover tab icon, or right-click **Open in Tab**.
+- **Local delegated child thread nesting**: Fixed `nativeParentKey` to read `lineage.parentThreadId` (in addition to `delegatedFrom` and `forkedFrom`), nested working children under working parents, kept nested children inside their parent's group (never dumped into `Ungrouped`), and inherited parent group/labels.
+- **True Zen Mode**: Now hides left sidebar, right panel, right details card, bottom terminal, top tab bar, and bottom status bar, and restores pre-Zen panel state on exit (also fixed initial-mount sidebar force-open).
+- **Header & overlay collisions**: Added `--workspace-topbar-height` / `--workspace-gutter-start` / `--workspace-gutter-end` clearance for top-left `[|<]` and top-right panel icons; portaled right-click context menu, modals, dropdowns, and `MissionControlBoard` to `document.body` (`z-[9990]`–`z-[9999]`, `[-webkit-app-region:no-drag]`) so nothing blocks clicks or renders on top.
+- **Light-mode contrast & visual separation**: Added tinted group header bars with 3px left accent borders and container framing; switched label badges to saturated darker fills with crisp white text.
+- **Environment & Saved Lenses strips**: Pinned primary local environment first, added horizontal mouse-wheel scrolling, dropped broken demo-coupled `Omarchy` preset, and added direct `×` delete buttons on lens chips.
+- **Electron compatibility**: Wired `+ New` / `+ Child` to native `useHandleNewThread()` (replacing invalid `/new` route) and replaced unsupported `window.prompt()` calls (Rename thread & Import JSON) with in-app modals.
+- **Token Telemetry popover**: Merged `providerTurns` fallback when `contextUsage` only reports context window, and replaced empty `—` tables with a compact notice when a provider does not emit detailed token breakdowns.
+- **Multi-select Status filter**: Toggle any combination of `Working`, `Idle`, `Settled`, and `Archived` simultaneously (`All` resets).
+
+## Initial Release
+- Added custom workspace shell (`CustomSidebarShell`, `CustomTabBar`, `CustomOuterShell`, `MissionControlBoard`, `ThreadTokenInspector`, `workspaceStore`, `useCustomThreadsData`) and automated GitHub Actions build/rebase/release workflow (`.github/workflows/custom-frontend.yml`).
