@@ -22,7 +22,8 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
   FilterIcon,
@@ -101,9 +102,9 @@ function formatAge(ms: number): string {
   return `${Math.floor(hrs / 24)}d`;
 }
 
-function summarizeLatestText(raw: string, expanded: boolean): { text: string; truncated: boolean } {
+function summarizeLatestText(raw: string): { text: string; truncated: boolean } {
   const cleaned = raw.replace(/\r\n/g, "\n").trim();
-  const limit = expanded ? 2400 : 420;
+  const limit = 420;
   if (cleaned.length <= limit) return { text: cleaned, truncated: false };
   return { text: `${cleaned.slice(0, limit).trimEnd()}…`, truncated: true };
 }
@@ -203,27 +204,30 @@ function ActiveFeedCard({
 
   const projection = Option.isSome(threadDetail.data) ? threadDetail.data.value : null;
 
-  const latestUpdate = useMemo(() => {
-    if (!projection) return null;
-    for (let i = projection.messages.length - 1; i >= 0; i--) {
-      const msg = projection.messages[i];
-      if (msg && msg.role === "assistant" && msg.text.trim().length > 0) {
-        return msg.text.trim();
-      }
-    }
-    return null;
+  const visibleMessages = useMemo(() => {
+    if (!projection) return [];
+    return projection.messages.filter((m) => m.text.trim().length > 0);
   }, [projection]);
 
-  const latestUserPrompt = useMemo(() => {
-    if (!projection) return null;
-    for (let i = projection.messages.length - 1; i >= 0; i--) {
-      const msg = projection.messages[i];
-      if (msg && msg.role === "user" && msg.text.trim().length > 0) {
+  const latestUpdate = useMemo(() => {
+    for (let i = visibleMessages.length - 1; i >= 0; i--) {
+      const msg = visibleMessages[i];
+      if (msg && msg.role === "assistant") {
         return msg.text.trim();
       }
     }
     return null;
-  }, [projection]);
+  }, [visibleMessages]);
+
+  const latestUserPrompt = useMemo(() => {
+    for (let i = visibleMessages.length - 1; i >= 0; i--) {
+      const msg = visibleMessages[i];
+      if (msg && msg.role === "user") {
+        return msg.text.trim();
+      }
+    }
+    return null;
+  }, [visibleMessages]);
 
   const approval = pending?.approvals[0] ?? null;
   const userInput = !approval ? (pending?.userInputs[0] ?? null) : null;
@@ -321,9 +325,9 @@ function ActiveFeedCard({
     setSending(false);
   };
 
-  const summaryBlock = latestUpdate
-    ? summarizeLatestText(latestUpdate, expandedText)
-    : null;
+  const summaryBlock = latestUpdate ? summarizeLatestText(latestUpdate) : null;
+  const canExpandThread =
+    Boolean(summaryBlock?.truncated) || visibleMessages.length > 1;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -427,18 +431,59 @@ function ActiveFeedCard({
                   </div>
                 ) : null}
               </div>
+            ) : expandedText && visibleMessages.length > 0 ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] font-medium text-muted-foreground">
+                    Full thread ({visibleMessages.length}{" "}
+                    {visibleMessages.length === 1 ? "message" : "messages"})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedText(false)}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Show less
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {visibleMessages.map((m, idx) => (
+                    <div
+                      key={m.id ?? idx}
+                      className={cn(
+                        "rounded-lg border px-2.5 py-2 text-[12px] leading-relaxed",
+                        m.role === "user"
+                          ? "border-primary/25 bg-primary/10 text-foreground"
+                          : "border-border/70 bg-secondary/40 text-foreground/95",
+                      )}
+                    >
+                      <div className="mb-0.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                        {m.role === "user" ? "You" : providerLabel}
+                      </div>
+                      <p className="break-words whitespace-pre-wrap">{m.text.trim()}</p>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedText(false)}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
+                  Show less
+                </button>
+              </div>
             ) : summaryBlock ? (
               <div className="space-y-1.5">
                 <p className="break-words whitespace-pre-wrap text-[12px] sm:text-[12.5px] leading-relaxed text-foreground/95">
                   {summaryBlock.text}
                 </p>
-                {summaryBlock.truncated || expandedText ? (
+                {canExpandThread ? (
                   <button
                     type="button"
-                    onClick={() => setExpandedText((v) => !v)}
+                    onClick={() => setExpandedText(true)}
                     className="text-[11px] font-medium text-primary hover:underline"
                   >
-                    {expandedText ? "Show less" : "More"}
+                    Show more{visibleMessages.length > 1 ? ` · full thread (${visibleMessages.length})` : ""}
                   </button>
                 ) : null}
               </div>
@@ -859,7 +904,7 @@ export function CustomFeedView() {
   const [cardIndex, setCardIndex] = useState(0);
   const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(new Set());
   const replyInputRef = useRef<HTMLInputElement | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
 
@@ -991,7 +1036,7 @@ export function CustomFeedView() {
     }
   };
 
-  // Keyboard navigation inside Feed: j/k/ArrowUp/ArrowDown, e (settle), a (archive), o (open), r (reply)
+  // Keyboard navigation inside Feed: ArrowLeft/ArrowRight or k/j, e (settle), a (archive), o (open), r (reply)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -1004,10 +1049,10 @@ export function CustomFeedView() {
       if (isTyping) return;
 
       const lower = e.key.toLowerCase();
-      if (lower === "j" || e.key === "ArrowDown") {
+      if (lower === "j" || e.key === "ArrowRight") {
         e.preventDefault();
         stepCard(1);
-      } else if (lower === "k" || e.key === "ArrowUp") {
+      } else if (lower === "k" || e.key === "ArrowLeft") {
         e.preventDefault();
         stepCard(-1);
       } else if (lower === "e" && currentCard) {
@@ -1043,16 +1088,21 @@ export function CustomFeedView() {
     <div
       className="flex h-full min-h-0 flex-1 flex-col items-center overflow-hidden bg-background p-0 sm:px-6 sm:py-4"
       onTouchStart={(e) => {
-        touchStartYRef.current = e.touches[0]?.clientY ?? null;
+        const t = e.touches[0];
+        touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
       }}
       onTouchEnd={(e) => {
-        const startY = touchStartYRef.current;
-        const endY = e.changedTouches[0]?.clientY ?? null;
-        touchStartYRef.current = null;
-        if (startY === null || endY === null) return;
-        const delta = startY - endY;
-        if (delta > 55) stepCard(1);
-        else if (delta < -55) stepCard(-1);
+        const start = touchStartRef.current;
+        const t = e.changedTouches[0];
+        touchStartRef.current = null;
+        if (!start || !t) return;
+        const dx = start.x - t.clientX;
+        const dy = start.y - t.clientY;
+        // Horizontal swipe only (left = next, right = prev); never hijack vertical scrolling!
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx > 0) stepCard(1);
+          else stepCard(-1);
+        }
       }}
     >
       <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-lg">
@@ -1153,26 +1203,26 @@ export function CustomFeedView() {
 
           <div className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end">
             <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[11px] text-muted-foreground">
-              <span className="font-mono text-[10.5px]">
-                {deck.length > 0 ? `${safeIndex + 1}/${deck.length}` : "0/0"}
-              </span>
               <button
                 type="button"
                 disabled={deck.length <= 1}
                 onClick={() => stepCard(-1)}
                 className="rounded-full p-0.5 text-foreground hover:bg-accent disabled:opacity-30"
-                title="Previous card (k)"
+                title="Previous card (← or k)"
               >
-                <ChevronUpIcon className="size-3.5" />
+                <ChevronLeftIcon className="size-3.5" />
               </button>
+              <span className="px-0.5 font-mono text-[10.5px]">
+                {deck.length > 0 ? `${safeIndex + 1}/${deck.length}` : "0/0"}
+              </span>
               <button
                 type="button"
                 disabled={deck.length <= 1}
                 onClick={() => stepCard(1)}
                 className="rounded-full p-0.5 text-foreground hover:bg-accent disabled:opacity-30"
-                title="Next card (j)"
+                title="Next card (→ or j)"
               >
-                <ChevronDownIcon className="size-3.5" />
+                <ChevronRightIcon className="size-3.5" />
               </button>
             </div>
 
