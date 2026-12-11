@@ -28,7 +28,11 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 - **Select Mode**: Click the checkbox icon in the sidebar header (`Esc` to exit) to select multiple threads and bulk **Move to group**, **Add label**, **Pin/Unpin**, **Settle**, or **Archive**.
 - **Filter Sweeps (`Settle N` / `Archive N`)**: Available in both the Sidebar filter bar and Mission Control Board — opens a confirmation checklist modal (runs in batches of 5) and unconditionally protects **pinned**, **working**, **needs-approval**, and **parents of working children** threads.
 
-### Deliberate Tab Bar, Mission Control Board, True Zen Mode & Telemetry
+### Deliberate Tab Bar, Home, Agent Feed, Spaces, Group Context, Board & Zen Mode
+- **Home Surface (`Alt+H`)**: High-signal landing view with a configurable window (default `24h`), inline **Needs you** cards (live Approve/Decline and Question option chips via T3 session commands), **Moving now**, **Ready for review** (with 1-click `✓ Settle` / `Archive`), **Active Spaces**, and a bottom **Stale-idle sweep** strip.
+- **Agent Feed (`Alt+F`)**: Mobile-first & desktop swipeable card feed (**horizontal `←`/`→` swipe** for cards, free vertical scroll inside each card, **`Show more`** full-thread expansion, real provider icons on **`Open ↗`**, top-right **`⋮`** thread actions menu, **`+ New`** button, collapsible full multi-select filters + **custom saved Feed lenses**, and inline reply bar).
+- **Group → Space Overview**: Click any Group's grid icon (or Home Space tile) for a dedicated canvas with editable scratchpad, subgroup tabs, group-scoped **Needs you** cards, parent/child thread tree, **`+ New in Group`**, **`+ New w/ Context`**, and **`Copy Ref`**.
+- **Attach Group Context (`Alt+G`)**: From any thread or draft composer, inject a Group's active threads (and optional scratchpad note) as native `<t3_context kind="thread">` chips in one click.
 - **Deliberate Tab Bar (`CustomTabBar`)**: Regular sidebar clicks navigate normally without cluttering the bar. Open tabs deliberately via **`+ Pin tab`**, `Ctrl+Click` / middle-click on a thread, hover tab icon, or right-click **Open in Tab**.
 - **Mission Control / Kanban Board (`Alt+B`)**: Cross-environment 4-column board (*Needs Approval*, *Working*, *Idle / Ready*, *Settled*) with full filter parity and bulk sweep controls.
 - **True Zen Mode (`Alt+Z`)**: Hides left sidebar, right panel, right details card, bottom terminal, top tab bar, and bottom status bar — leaving only the chat window + a floating **Exit Zen** pill, and restoring your exact pre-Zen panel layout on exit.
@@ -37,6 +41,9 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 ### Keyboard Shortcuts
 | Shortcut | Action |
 |---|---|
+| `Alt+H` | Toggle Home surface |
+| `Alt+F` | Toggle Agent Feed (`←`/`→` or `k`/`j` cards, `e` Settle, `a` Archive, `o` Open, `r` Reply) |
+| `Alt+G` | Open Attach Group Context picker (works inside composer) |
 | `Alt+B` | Toggle Mission Control / Kanban Board |
 | `Alt+Z` | Toggle True Zen Mode |
 | `Alt+N` | Jump to next thread waiting for approval/input |
@@ -44,7 +51,7 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 | `Alt+[` / `Alt+]` | Cycle pinned tabs |
 | `Alt+1`..`9` | Toggle group filter #1..9 |
 | `Alt+0` | Reset all filters |
-| `Esc` | Close modal / exit Select mode |
+| `Esc` | Close modal / surface / exit Select mode |
 
 ---
 
