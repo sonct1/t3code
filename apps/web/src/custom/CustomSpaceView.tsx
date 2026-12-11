@@ -10,11 +10,13 @@ import {
   GitBranchIcon,
   LayersIcon,
   MonitorIcon,
+  PanelLeftIcon,
   PinIcon,
   PlusIcon,
 } from "lucide-react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
+import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { expandGroupFilterIds } from "./filterUtils";
@@ -35,6 +37,7 @@ function formatAge(ms: number): string {
 
 export function CustomSpaceView({ groupId }: { groupId: string }) {
   const router = useRouter();
+  const { isMobile, toggleSidebar } = useSidebar();
   const { settleThread, archiveThread } = useThreadActions();
 
   const groups = useCustomWorkspaceStore((s) => s.groups);
@@ -240,8 +243,18 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {/* Top Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/60 px-5 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/60 px-3 sm:px-5 py-2.5">
         <div className="flex items-center gap-2">
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => toggleSidebar()}
+              className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+              title="Open sidebar"
+            >
+              <PanelLeftIcon className="size-3.5" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={openHome}
@@ -312,7 +325,7 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
         <div className="mx-auto max-w-4xl space-y-5">
           {/* Subgroup pills */}
           {subgroups.length > 0 ? (

@@ -25,6 +25,7 @@ import {
   FilterIcon,
   GitBranchIcon,
   Maximize2Icon,
+  PanelLeftIcon,
   RotateCcwIcon,
   SendIcon,
   SlidersHorizontalIcon,
@@ -37,6 +38,7 @@ import { ApprovalText } from "../components/chat/ApprovalText";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../components/Sidebar";
+import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn, newMessageId } from "../lib/utils";
 import { useEnvironmentScope } from "../state/session";
@@ -284,11 +286,11 @@ function ActiveFeedCard({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Main Card + Right-side Reels Rail */}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_56px] gap-2.5 overflow-y-auto px-4 py-3.5">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_48px] sm:grid-cols-[minmax(0,1fr)_56px] gap-2 sm:gap-2.5 overflow-y-auto px-3 sm:px-4 py-3 sm:py-3.5">
         {/* Left: Update surface + Identity */}
-        <div className="flex min-w-0 flex-col justify-between gap-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3 sm:gap-4">
           {/* Update / Approval / Question Box */}
-          <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs">
+          <div className="min-w-0 space-y-2.5 rounded-xl border border-border bg-card p-3 sm:p-3.5 shadow-xs">
             <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
               <span>
                 {approval
@@ -385,7 +387,7 @@ function ActiveFeedCard({
               </div>
             ) : summaryBlock ? (
               <div className="space-y-1.5">
-                <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/95">
+                <p className="break-words whitespace-pre-wrap text-[12px] sm:text-[12.5px] leading-relaxed text-foreground/95">
                   {summaryBlock.text}
                 </p>
                 {summaryBlock.truncated || expandedText ? (
@@ -458,29 +460,29 @@ function ActiveFeedCard({
               ) : null}
             </div>
 
-            <h2 className="text-[15px] leading-snug font-bold tracking-tight text-foreground">
+            <h2 className="break-words text-[14px] sm:text-[15px] leading-snug font-bold tracking-tight text-foreground">
               {thread.title}
             </h2>
 
             {thread.branch ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10.5px] text-foreground/85">
-                <GitBranchIcon className="size-3 text-muted-foreground" />
-                {thread.branch}
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] sm:text-[10.5px] text-foreground/85">
+                <GitBranchIcon className="size-3 shrink-0 text-muted-foreground" />
+                <span className="truncate">{thread.branch}</span>
               </span>
             ) : null}
           </div>
         </div>
 
         {/* Right: Reels-style Thumb Action Rail */}
-        <div className="flex flex-col items-center justify-end gap-3 pb-1">
+        <div className="flex flex-col items-center justify-end gap-2.5 sm:gap-3 pb-1">
           <div className="flex flex-col items-center gap-0.5">
             <button
               type="button"
               onClick={() => onOpenChat(thread)}
-              className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
+              className="flex size-9 sm:size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
               title="Expand full T3 thread (o)"
             >
-              <Maximize2Icon className="size-4" />
+              <Maximize2Icon className="size-3.5 sm:size-4" />
             </button>
             <span className="text-[9.5px] font-medium text-muted-foreground">Expand</span>
           </div>
@@ -489,7 +491,7 @@ function ActiveFeedCard({
             <button
               type="button"
               onClick={() => onOpenChat(thread)}
-              className="relative flex size-10 items-center justify-center rounded-full border-2 border-ring/60 bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
+              className="relative flex size-9 sm:size-10 items-center justify-center rounded-full border-2 border-ring/60 bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
               title={`Open in ${providerLabel}${thread.modelSlug ? ` (${thread.modelSlug})` : ""}`}
             >
               {providerEntry ? (
@@ -499,7 +501,7 @@ function ActiveFeedCard({
                   accentColor={providerEntry.accentColor}
                   acpRegistryAgentId={providerEntry.acpRegistryAgentId}
                   acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
-                  className="size-5"
+                  className="size-4 sm:size-5"
                 />
               ) : (
                 <BotIcon className="size-4 text-primary" />
@@ -516,10 +518,10 @@ function ActiveFeedCard({
               <button
                 type="button"
                 onClick={() => onSettleAndNext(thread)}
-                className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-emerald-500/60 hover:bg-emerald-500/15 hover:text-emerald-400"
+                className="flex size-9 sm:size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-emerald-500/60 hover:bg-emerald-500/15 hover:text-emerald-400"
                 title="Settle & next card (e)"
               >
-                <CheckIcon className="size-4" />
+                <CheckIcon className="size-3.5 sm:size-4" />
               </button>
               <span className="text-[9.5px] font-medium text-muted-foreground">Settle</span>
             </div>
@@ -529,10 +531,10 @@ function ActiveFeedCard({
             <button
               type="button"
               onClick={() => onArchiveAndNext(thread)}
-              className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-amber-500/60 hover:bg-amber-500/15 hover:text-amber-400"
+              className="flex size-9 sm:size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-amber-500/60 hover:bg-amber-500/15 hover:text-amber-400"
               title="Archive & next card (a)"
             >
-              <ArchiveIcon className="size-4" />
+              <ArchiveIcon className="size-3.5 sm:size-4" />
             </button>
             <span className="text-[9.5px] font-medium text-muted-foreground">Archive</span>
           </div>
@@ -572,6 +574,7 @@ function ActiveFeedCard({
 
 export function CustomFeedView() {
   const router = useRouter();
+  const { toggleSidebar, isMobile } = useSidebar();
   const { settleThread, archiveThread } = useThreadActions();
 
   const feedTab = useCustomWorkspaceStore((s) => s.feedTab);
@@ -783,7 +786,7 @@ export function CustomFeedView() {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-1 flex-col items-center overflow-hidden bg-background px-2 py-2 sm:px-6 sm:py-4"
+      className="flex h-full min-h-0 flex-1 flex-col items-center overflow-hidden bg-background p-0 sm:px-6 sm:py-4"
       onTouchStart={(e) => {
         touchStartYRef.current = e.touches[0]?.clientY ?? null;
       }}
@@ -797,10 +800,10 @@ export function CustomFeedView() {
         else if (delta < -55) stepCard(-1);
       }}
     >
-      <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-lg">
+      <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-lg">
         {/* Stories-style Progress Strip */}
         {deck.length > 0 ? (
-          <div className="flex shrink-0 gap-1 px-3 pt-2.5 pb-1">
+          <div className="flex shrink-0 gap-1 px-3 pt-2 pb-1">
             {deck.slice(0, 16).map((c, i) => (
               <button
                 key={c.key}
@@ -820,60 +823,80 @@ export function CustomFeedView() {
           </div>
         ) : null}
 
-        {/* Top Floating Pill Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-          <div className="flex flex-wrap items-center gap-1">
-            <div className="inline-flex items-center rounded-full border border-border bg-secondary/70 p-0.5">
-              {FEED_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setFeedTab(tab.id);
-                    setCardIndex(0);
-                    setDismissedKeys(new Set());
-                  }}
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-                    feedTab === tab.id
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+        {/* Top Floating Pill Header (2 clean non-clashing rows on mobile, 1 row on desktop) */}
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-border/70 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={() => toggleSidebar()}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/70 text-foreground hover:bg-accent"
+                title="Open sidebar"
+              >
+                <PanelLeftIcon className="size-3.5" />
+              </button>
+            ) : null}
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/70 p-0.5">
+                {FEED_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setFeedTab(tab.id);
+                      setCardIndex(0);
+                      setDismissedKeys(new Set());
+                    }}
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors",
+                      feedTab === tab.id
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {feedSavedLenses.map((lens) => (
+                <span
+                  key={lens.id}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-foreground"
                 >
-                  {tab.label}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyFeedLens(lens.id);
+                      setCardIndex(0);
+                      setDismissedKeys(new Set());
+                    }}
+                    className="hover:text-primary"
+                  >
+                    {lens.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteFeedLens(lens.id)}
+                    className="text-muted-foreground hover:text-destructive"
+                    title="Delete lens"
+                  >
+                    <XIcon className="size-2.5" />
+                  </button>
+                </span>
               ))}
             </div>
-
-            {feedSavedLenses.map((lens) => (
-              <span
-                key={lens.id}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] font-medium text-foreground"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    applyFeedLens(lens.id);
-                    setCardIndex(0);
-                    setDismissedKeys(new Set());
-                  }}
-                  className="hover:text-primary"
-                >
-                  {lens.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteFeedLens(lens.id)}
-                  className="text-muted-foreground hover:text-destructive"
-                  title="Delete lens"
-                >
-                  <XIcon className="size-2.5" />
-                </button>
-              </span>
-            ))}
+            <button
+              type="button"
+              onClick={closeSurface}
+              className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground sm:hidden"
+              title="Exit Feed (Esc)"
+            >
+              <XIcon className="size-3.5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end">
             <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[11px] text-muted-foreground">
               <span className="font-mono text-[10.5px]">
                 {deck.length > 0 ? `${safeIndex + 1}/${deck.length}` : "0/0"}
@@ -910,13 +933,13 @@ export function CustomFeedView() {
               title="Toggle Feed filters"
             >
               <SlidersHorizontalIcon className="size-3" />
-              {activeFilterCount > 0 ? activeFilterCount : "Filters"}
+              {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : "Filters"}
             </button>
 
             <button
               type="button"
               onClick={closeSurface}
-              className="flex size-7 items-center justify-center rounded-full border border-border bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="hidden size-7 items-center justify-center rounded-full border border-border bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground sm:flex"
               title="Exit Feed (Esc)"
             >
               <XIcon className="size-3.5" />

@@ -298,8 +298,8 @@ export function CustomOuterShell() {
           Exit Zen (Alt+Z)
         </button>
       ) : (
-        /* Quiet Docked Bottom Status Bar (zero overlap with composer) */
-        <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-sidebar/90 px-3 text-[10.5px] text-muted-foreground select-none">
+        /* Quiet Docked Bottom Status Bar (responsive & scrollable on mobile) */
+        <div className="flex h-10 sm:h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-sidebar/95 px-2 sm:px-3 text-[11px] sm:text-[10.5px] text-muted-foreground select-none">
           {/* Live environments summary (wheel-scrollable) */}
           <div
             onWheel={(e) => {
@@ -337,21 +337,23 @@ export function CustomOuterShell() {
             })}
           </div>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {/* Per-thread Token Telemetry */}
-            <ThreadTokenInspector />
-
-            <span className="h-3 w-px bg-border" />
+          <div className="flex w-full sm:w-auto sm:ml-auto items-center justify-between sm:justify-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {/* Per-thread Token Telemetry (desktop only to keep mobile bar clean) */}
+            <div className="hidden sm:inline-flex items-center gap-1.5">
+              <ThreadTokenInspector />
+              <span className="h-3 w-px bg-border" />
+            </div>
 
             {/* Working count */}
             <button
               type="button"
               onClick={() => setMissionControlOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-emerald-500 hover:bg-emerald-500/15"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 sm:py-0.5 font-medium text-emerald-500 hover:bg-emerald-500/15"
               title="Open Mission Control Board (Alt+B)"
             >
               <span className="size-1.5 rounded-full bg-emerald-400" />
-              {workingCount} working
+              <span>{workingCount}</span>
+              <span className="hidden sm:inline">working</span>
             </button>
 
             {/* Pending approval alert pill */}
@@ -359,29 +361,30 @@ export function CustomOuterShell() {
               <button
                 type="button"
                 onClick={jumpToNextApproval}
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-medium text-amber-500 hover:bg-amber-500/30"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2 py-1 sm:py-0.5 font-medium text-amber-500 hover:bg-amber-500/30"
                 title="Jump to thread waiting for approval"
               >
                 <AlertCircleIcon className="size-3" />
-                {pendingApprovalThreads.length} approval
+                <span>{pendingApprovalThreads.length}</span>
+                <span className="hidden sm:inline">approval</span>
               </button>
             ) : null}
 
-            <span className="h-3 w-px bg-border" />
+            <span className="hidden sm:inline-block h-3 w-px bg-border" />
 
             {/* Home button */}
             <button
               type="button"
               onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium transition-colors",
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
                 activeSurface.kind === "home"
                   ? "bg-primary/20 text-primary"
                   : "text-foreground/85 hover:bg-accent",
               )}
               title="Home surface (Alt+H)"
             >
-              <HomeIcon className="size-3" />
+              <HomeIcon className="size-3.5 sm:size-3" />
               Home
             </button>
 
@@ -390,14 +393,14 @@ export function CustomOuterShell() {
               type="button"
               onClick={() => (activeSurface.kind === "feed" ? closeSurface() : openFeed())}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium transition-colors",
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
                 activeSurface.kind === "feed"
                   ? "bg-primary/20 text-primary"
                   : "text-foreground/85 hover:bg-accent",
               )}
               title="Agent Feed (Alt+F)"
             >
-              <Rows3Icon className="size-3" />
+              <Rows3Icon className="size-3.5 sm:size-3" />
               Feed
             </button>
 
@@ -407,29 +410,29 @@ export function CustomOuterShell() {
               onClick={() =>
                 openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
               }
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               title="Attach Group Context to composer (Alt+G)"
             >
-              <LayersIcon className="size-3" />
-              Group
+              <LayersIcon className="size-3.5 sm:size-3" />
+              <span className="hidden xs:inline sm:inline">Group</span>
             </button>
 
             {/* Board button */}
             <button
               type="button"
               onClick={() => setMissionControlOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-foreground/85 hover:bg-accent"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium text-foreground/85 hover:bg-accent"
               title="Mission Control Board (Alt+B)"
             >
-              <LayoutGridIcon className="size-3" />
-              Board
+              <LayoutGridIcon className="size-3.5 sm:size-3" />
+              <span className="hidden sm:inline">Board</span>
             </button>
 
-            {/* Zen button */}
+            {/* Zen button (desktop only) */}
             <button
               type="button"
               onClick={() => setZenMode(true)}
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               title="Zen / Focus Mode (Alt+Z)"
             >
               <Maximize2Icon className="size-3" />

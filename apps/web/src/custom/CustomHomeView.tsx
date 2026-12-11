@@ -10,11 +10,13 @@ import {
   HomeIcon,
   LayersIcon,
   MonitorIcon,
+  PanelLeftIcon,
   PlusIcon,
   SparklesIcon,
 } from "lucide-react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
+import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
@@ -59,6 +61,7 @@ function formatAge(ms: number): string {
 
 export function CustomHomeView() {
   const router = useRouter();
+  const { isMobile, toggleSidebar } = useSidebar();
   const { settleThread, archiveThread } = useThreadActions();
 
   const homeWindow = useCustomWorkspaceStore((s) => s.homeWindow);
@@ -206,18 +209,28 @@ export function CustomHomeView() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {/* Top Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-card/60 px-5 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/60 px-3 sm:px-5 py-2.5">
         <div className="flex items-center gap-2">
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => toggleSidebar()}
+              className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+              title="Open sidebar"
+            >
+              <PanelLeftIcon className="size-3.5" />
+            </button>
+          ) : null}
           <HomeIcon className="size-4 text-primary" />
           <span className="text-[13px] font-semibold text-foreground">Home</span>
-          <div className="ml-2 inline-flex items-center rounded-lg border border-border bg-secondary/50 p-0.5">
+          <div className="ml-1 sm:ml-2 inline-flex items-center rounded-lg border border-border bg-secondary/50 p-0.5">
             {HOME_WINDOWS.map((w) => (
               <button
                 key={w.value}
                 type="button"
                 onClick={() => setHomeWindow(w.value)}
                 className={cn(
-                  "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
+                  "rounded-md px-1.5 sm:px-2 py-0.5 text-[11px] font-medium transition-colors",
                   homeWindow === w.value
                     ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground",
@@ -229,7 +242,7 @@ export function CustomHomeView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {toast ? (
             <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-500">
               {toast}
@@ -238,11 +251,11 @@ export function CustomHomeView() {
           <button
             type="button"
             onClick={() => openGroupContextPicker(null)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 sm:px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-accent"
             title="Attach Group Context (Alt+G)"
           >
             <LayersIcon className="size-3.5 text-muted-foreground" />
-            Attach Group
+            <span className="hidden sm:inline">Attach Group</span>
           </button>
           <button
             type="button"
@@ -250,16 +263,16 @@ export function CustomHomeView() {
               closeSurface();
               dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
             }}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground hover:opacity-90"
           >
             <PlusIcon className="size-3.5" />
-            New thread
+            <span>New</span>
           </button>
         </div>
       </div>
 
       {/* Scrollable Main Canvas */}
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
         <div className="mx-auto flex max-w-5xl flex-col gap-5">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left Column: Greeting + Moving + Ready for Review + Active Spaces */}
@@ -405,7 +418,7 @@ export function CustomHomeView() {
                       </button>
                     ) : null}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {visibleSpaces.map((s) => (
                       <button
                         key={s.group.id}

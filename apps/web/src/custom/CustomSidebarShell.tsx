@@ -61,6 +61,7 @@ import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useProjects, useThreadShells } from "../state/entities";
 import ThreadSidebar from "../components/Sidebar";
+import { useSidebar } from "../components/ui/sidebar";
 import { SidebarHostPressureWarning } from "../components/sidebar/SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "../components/sidebar/SidebarProviderUpdatePill";
 import {
@@ -154,6 +155,10 @@ function StatusDot({
 
 export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const router = useRouter();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const closeMobileIfOpen = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const {
     pinThread,
     unpinThread,
@@ -727,6 +732,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   const openThread = (t: CustomThreadItem, opts?: { asTab?: boolean }) => {
     closeSurface();
+    closeMobileIfOpen();
     if (opts?.asTab) {
       openTab(t.key);
     }
@@ -1180,7 +1186,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         <div className="flex items-center gap-1 text-[11px]">
           <button
             type="button"
-            onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
+            onClick={() => {
+              if (activeSurface.kind === "home") closeSurface();
+              else openHome();
+              closeMobileIfOpen();
+            }}
             className={cn(
               "flex flex-1 items-center justify-between gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
               activeSurface.kind === "home"
@@ -1201,7 +1211,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           </button>
           <button
             type="button"
-            onClick={() => (activeSurface.kind === "feed" ? closeSurface() : openFeed())}
+            onClick={() => {
+              if (activeSurface.kind === "feed") closeSurface();
+              else openFeed();
+              closeMobileIfOpen();
+            }}
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
               activeSurface.kind === "feed"
@@ -1215,15 +1229,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           </button>
           <button
             type="button"
-            onClick={() =>
-              openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
-            }
+            onClick={() => {
+              openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
+              closeMobileIfOpen();
+            }}
             className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title="Attach Group Context to composer (Alt+G)"
           >
             <LayersIcon className="size-3" />
             Ref
           </button>
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setOpenMobile(false)}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label="Close sidebar"
+              title="Close sidebar"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          ) : null}
         </div>
 
         <div className="flex items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
@@ -2061,12 +2087,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   </button>
                   <button
                     type="button"
-                    onClick={() => openSpace(group.id)}
+                    onClick={() => {
+                      openSpace(group.id);
+                      closeMobileIfOpen();
+                    }}
                     className={cn(
                       "transition-opacity",
                       activeSurface.kind === "space" && activeSurface.groupId === group.id
                         ? "text-primary opacity-100"
-                        : "opacity-0 group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
+                        : "opacity-70 sm:opacity-0 sm:group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
                     )}
                     title={`Open ${group.name} Space overview`}
                   >
@@ -2084,10 +2113,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       } else {
                         setPendingNewGroup(group.id, false);
                         closeSurface();
+                        closeMobileIfOpen();
                         startNativeNewThread();
                       }
                     }}
-                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground"
+                    className="opacity-70 sm:opacity-0 transition-opacity sm:group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground"
                     title={`New thread in ${group.name}`}
                   >
                     <PlusIcon className="size-3" />
