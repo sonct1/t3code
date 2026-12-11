@@ -38,7 +38,6 @@ import {
   SettingsIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
-  TagIcon,
   UploadIcon,
   XIcon,
 } from "lucide-react";
@@ -59,6 +58,13 @@ import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useProjects, useThreadShells } from "../state/entities";
 import ThreadSidebar from "../components/Sidebar";
+import { SidebarHostPressureWarning } from "../components/sidebar/SidebarHostPressureWarning";
+import { SidebarProviderUpdatePill } from "../components/sidebar/SidebarProviderUpdatePill";
+import {
+  SidebarUpdateArchitectureWarning,
+  SidebarUpdatePill,
+} from "../components/sidebar/SidebarUpdatePill";
+import { SidebarMenu } from "../components/ui/sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
@@ -200,7 +206,6 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     pinnedOverrides,
     demoThreads,
     setSidebarMode,
-    setDemoMode,
     setFiltersExpanded,
     setSelectedDemoThreadKey,
     openTab,
@@ -2557,87 +2562,83 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       ) : null}
 
       {/* Quiet Footer */}
-      <div className="flex items-center justify-between border-t border-border/50 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
-        <div className="relative flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => void router.navigate({ to: "/settings/general" })}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
-            title="Settings"
-          >
-            <SettingsIcon className="size-3" />
-            Settings
-          </button>
-          <button
-            type="button"
-            onClick={() => setMoreMenuOpen(!moreMenuOpen)}
-            className={cn(
-              "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground",
-              moreMenuOpen && "bg-accent text-foreground",
-            )}
-            title="Issues, PRs, Workflows, Usage, Archived"
-          >
-            More
-            <ChevronDownIcon className="size-2.5" />
-          </button>
-          {moreMenuOpen ? (
-            <div className="absolute bottom-7 left-0 z-50 w-40 rounded-lg border border-border bg-popover p-1 text-[11px] text-popover-foreground shadow-xl">
-              {(
-                [
-                  ["Pull Requests", "/pull-requests"],
-                  ["Issues", "/issues"],
-                  ["Workflows", "/workflows"],
-                  ["Usage", "/usage"],
-                  ["Archived", "/settings/archived"],
-                  ["Projects", "/settings/projects"],
-                ] as const
-              ).map(([label, to]) => (
-                <button
-                  key={to}
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    void router.navigate({ to });
-                  }}
-                  className="flex w-full items-center rounded px-2 py-1 text-left hover:bg-accent"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setDemoMode(!demoMode)}
-            className={cn(
-              "inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors",
-              demoMode
-                ? "bg-amber-500/15 text-amber-400"
-                : "hover:bg-accent hover:text-foreground",
-            )}
-            title="Toggle sample multi-environment threads"
-          >
-            <TagIcon className="size-2.5" />
-            Demo {demoMode ? "On" : "Off"}
-          </button>
+      <div className="flex flex-col border-t border-border/50">
+        <div className="flex flex-col gap-2 px-1 pt-2 empty:hidden">
+          <SidebarHostPressureWarning />
+          <SidebarProviderUpdatePill />
+          <SidebarUpdateArchitectureWarning />
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleExport}
-            className="rounded p-1 hover:bg-accent hover:text-foreground"
-            title="Export groups/labels/nesting JSON"
-          >
-            <DownloadIcon className="size-3" />
-          </button>
-          <button
-            type="button"
-            onClick={handleImport}
-            className="rounded p-1 hover:bg-accent hover:text-foreground"
-            title="Import JSON config"
-          >
-            <UploadIcon className="size-3" />
-          </button>
+        <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
+          <div className="relative flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void router.navigate({ to: "/settings/general" })}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
+              title="Settings"
+            >
+              <SettingsIcon className="size-3" />
+              Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+              className={cn(
+                "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground",
+                moreMenuOpen && "bg-accent text-foreground",
+              )}
+              title="Issues, PRs, Workflows, Usage, Archived"
+            >
+              More
+              <ChevronDownIcon className="size-2.5" />
+            </button>
+            {moreMenuOpen ? (
+              <div className="absolute bottom-7 left-0 z-50 w-40 rounded-lg border border-border bg-popover p-1 text-[11px] text-popover-foreground shadow-xl">
+                {(
+                  [
+                    ["Pull Requests", "/pull-requests"],
+                    ["Issues", "/issues"],
+                    ["Workflows", "/workflows"],
+                    ["Usage", "/usage"],
+                    ["Archived", "/settings/archived"],
+                    ["Projects", "/settings/projects"],
+                  ] as const
+                ).map(([label, to]) => (
+                  <button
+                    key={to}
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void router.navigate({ to });
+                    }}
+                    className="flex w-full items-center rounded px-2 py-1 text-left hover:bg-accent"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <SidebarMenu className="min-w-0 flex-1 flex-row items-center justify-end gap-1">
+            <SidebarUpdatePill />
+          </SidebarMenu>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="rounded p-1 hover:bg-accent hover:text-foreground"
+              title="Export groups/labels/nesting JSON"
+            >
+              <DownloadIcon className="size-3" />
+            </button>
+            <button
+              type="button"
+              onClick={handleImport}
+              className="rounded p-1 hover:bg-accent hover:text-foreground"
+              title="Import JSON config"
+            >
+              <UploadIcon className="size-3" />
+            </button>
+          </div>
         </div>
       </div>
 
