@@ -223,7 +223,7 @@ export function CustomTabBar() {
 
   return (
     <div
-      className="relative z-30 flex h-[var(--workspace-topbar-height,2.25rem)] shrink-0 items-center gap-1.5 border-b border-border/50 bg-sidebar/95 pl-[max(var(--workspace-gutter-start,0px),1rem)] pr-[max(var(--workspace-gutter-end,0px),10.5rem)] text-[11px] backdrop-blur select-none"
+      className="relative z-30 hidden sm:flex h-[var(--workspace-topbar-height,2.25rem)] shrink-0 items-center gap-1.5 border-b border-border/45 bg-sidebar/90 pl-[max(var(--workspace-gutter-start,0px),1rem)] pr-[max(var(--workspace-gutter-end,0px),10.5rem)] text-[11px] backdrop-blur select-none"
     >
       {/* Space scope pill */}
       {activeGroup ? (

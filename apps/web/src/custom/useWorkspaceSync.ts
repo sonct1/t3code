@@ -9,6 +9,10 @@ interface SyncPayload {
   configJson: string;
 }
 
+function isDesktopElectron(): boolean {
+  return typeof window !== "undefined" && "desktopBridge" in window;
+}
+
 function getSyncEndpoint(): string | null {
   if (typeof window === "undefined") return null;
   // When opened via our :3774 Tailscale PWA proxy, use same-origin relative path
@@ -17,6 +21,7 @@ function getSyncEndpoint(): string | null {
   }
   // When opened in local Desktop Electron / localhost, sync to the local :3774 proxy
   if (
+    isDesktopElectron() ||
     window.location.protocol === "file:" ||
     window.location.protocol === "app:" ||
     window.location.hostname === "127.0.0.1" ||
@@ -85,9 +90,8 @@ export function useWorkspaceSync(): void {
         const res = await fetch(endpoint, { method: "GET", cache: "no-store" });
         if (cancelled) return;
         if (res.status === 204 || res.status === 404) {
-          // Server has no snapshot yet — seed it from this client if we have custom groups
-          const store = useCustomWorkspaceStore.getState();
-          if (store.groups.length > 0) {
+          // Only Desktop seeds an empty sync file automatically (prevents fresh mobile browser from seeding demo defaults)
+          if (isDesktopElectron()) {
             await pushLocal(Date.now());
           }
           return;
