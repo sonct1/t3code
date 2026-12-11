@@ -26,6 +26,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
+  FileIcon,
   FilterIcon,
   FolderInputIcon,
   GitBranchIcon,
@@ -46,13 +47,19 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
+import type {
+  ComposerFileAttachment,
+  ComposerImageAttachment,
+} from "../composerDraftStore";
 import { ApprovalText } from "../components/chat/ApprovalText";
+import { prepareTurnAttachments } from "../components/chat/chatViewSend";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../components/Sidebar";
 import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
-import { cn, newMessageId } from "../lib/utils";
+import { startAttachmentUpload } from "../lib/attachmentUploadQueue";
+import { cn, newMessageId, randomUUID } from "../lib/utils";
 import { useEnvironmentScope } from "../state/session";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { openThreadPopout } from "../threadPopoutStore";
@@ -151,6 +158,9 @@ function ActiveFeedCard({
 
   const [expandedText, setExpandedText] = useState(false);
   const [replyText, setReplyText] = useState("");
+  const [stagedAttachments, setStagedAttachments] = useState<
+    Array<ComposerImageAttachment | ComposerFileAttachment>
+  >([]);
   const [sending, setSending] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +169,7 @@ function ActiveFeedCard({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [groupSubmenuOpen, setGroupSubmenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const groups = useCustomWorkspaceStore((s) => s.groups);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
@@ -176,6 +187,12 @@ function ActiveFeedCard({
   useEffect(() => {
     setExpandedText(false);
     setReplyText("");
+    setStagedAttachments((prev) => {
+      for (const att of prev) {
+        if (att.type === "image") URL.revokeObjectURL(att.previewUrl);
+      }
+      return [];
+    });
     setReceipt(null);
     setError(null);
     setCustomAnswer("");
@@ -183,6 +200,53 @@ function ActiveFeedCard({
     setMoreMenuOpen(false);
     setGroupSubmenuOpen(false);
   }, [thread.key]);
+
+  const addFilesToReply = (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    const next: Array<ComposerImageAttachment | ComposerFileAttachment> = [];
+    for (const file of list) {
+      const id = `feed-att-${randomUUID()}`;
+      const mimeType = file.type || "application/octet-stream";
+      if (mimeType.startsWith("image/")) {
+        const att: ComposerImageAttachment = {
+          type: "image",
+          id,
+          name: file.name || "image.png",
+          mimeType,
+          sizeBytes: file.size,
+          previewUrl: URL.createObjectURL(file),
+          file,
+        };
+        next.push(att);
+        if (!thread.isDemo) {
+          startAttachmentUpload({ environmentId: envId, image: att, draftTarget: ref });
+        }
+      } else {
+        const att: ComposerFileAttachment = {
+          type: "file",
+          id,
+          name: file.name || "file",
+          mimeType,
+          sizeBytes: file.size,
+          file,
+        };
+        next.push(att);
+        if (!thread.isDemo) {
+          startAttachmentUpload({ environmentId: envId, image: att, draftTarget: ref });
+        }
+      }
+    }
+    setStagedAttachments((prev) => [...prev, ...next]);
+  };
+
+  const removeStagedAttachment = (id: string) => {
+    setStagedAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target && target.type === "image") URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((a) => a.id !== id);
+    });
+  };
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -297,30 +361,55 @@ function ActiveFeedCard({
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = replyText.trim();
-    if (!trimmed || !canOperate || sending || thread.isDemo) return;
+    if ((!trimmed && stagedAttachments.length === 0) || !canOperate || sending || thread.isDemo) {
+      return;
+    }
     setSending(true);
     setError(null);
-    const result = await startTurn({
-      environmentId: envId,
-      input: {
-        threadId,
-        message: {
-          messageId: newMessageId(),
-          role: "user",
-          text: trimmed,
-          attachments: [],
+    try {
+      const preparedAttachments =
+        stagedAttachments.length > 0
+          ? await prepareTurnAttachments({
+              environmentId: envId,
+              attachments: stagedAttachments,
+              usesAttachmentUploads: true,
+              draftTarget: ref,
+            })
+          : [];
+      const result = await startTurn({
+        environmentId: envId,
+        input: {
+          threadId,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: trimmed,
+            attachments: preparedAttachments,
+          },
+          runtimeMode: projection?.thread.runtimeMode ?? "auto",
+          interactionMode: projection?.thread.interactionMode ?? "default",
+          createdAt: new Date().toISOString(),
         },
-        runtimeMode: projection?.thread.runtimeMode ?? "auto",
-        interactionMode: projection?.thread.interactionMode ?? "default",
-        createdAt: new Date().toISOString(),
-      },
-    });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const f = squashAtomCommandFailure(result);
-      setError(f instanceof Error ? f.message : "Failed to send reply.");
-    } else if (result._tag === "Success") {
-      setReplyText("");
-      setReceipt(`Sent reply to ${providerLabel}`);
+      });
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const f = squashAtomCommandFailure(result);
+        setError(f instanceof Error ? f.message : "Failed to send reply.");
+      } else if (result._tag === "Success") {
+        setReplyText("");
+        setStagedAttachments((prev) => {
+          for (const att of prev) {
+            if (att.type === "image") URL.revokeObjectURL(att.previewUrl);
+          }
+          return [];
+        });
+        setReceipt(
+          preparedAttachments.length > 0
+            ? `Sent reply + ${preparedAttachments.length} attachment${preparedAttachments.length === 1 ? "" : "s"} to ${providerLabel}`
+            : `Sent reply to ${providerLabel}`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to prepare attachment.");
     }
     setSending(false);
   };
@@ -840,32 +929,96 @@ function ActiveFeedCard({
         </div>
       </div>
 
-      {/* Bottom Sticky Inline Reply Composer */}
+      {/* Bottom Sticky Inline Reply Composer + Attachment Picker */}
       <form
         onSubmit={(e) => void handleSendReply(e)}
-        className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3.5 py-2.5"
+        className="flex shrink-0 flex-col gap-1.5 border-t border-border bg-card px-2.5 sm:px-3.5 py-2"
       >
-        <input
-          ref={replyInputRef}
-          type="text"
-          value={replyText}
-          onChange={(e) => setReplyText(e.target.value)}
-          disabled={!canOperate || sending || thread.isDemo}
-          placeholder={
-            canOperate
-              ? `Reply to ${providerLabel} on ${thread.projectName}… (press r)`
-              : `Read-only on @${thread.environmentLabel} — tap Open to inspect`
-          }
-          className="h-9 flex-1 rounded-full border border-border bg-secondary/70 px-3.5 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
-        />
-        <button
-          type="submit"
-          disabled={!replyText.trim() || !canOperate || sending || thread.isDemo}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
-          title="Send reply"
-        >
-          {sending ? <SendIcon className="size-3.5 animate-pulse" /> : <ArrowUpIcon className="size-4" />}
-        </button>
+        {stagedAttachments.length > 0 ? (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {stagedAttachments.map((att) => (
+              <div
+                key={att.id}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-1.5 py-1 text-[10.5px] text-foreground"
+              >
+                {att.type === "image" ? (
+                  <img
+                    src={att.previewUrl}
+                    alt={att.name}
+                    className="size-6 rounded object-cover"
+                  />
+                ) : (
+                  <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
+                <span className="max-w-28 truncate">{att.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeStagedAttachment(att.id)}
+                  className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  aria-label={`Remove ${att.name}`}
+                >
+                  <XIcon className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-1.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) addFilesToReply(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={!canOperate || sending || thread.isDemo}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/70 text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+            title="Attach image or file"
+            aria-label="Attach image or file"
+          >
+            <PlusIcon className="size-4" />
+          </button>
+          <input
+            ref={replyInputRef}
+            type="text"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            onPaste={(e) => {
+              const pastedFiles = e.clipboardData?.files;
+              if (pastedFiles && pastedFiles.length > 0) {
+                e.preventDefault();
+                addFilesToReply(pastedFiles);
+              }
+            }}
+            disabled={!canOperate || sending || thread.isDemo}
+            placeholder={
+              canOperate
+                ? `Reply to ${providerLabel} on ${thread.projectName}…`
+                : `Read-only on @${thread.environmentLabel} — tap Open to inspect`
+            }
+            className="h-9 min-w-0 flex-1 rounded-full border border-border bg-secondary/70 px-3 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={
+              (!replyText.trim() && stagedAttachments.length === 0) ||
+              !canOperate ||
+              sending ||
+              thread.isDemo
+            }
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            title="Send reply"
+          >
+            {sending ? <SendIcon className="size-3.5 animate-pulse" /> : <ArrowUpIcon className="size-4" />}
+          </button>
+        </div>
       </form>
     </div>
   );
