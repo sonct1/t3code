@@ -26,6 +26,7 @@ import {
   GitBranchIcon,
   Maximize2Icon,
   PanelLeftIcon,
+  PlusIcon,
   RotateCcwIcon,
   SendIcon,
   SlidersHorizontalIcon,
@@ -34,6 +35,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { dispatchCommandPalette } from "../commandPaletteStore";
 import { ApprovalText } from "../components/chat/ApprovalText";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
@@ -594,6 +596,7 @@ export function CustomFeedView() {
   const labels = useCustomWorkspaceStore((s) => s.labels);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openSpace = useCustomWorkspaceStore((s) => s.openSpace);
+  const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
 
   const { environments, allThreads, groupOfThread, effectiveLabelsOfThread } =
@@ -920,6 +923,26 @@ export function CustomFeedView() {
                 <ChevronDownIcon className="size-3.5" />
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  feedFilters.groupIds.length === 1 &&
+                  feedFilters.groupIds[0] &&
+                  feedFilters.groupIds[0] !== "ungrouped"
+                ) {
+                  setPendingNewGroup(feedFilters.groupIds[0], false);
+                }
+                closeSurface();
+                dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+              title="Start a new thread"
+            >
+              <PlusIcon className="size-3" />
+              New
+            </button>
 
             <button
               type="button"
