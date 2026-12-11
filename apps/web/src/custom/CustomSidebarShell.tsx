@@ -29,7 +29,9 @@ import {
   DownloadIcon,
   FilterIcon,
   FolderKanbanIcon,
+  HomeIcon,
   LayersIcon,
+  LayoutGridIcon,
   MonitorIcon,
   MoreHorizontalIcon,
   PinIcon,
@@ -195,6 +197,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     sidebarMode,
     demoMode,
     filtersExpanded,
+    activeSurface,
+    openHome,
+    openSpace,
+    closeSurface,
+    openGroupContextPicker,
+    setPendingNewGroup,
     selectedDemoThreadKey,
     filters,
     groups,
@@ -716,6 +724,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     groups.some((g) => !g.collapsed);
 
   const openThread = (t: CustomThreadItem, opts?: { asTab?: boolean }) => {
+    closeSurface();
     if (opts?.asTab) {
       openTab(t.key);
     }
@@ -1165,6 +1174,42 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground select-none">
       {/* Header: clears native top-left [|<] sidebar toggle cleanly */}
       <div className="space-y-1.5 border-b border-border/50 px-2.5 pt-[calc(var(--workspace-topbar-height,2.25rem)+0.15rem)] pb-2">
+        {/* Quick Home + Attach Group strip */}
+        <div className="flex items-center gap-1 text-[11px]">
+          <button
+            type="button"
+            onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
+            className={cn(
+              "flex flex-1 items-center justify-between gap-1.5 rounded-md border px-2 py-1 font-medium transition-colors",
+              activeSurface.kind === "home"
+                ? "border-primary/40 bg-primary/15 text-primary"
+                : "border-border/60 bg-background/60 text-foreground/85 hover:bg-accent",
+            )}
+            title="Home overview (Alt+H)"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <HomeIcon className="size-3.5" />
+              Home
+            </span>
+            {allThreads.filter((t) => t.status !== "archived" && t.hasPendingApproval).length > 0 ? (
+              <span className="rounded-full bg-amber-500/20 px-1.5 py-0 text-[10px] font-semibold text-amber-500">
+                {allThreads.filter((t) => t.status !== "archived" && t.hasPendingApproval).length}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
+            }
+            className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            title="Attach Group Context to composer (Alt+G)"
+          >
+            <LayersIcon className="size-3" />
+            Ref
+          </button>
+        </div>
+
         <div className="flex items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
           <button
             type="button"
@@ -2000,6 +2045,19 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   </button>
                   <button
                     type="button"
+                    onClick={() => openSpace(group.id)}
+                    className={cn(
+                      "transition-opacity",
+                      activeSurface.kind === "space" && activeSurface.groupId === group.id
+                        ? "text-primary opacity-100"
+                        : "opacity-0 group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
+                    )}
+                    title={`Open ${group.name} Space overview`}
+                  >
+                    <LayoutGridIcon className="size-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       if (showDemo) {
                         setNewThreadModal({
@@ -2008,6 +2066,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                           groupId: group.id,
                         });
                       } else {
+                        setPendingNewGroup(group.id, false);
+                        closeSurface();
                         startNativeNewThread();
                       }
                     }}

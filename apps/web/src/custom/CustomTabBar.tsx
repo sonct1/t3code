@@ -9,6 +9,10 @@ import {
   XIcon,
 } from "lucide-react";
 
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { cn } from "../lib/utils";
 import { expandGroupFilterIds } from "./filterUtils";
 import type { CustomThreadItem } from "./types";
@@ -34,6 +38,11 @@ export function CustomTabBar() {
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const pendingNewChildParentKey = useCustomWorkspaceStore((s) => s.pendingNewChildParentKey);
   const setPendingNewChildParentKey = useCustomWorkspaceStore((s) => s.setPendingNewChildParentKey);
+  const pendingNewGroupId = useCustomWorkspaceStore((s) => s.pendingNewGroupId);
+  const pendingAttachGroupId = useCustomWorkspaceStore((s) => s.pendingAttachGroupId);
+  const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
+  const groupNotes = useCustomWorkspaceStore((s) => s.groupNotes);
+  const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const setThreadParent = useCustomWorkspaceStore((s) => s.setThreadParent);
   const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
 
@@ -86,8 +95,81 @@ export function CustomTabBar() {
     [allThreads],
   );
 
+  const currentDraftId = useMemo(() => {
+    const parts = location.pathname.split("/").filter(Boolean);
+    if (parts.length === 2 && parts[0] === "draft" && parts[1]) {
+      return parts[1] as DraftId;
+    }
+    return null;
+  }, [location.pathname]);
+
+  const currentRouteRef = useMemo<ScopedThreadRef | null>(() => {
+    const parts = location.pathname.split("/").filter(Boolean);
+    if (
+      parts.length === 2 &&
+      parts[0] &&
+      parts[1] &&
+      parts[0] !== "draft" &&
+      parts[0] !== "settings" &&
+      parts[0] !== "projects"
+    ) {
+      return scopeThreadRef(parts[0] as EnvironmentId, parts[1] as ThreadId);
+    }
+    return null;
+  }, [location.pathname]);
+
+  // Auto-attach group context into newly opened draft or thread when requested via "New w/ Context"
+  useEffect(() => {
+    const target: ScopedThreadRef | DraftId | null = currentDraftId ?? currentRouteRef;
+    if (!pendingAttachGroupId || !target) return;
+    const grp = groups.find((g) => g.id === pendingAttachGroupId);
+    if (!grp) {
+      setPendingNewGroup(pendingNewGroupId, false);
+      return;
+    }
+    const allowed = new Set(expandGroupFilterIds([grp.id], groups));
+    const members = allThreads
+      .filter((t) => {
+        if (t.isDemo || t.status === "archived" || t.status === "settled") return false;
+        const gid = groupOfThread.get(t.key);
+        return gid ? allowed.has(gid) : false;
+      })
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+      .slice(0, 8);
+    const store = useComposerDraftStore.getState();
+    if (members.length > 0) {
+      const records = members.map((t) =>
+        threadContextRecord(
+          scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId),
+          t.title,
+        ),
+      );
+      store.addThreadContexts(target, records, { insertAtCaret: false });
+    }
+    const note = (groupNotes[grp.id] ?? "").trim();
+    if (note) {
+      const existing = store.getComposerDraft(target)?.prompt ?? "";
+      const prefix = `[Group: ${grp.name} — ${note}]\n`;
+      if (!existing.includes(prefix.trim())) {
+        store.setPrompt(target, existing ? `${prefix}\n${existing}` : prefix);
+      }
+    }
+    // Keep pendingNewGroupId intact so the promoted thread still gets auto-assigned to grp.id!
+    setPendingNewGroup(pendingNewGroupId, false);
+  }, [
+    pendingAttachGroupId,
+    pendingNewGroupId,
+    currentDraftId,
+    currentRouteRef,
+    groups,
+    allThreads,
+    groupOfThread,
+    groupNotes,
+    setPendingNewGroup,
+  ]);
+
   // Never auto-add visited threads as tabs (deliberate tabs only).
-  // Only focus an already-pinned tab and wire up pending nested child threads.
+  // Only focus an already-pinned tab and wire up pending nested child threads / pending group assignment.
   useEffect(() => {
     if (!currentRouteKey) return;
     if (openTabKeys.includes(currentRouteKey)) {
@@ -99,20 +181,27 @@ export function CustomTabBar() {
       if (parentGrp) assignThreadToGroup(currentRouteKey, parentGrp);
       setPendingNewChildParentKey(null);
     }
+    if (pendingNewGroupId) {
+      assignThreadToGroup(currentRouteKey, pendingNewGroupId);
+      setPendingNewGroup(null, false);
+    }
   }, [
     currentRouteKey,
     openTabKeys,
     setActiveTabKey,
     pendingNewChildParentKey,
+    pendingNewGroupId,
     setThreadParent,
     assignThreadToGroup,
     groupOfThread,
     setPendingNewChildParentKey,
+    setPendingNewGroup,
   ]);
 
   if (sidebarMode === "stock" || zenMode) return null;
 
   const activateThread = (t: CustomThreadItem, asTab = false) => {
+    closeSurface();
     if (asTab) openTab(t.key);
     else if (openTabKeys.includes(t.key)) setActiveTabKey(t.key);
     if (t.isDemo) {

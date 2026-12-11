@@ -2,6 +2,11 @@ export type CustomThreadStatus = "working" | "idle" | "settled" | "archived";
 export type CustomSidebarMode = "groups" | "projects" | "environments" | "stock";
 export type TimeWindowFilter = "all" | "1h" | "6h" | "24h" | "7d" | "custom";
 export type TimeDirection = "within" | "older";
+export type HomeWindow = "6h" | "24h" | "3d" | "all";
+export type CustomSurface =
+  | { kind: "chat" }
+  | { kind: "home" }
+  | { kind: "space"; groupId: string };
 
 export interface CustomEnvironmentItem {
   id: string;

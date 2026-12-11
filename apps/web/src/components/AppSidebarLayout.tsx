@@ -46,6 +46,7 @@ import ThreadSidebar from "./Sidebar";
 import { CustomSidebarShell } from "../custom/CustomSidebarShell";
 import { CustomOuterShell } from "../custom/CustomOuterShell";
 import { CustomTabBar } from "../custom/CustomTabBar";
+import { CustomMainSurface } from "../custom/CustomMainSurface";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -516,7 +517,7 @@ export function AppSidebarLayout({
         <div className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <CustomTabBar />
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden [&>*]:h-full! [&>*]:max-h-full! [&>*]:min-h-0! [&_[data-slot=sidebar-inset]]:h-full! [&_[data-slot=sidebar-inset]]:max-h-full! [&_[data-slot=sidebar-inset]]:min-h-0!">
-            {children}
+            <CustomMainSurface>{children}</CustomMainSurface>
           </div>
           <CustomOuterShell />
         </div>

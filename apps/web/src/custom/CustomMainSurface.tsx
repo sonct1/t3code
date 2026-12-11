@@ -1,0 +1,21 @@
+import type { ReactNode } from "react";
+
+import { CustomHomeView } from "./CustomHomeView";
+import { CustomSpaceView } from "./CustomSpaceView";
+import { useCustomWorkspaceStore } from "./workspaceStore";
+
+export function CustomMainSurface({ children }: { children: ReactNode }) {
+  const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
+  const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
+  const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
+
+  if (sidebarMode === "stock" || zenMode || activeSurface.kind === "chat") {
+    return <>{children}</>;
+  }
+
+  if (activeSurface.kind === "home") {
+    return <CustomHomeView />;
+  }
+
+  return <CustomSpaceView groupId={activeSurface.groupId} />;
+}

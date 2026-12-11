@@ -4,6 +4,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   AlertCircleIcon,
+  HomeIcon,
+  LayersIcon,
   LayoutGridIcon,
   Maximize2Icon,
   Minimize2Icon,
@@ -21,6 +23,7 @@ import {
   selectThreadTerminalUiState,
   useTerminalUiStateStore,
 } from "../terminalUiStateStore";
+import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { useCustomThreadsData } from "./useCustomThreadsData";
@@ -56,6 +59,12 @@ export function CustomOuterShell() {
 
   const missionControlOpen = useCustomWorkspaceStore((s) => s.missionControlOpen);
   const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
+  const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
+  const openHome = useCustomWorkspaceStore((s) => s.openHome);
+  const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
+  const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
+  const closeGroupContextPicker = useCustomWorkspaceStore((s) => s.closeGroupContextPicker);
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const setZenMode = useCustomWorkspaceStore((s) => s.setZenMode);
   const filters = useCustomWorkspaceStore((s) => s.filters);
@@ -129,13 +138,25 @@ export function CustomOuterShell() {
     }
   }, [zenMode, sidebarOpen, setSidebarOpen, routeRef]);
 
-  // Global keyboard shortcuts: Alt+B (Board), Alt+Z (Zen), Alt+1..9 (Groups), Alt+0 (Reset)
+  // Global keyboard shortcuts: Alt+H (Home), Alt+G (Attach Group), Alt+B (Board), Alt+Z (Zen), Alt+1..9 (Groups), Alt+0 (Reset)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && missionControlOpen) {
-        e.preventDefault();
-        setMissionControlOpen(false);
-        return;
+      if (e.key === "Escape") {
+        if (groupContextPickerOpen) {
+          e.preventDefault();
+          closeGroupContextPicker();
+          return;
+        }
+        if (missionControlOpen) {
+          e.preventDefault();
+          setMissionControlOpen(false);
+          return;
+        }
+        if (activeSurface.kind !== "chat") {
+          e.preventDefault();
+          closeSurface();
+          return;
+        }
       }
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
 
@@ -145,10 +166,21 @@ export function CustomOuterShell() {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
+      const lower = e.key.toLowerCase();
+      // Allow Alt+G even while typing inside the composer!
+      if (lower === "g") {
+        e.preventDefault();
+        if (groupContextPickerOpen) closeGroupContextPicker();
+        else openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
+        return;
+      }
       if (isTyping) return;
 
-      const lower = e.key.toLowerCase();
-      if (lower === "b") {
+      if (lower === "h") {
+        e.preventDefault();
+        if (activeSurface.kind === "home") closeSurface();
+        else openHome();
+      } else if (lower === "b") {
         e.preventDefault();
         setMissionControlOpen(!missionControlOpen);
       } else if (lower === "z") {
@@ -206,9 +238,15 @@ export function CustomOuterShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     missionControlOpen,
+    groupContextPickerOpen,
+    activeSurface,
     zenMode,
     groups,
     setMissionControlOpen,
+    openHome,
+    closeSurface,
+    openGroupContextPicker,
+    closeGroupContextPicker,
     setZenMode,
     toggleArrayFilter,
     resetFilters,
@@ -239,6 +277,7 @@ export function CustomOuterShell() {
   return (
     <>
       <MissionControlBoard />
+      <GroupContextPickerModal />
 
       {/* Floating Exit Zen pill when Zen Mode is active */}
       {zenMode ? (
@@ -322,6 +361,35 @@ export function CustomOuterShell() {
             ) : null}
 
             <span className="h-3 w-px bg-border" />
+
+            {/* Home button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium transition-colors",
+                activeSurface.kind === "home"
+                  ? "bg-primary/20 text-primary"
+                  : "text-foreground/85 hover:bg-accent",
+              )}
+              title="Home surface (Alt+H)"
+            >
+              <HomeIcon className="size-3" />
+              Home
+            </button>
+
+            {/* Attach Group Context button */}
+            <button
+              type="button"
+              onClick={() =>
+                openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
+              }
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Attach Group Context to composer (Alt+G)"
+            >
+              <LayersIcon className="size-3" />
+              Group
+            </button>
 
             {/* Board button */}
             <button

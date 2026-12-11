@@ -13,8 +13,10 @@ import type {
   CustomLabel,
   CustomSidebarFilters,
   CustomSidebarMode,
+  CustomSurface,
   CustomThreadItem,
   CustomThreadStatus,
+  HomeWindow,
   SavedFilterLens,
 } from "./types";
 
@@ -56,6 +58,12 @@ interface CustomWorkspaceState {
   filtersExpanded: boolean;
   missionControlOpen: boolean;
   zenMode: boolean;
+  activeSurface: CustomSurface;
+  homeWindow: HomeWindow;
+  groupContextPickerOpen: boolean;
+  groupContextPickerGroupId: string | null;
+  pendingNewGroupId: string | null;
+  pendingAttachGroupId: string | null;
   openTabKeys: string[];
   activeTabKey: string | null;
   spaceScopedTabs: boolean;
@@ -79,6 +87,14 @@ interface CustomWorkspaceState {
   setFiltersExpanded: (expanded: boolean) => void;
   setMissionControlOpen: (open: boolean) => void;
   setZenMode: (enabled: boolean) => void;
+  setActiveSurface: (surface: CustomSurface) => void;
+  openHome: () => void;
+  openSpace: (groupId: string) => void;
+  closeSurface: () => void;
+  setHomeWindow: (window: HomeWindow) => void;
+  openGroupContextPicker: (groupId?: string | null) => void;
+  closeGroupContextPicker: () => void;
+  setPendingNewGroup: (groupId: string | null, attachContext?: boolean) => void;
   openTab: (threadKey: string) => void;
   closeTab: (threadKey: string) => void;
   setActiveTabKey: (threadKey: string | null) => void;
@@ -140,6 +156,12 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       filtersExpanded: false,
       missionControlOpen: false,
       zenMode: false,
+      activeSurface: { kind: "chat" },
+      homeWindow: "24h",
+      groupContextPickerOpen: false,
+      groupContextPickerGroupId: null,
+      pendingNewGroupId: null,
+      pendingAttachGroupId: null,
       openTabKeys: [],
       activeTabKey: null,
       spaceScopedTabs: false,
@@ -235,6 +257,21 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
 
       setPendingNewChildParentKey: (pendingNewChildParentKey) =>
         set({ pendingNewChildParentKey }),
+      setActiveSurface: (activeSurface) => set({ activeSurface }),
+      openHome: () => set({ activeSurface: { kind: "home" }, missionControlOpen: false }),
+      openSpace: (groupId) =>
+        set({ activeSurface: { kind: "space", groupId }, missionControlOpen: false }),
+      closeSurface: () => set({ activeSurface: { kind: "chat" } }),
+      setHomeWindow: (homeWindow) => set({ homeWindow }),
+      openGroupContextPicker: (groupId = null) =>
+        set({ groupContextPickerOpen: true, groupContextPickerGroupId: groupId }),
+      closeGroupContextPicker: () =>
+        set({ groupContextPickerOpen: false, groupContextPickerGroupId: null }),
+      setPendingNewGroup: (groupId, attachContext = false) =>
+        set({
+          pendingNewGroupId: groupId,
+          pendingAttachGroupId: attachContext ? groupId : null,
+        }),
       setSelectedDemoThreadKey: (selectedDemoThreadKey) => set({ selectedDemoThreadKey }),
 
       setFilter: (key, value) =>
@@ -621,6 +658,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         savedLenses: state.savedLenses,
         groupNotes: state.groupNotes,
         pinnedOverrides: state.pinnedOverrides,
+        homeWindow: state.homeWindow,
       }),
     },
   ),
