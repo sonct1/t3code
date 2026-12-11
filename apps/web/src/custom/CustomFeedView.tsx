@@ -15,6 +15,7 @@ import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import {
   ArchiveIcon,
+  ArrowRightLeftIcon,
   ArrowUpIcon,
   ArrowUpRightIcon,
   BotIcon,
@@ -22,15 +23,23 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CopyIcon,
+  ExternalLinkIcon,
   FilterIcon,
+  FolderInputIcon,
   GitBranchIcon,
+  MailOpenIcon,
   Maximize2Icon,
+  MoreVerticalIcon,
   PanelLeftIcon,
+  PanelTopIcon,
+  PinIcon,
   PlusIcon,
   RotateCcwIcon,
   SendIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
+  Trash2Icon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +53,8 @@ import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn, newMessageId } from "../lib/utils";
 import { useEnvironmentScope } from "../state/session";
+import { openThreadHandoffDialog } from "../state/threadHandoff";
+import { openThreadPopout } from "../threadPopoutStore";
 import {
   environmentThreadDetails,
   threadEnvironment,
@@ -144,6 +155,21 @@ function ActiveFeedCard({
   const [error, setError] = useState<string | null>(null);
   const [customAnswer, setCustomAnswer] = useState("");
   const [showCustomAnswer, setShowCustomAnswer] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [groupSubmenuOpen, setGroupSubmenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const groups = useCustomWorkspaceStore((s) => s.groups);
+  const openTab = useCustomWorkspaceStore((s) => s.openTab);
+  const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
+  const togglePinOverride = useCustomWorkspaceStore((s) => s.togglePinOverride);
+  const {
+    pinThread,
+    unpinThread,
+    unsettleThread,
+    markThreadUnread,
+    deleteThread,
+  } = useThreadActions();
 
   // Reset per-card ephemeral state when switching cards
   useEffect(() => {
@@ -153,7 +179,21 @@ function ActiveFeedCard({
     setError(null);
     setCustomAnswer("");
     setShowCustomAnswer(false);
+    setMoreMenuOpen(false);
+    setGroupSubmenuOpen(false);
   }, [thread.key]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+        setGroupSubmenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [moreMenuOpen]);
 
   const providerEntry = useMemo(() => {
     const envMap = providerEntriesByEnv.get(envId);
@@ -476,7 +516,218 @@ function ActiveFeedCard({
         </div>
 
         {/* Right: Reels-style Thumb Action Rail */}
-        <div className="flex flex-col items-center justify-end gap-2.5 sm:gap-3 pb-1">
+        <div className="flex flex-col items-center justify-between gap-2 pb-1">
+          {/* Top-right 3-dot context menu */}
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMoreMenuOpen((v) => !v);
+                setGroupSubmenuOpen(false);
+              }}
+              className={cn(
+                "flex size-8 sm:size-9 items-center justify-center rounded-full border bg-card text-foreground shadow-xs transition-colors hover:border-ring hover:bg-accent",
+                moreMenuOpen ? "border-primary/60 bg-primary/15 text-primary" : "border-border",
+              )}
+              title="More thread actions (Copy ID, Pin, Move, Handoff, Delete)"
+              aria-label="More thread actions"
+            >
+              <MoreVerticalIcon className="size-4" />
+            </button>
+
+            {moreMenuOpen ? (
+              <div className="absolute top-10 right-0 z-50 max-h-[65vh] w-52 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    openTab(thread.key);
+                    setMoreMenuOpen(false);
+                    onOpenChat(thread);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                >
+                  <PanelTopIcon className="size-3.5 text-muted-foreground" />
+                  Open in Tab
+                </button>
+                {!thread.isDemo ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void openThreadPopout(ref);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                  >
+                    <ExternalLinkIcon className="size-3.5 text-muted-foreground" />
+                    Open in Popout
+                  </button>
+                ) : null}
+
+                <div className="my-1 h-px bg-border/70" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    togglePinOverride(thread.key, thread.pinned);
+                    if (!thread.isDemo) {
+                      if (thread.pinned) void unpinThread(ref);
+                      else void pinThread(ref);
+                    }
+                    setReceipt(thread.pinned ? "Unpinned" : "Pinned");
+                    setMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                >
+                  <PinIcon className="size-3.5 text-muted-foreground" />
+                  {thread.pinned ? "Unpin thread" : "Pin thread"}
+                </button>
+
+                {!thread.isDemo ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void markThreadUnread(ref);
+                      setReceipt("Marked unread");
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                  >
+                    <MailOpenIcon className="size-3.5 text-muted-foreground" />
+                    Mark unread
+                  </button>
+                ) : null}
+
+                {thread.status === "settled" && !thread.isDemo ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void unsettleThread(ref);
+                      setReceipt("Moved back to active");
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                  >
+                    <CheckCircle2Icon className="size-3.5 text-muted-foreground" />
+                    Unsettle thread
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setGroupSubmenuOpen((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <FolderInputIcon className="size-3.5 text-muted-foreground" />
+                    Move to Group
+                  </span>
+                  <ChevronDownIcon
+                    className={cn(
+                      "size-3 text-muted-foreground transition-transform",
+                      groupSubmenuOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+                {groupSubmenuOpen ? (
+                  <div className="my-1 ml-2 space-y-0.5 border-l border-border pl-2">
+                    {groups.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          assignThreadToGroup(thread.key, g.id);
+                          setReceipt(`Moved to ${g.name}`);
+                          setMoreMenuOpen(false);
+                          setGroupSubmenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] hover:bg-accent"
+                      >
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: g.color }}
+                        />
+                        <span className="truncate">{g.name}</span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        assignThreadToGroup(thread.key, null);
+                        setReceipt("Moved to Ungrouped");
+                        setMoreMenuOpen(false);
+                        setGroupSubmenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      Ungrouped
+                    </button>
+                  </div>
+                ) : null}
+
+                {!thread.isDemo ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      openThreadHandoffDialog(ref);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                  >
+                    <ArrowRightLeftIcon className="size-3.5 text-muted-foreground" />
+                    Handoff thread…
+                  </button>
+                ) : null}
+
+                <div className="my-1 h-px bg-border/70" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(thread.id);
+                    setReceipt("Copied thread ID");
+                    setMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                >
+                  <CopyIcon className="size-3.5 text-muted-foreground" />
+                  Copy thread ID
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(
+                      `threadId: ${thread.id} | environmentId: ${thread.environmentId}`,
+                    );
+                    setReceipt("Copied thread + env ref");
+                    setMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                >
+                  <CopyIcon className="size-3.5 text-muted-foreground" />
+                  Copy thread + env ref
+                </button>
+
+                {!thread.isDemo ? (
+                  <>
+                    <div className="my-1 h-px bg-border/70" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void deleteThread(ref);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-destructive hover:bg-destructive/15"
+                    >
+                      <Trash2Icon className="size-3.5" />
+                      Delete thread
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col items-center gap-2.5 sm:gap-3">
           <div className="flex flex-col items-center gap-0.5">
             <button
               type="button"
@@ -539,6 +790,7 @@ function ActiveFeedCard({
               <ArchiveIcon className="size-3.5 sm:size-4" />
             </button>
             <span className="text-[9.5px] font-medium text-muted-foreground">Archive</span>
+          </div>
           </div>
         </div>
       </div>
