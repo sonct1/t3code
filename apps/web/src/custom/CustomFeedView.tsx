@@ -1,0 +1,1123 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ProviderApprovalDecision,
+  type RuntimeRequestId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { useRouter } from "@tanstack/react-router";
+import * as Option from "effect/Option";
+import {
+  ArchiveIcon,
+  ArrowUpIcon,
+  ArrowUpRightIcon,
+  BotIcon,
+  CheckCircle2Icon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  FilterIcon,
+  GitBranchIcon,
+  Maximize2Icon,
+  RotateCcwIcon,
+  SendIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { ApprovalText } from "../components/chat/ApprovalText";
+import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
+import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import { sidebarProviderEntriesAtom } from "../components/Sidebar";
+import { useThreadActions } from "../hooks/useThreadActions";
+import { cn, newMessageId } from "../lib/utils";
+import { useEnvironmentScope } from "../state/session";
+import {
+  environmentThreadDetails,
+  threadEnvironment,
+  useEnvironmentThread,
+} from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
+import {
+  expandGroupFilterIds,
+  matchesTimeWindow,
+} from "./filterUtils";
+import { MultiSelectDropdown } from "./MultiSelectDropdown";
+import type {
+  CustomThreadItem,
+  CustomThreadStatus,
+  FeedPresetTab,
+  TimeWindowFilter,
+} from "./types";
+import { useCustomThreadsData } from "./useCustomThreadsData";
+import { useCustomWorkspaceStore } from "./workspaceStore";
+
+const FEED_TABS: Array<{ id: FeedPresetTab; label: string }> = [
+  { id: "forYou", label: "For You" },
+  { id: "needsYou", label: "Needs you" },
+  { id: "working", label: "Working" },
+  { id: "idle", label: "Idle" },
+  { id: "all", label: "All" },
+];
+
+const TIME_PRESETS: Array<{ value: TimeWindowFilter; label: string }> = [
+  { value: "all", label: "Any" },
+  { value: "1h", label: "1h" },
+  { value: "6h", label: "6h" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
+];
+
+function formatAge(ms: number): string {
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  return `${Math.floor(hrs / 24)}d`;
+}
+
+function summarizeLatestText(raw: string, expanded: boolean): { text: string; truncated: boolean } {
+  const cleaned = raw.replace(/\r\n/g, "\n").trim();
+  const limit = expanded ? 2400 : 420;
+  if (cleaned.length <= limit) return { text: cleaned, truncated: false };
+  return { text: `${cleaned.slice(0, limit).trimEnd()}…`, truncated: true };
+}
+
+interface ActiveFeedCardProps {
+  thread: CustomThreadItem;
+  groupName: string | null;
+  groupColor: string | null;
+  onOpenChat: (thread: CustomThreadItem) => void;
+  onOpenSpace: (groupId: string) => void;
+  groupId: string | null;
+  onSettleAndNext: (thread: CustomThreadItem) => void;
+  onArchiveAndNext: (thread: CustomThreadItem) => void;
+  replyInputRef: React.RefObject<HTMLInputElement | null>;
+}
+
+function ActiveFeedCard({
+  thread,
+  groupName,
+  groupColor,
+  groupId,
+  onOpenChat,
+  onOpenSpace,
+  onSettleAndNext,
+  onArchiveAndNext,
+  replyInputRef,
+}: ActiveFeedCardProps) {
+  const envId = thread.environmentId as EnvironmentId;
+  const threadId = thread.id as ThreadId;
+  const ref = useMemo(() => scopeThreadRef(envId, threadId), [envId, threadId]);
+
+  const canOperate = useEnvironmentScope(envId, AuthOrchestrationOperateScope);
+  const providerEntriesByEnv = useAtomValue(sidebarProviderEntriesAtom);
+  const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
+  const threadDetail = useEnvironmentThread(thread.isDemo ? null : envId, thread.isDemo ? null : threadId);
+
+  const respondApproval = useAtomCommand(threadEnvironment.respondToApproval, {
+    reportFailure: false,
+  });
+  const respondUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
+    reportFailure: false,
+  });
+  const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
+
+  const [expandedText, setExpandedText] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [customAnswer, setCustomAnswer] = useState("");
+  const [showCustomAnswer, setShowCustomAnswer] = useState(false);
+
+  // Reset per-card ephemeral state when switching cards
+  useEffect(() => {
+    setExpandedText(false);
+    setReplyText("");
+    setReceipt(null);
+    setError(null);
+    setCustomAnswer("");
+    setShowCustomAnswer(false);
+  }, [thread.key]);
+
+  const providerEntry = useMemo(() => {
+    const envMap = providerEntriesByEnv.get(envId);
+    if (!envMap || !thread.providerInstanceId) return null;
+    return envMap.get(thread.providerInstanceId as never) ?? null;
+  }, [providerEntriesByEnv, envId, thread.providerInstanceId]);
+
+  const projection = Option.isSome(threadDetail.data) ? threadDetail.data.value : null;
+
+  const latestUpdate = useMemo(() => {
+    if (!projection) return null;
+    for (let i = projection.messages.length - 1; i >= 0; i--) {
+      const msg = projection.messages[i];
+      if (msg && msg.role === "assistant" && msg.text.trim().length > 0) {
+        return msg.text.trim();
+      }
+    }
+    return null;
+  }, [projection]);
+
+  const latestUserPrompt = useMemo(() => {
+    if (!projection) return null;
+    for (let i = projection.messages.length - 1; i >= 0; i--) {
+      const msg = projection.messages[i];
+      if (msg && msg.role === "user" && msg.text.trim().length > 0) {
+        return msg.text.trim();
+      }
+    }
+    return null;
+  }, [projection]);
+
+  const approval = pending?.approvals[0] ?? null;
+  const userInput = !approval ? (pending?.userInputs[0] ?? null) : null;
+  const firstQuestion = userInput?.questions[0] ?? null;
+  const isSingleQuestion = userInput ? userInput.questions.length === 1 : false;
+
+  const statusMeta = approval
+    ? { label: "Needs approval", cls: "bg-amber-500/15 text-amber-400 border-amber-500/30" }
+    : userInput
+      ? { label: "Question", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" }
+      : thread.status === "working"
+        ? { label: "Working", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" }
+        : thread.status === "settled"
+          ? { label: "Settled", cls: "bg-muted text-muted-foreground border-border" }
+          : { label: "Review", cls: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30" };
+
+  const providerLabel = providerEntry?.displayName ?? thread.providerInstanceId ?? "Agent";
+
+  const handleApproval = async (
+    requestId: RuntimeRequestId,
+    decision: ProviderApprovalDecision,
+  ) => {
+    if (!canOperate || sending) return;
+    setSending(true);
+    setError(null);
+    const result = await respondApproval({
+      environmentId: envId,
+      input: { threadId, requestId, decision },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const f = squashAtomCommandFailure(result);
+      setError(f instanceof Error ? f.message : "Failed to submit approval.");
+    } else if (result._tag === "Success") {
+      setReceipt(
+        decision === "decline"
+          ? "Declined — sent to agent"
+          : decision === "acceptForSession"
+            ? "Always allowed — sent to agent"
+            : "Approved — sent to agent",
+      );
+    }
+    setSending(false);
+    return result;
+  };
+
+  const handleAnswer = async (questionId: string, answer: string) => {
+    if (!userInput || !canOperate || sending || !answer.trim()) return;
+    setSending(true);
+    setError(null);
+    const result = await respondUserInput({
+      environmentId: envId,
+      input: {
+        threadId,
+        requestId: userInput.requestId,
+        answers: { [questionId]: answer.trim() },
+      },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const f = squashAtomCommandFailure(result);
+      setError(f instanceof Error ? f.message : "Failed to submit answer.");
+    } else if (result._tag === "Success") {
+      setReceipt(`Answered: ${answer.trim()}`);
+    }
+    setSending(false);
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = replyText.trim();
+    if (!trimmed || !canOperate || sending || thread.isDemo) return;
+    setSending(true);
+    setError(null);
+    const result = await startTurn({
+      environmentId: envId,
+      input: {
+        threadId,
+        message: {
+          messageId: newMessageId(),
+          role: "user",
+          text: trimmed,
+          attachments: [],
+        },
+        runtimeMode: projection?.thread.runtimeMode ?? "auto",
+        interactionMode: projection?.thread.interactionMode ?? "default",
+        createdAt: new Date().toISOString(),
+      },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const f = squashAtomCommandFailure(result);
+      setError(f instanceof Error ? f.message : "Failed to send reply.");
+    } else if (result._tag === "Success") {
+      setReplyText("");
+      setReceipt(`Sent reply to ${providerLabel}`);
+    }
+    setSending(false);
+  };
+
+  const summaryBlock = latestUpdate
+    ? summarizeLatestText(latestUpdate, expandedText)
+    : null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Main Card + Right-side Reels Rail */}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_56px] gap-2.5 overflow-y-auto px-4 py-3.5">
+        {/* Left: Update surface + Identity */}
+        <div className="flex min-w-0 flex-col justify-between gap-4">
+          {/* Update / Approval / Question Box */}
+          <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <span>
+                {approval
+                  ? "Live approval · command"
+                  : userInput
+                    ? "Live question · waiting on you"
+                    : thread.status === "working"
+                      ? "Running now · latest update"
+                      : "Latest update"}
+              </span>
+              <span className="truncate font-normal normal-case">
+                {providerLabel}
+                {thread.modelSlug ? ` · ${thread.modelSlug}` : ""}
+              </span>
+            </div>
+
+            {approval ? (
+              <div className="space-y-2.5">
+                <div className="max-h-32 overflow-auto rounded-lg border border-border/70 bg-muted/50 px-3 py-2 font-mono text-[11.5px] text-foreground">
+                  <ApprovalText text={approval.detail || approval.requestKind} />
+                </div>
+                {approval.reason ? (
+                  <p className="text-[11.5px] text-muted-foreground">{approval.reason}</p>
+                ) : null}
+                {!receipt ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ComposerPendingApprovalActions
+                      requestId={approval.requestId}
+                      isResponding={sending}
+                      canRespond={approval.responseCapability === "live"}
+                      disabled={!canOperate}
+                      options={approval.options}
+                      onRespondToApproval={handleApproval}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : userInput && firstQuestion ? (
+              <div className="space-y-2.5">
+                <p className="text-[12.5px] leading-relaxed text-foreground">
+                  {firstQuestion.question}
+                </p>
+                {!isSingleQuestion ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    +{userInput.questions.length - 1} more question
+                    {userInput.questions.length - 1 === 1 ? "" : "s"} — tap Open to answer all
+                  </p>
+                ) : !receipt ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {firstQuestion.options.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          disabled={!canOperate || sending || userInput.responseCapability === "not_resumable"}
+                          onClick={() => void handleAnswer(firstQuestion.id, opt.label)}
+                          className="rounded-lg border border-border bg-secondary/70 px-2.5 py-1.5 text-[11.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                          title={opt.description}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                      {firstQuestion.allowCustomAnswer !== false ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomAnswer((v) => !v)}
+                          className="rounded-lg border border-border/70 px-2.5 py-1.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          Other…
+                        </button>
+                      ) : null}
+                    </div>
+                    {showCustomAnswer ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={customAnswer}
+                          onChange={(e) => setCustomAnswer(e.target.value)}
+                          placeholder="Type your answer…"
+                          className="h-8 flex-1 rounded-lg border border-border bg-background px-2.5 text-[12px] text-foreground outline-none focus:border-ring"
+                        />
+                        <button
+                          type="button"
+                          disabled={!customAnswer.trim() || sending}
+                          onClick={() => void handleAnswer(firstQuestion.id, customAnswer)}
+                          className="h-8 rounded-lg bg-primary px-3 text-[11.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                        >
+                          Send
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : summaryBlock ? (
+              <div className="space-y-1.5">
+                <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/95">
+                  {summaryBlock.text}
+                </p>
+                {summaryBlock.truncated || expandedText ? (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedText((v) => !v)}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    {expandedText ? "Show less" : "More"}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <p className="text-[12px] text-muted-foreground">
+                  {Option.isNone(threadDetail.data)
+                    ? "Loading latest update…"
+                    : latestUserPrompt
+                      ? `Last prompt: "${latestUserPrompt.slice(0, 180)}${latestUserPrompt.length > 180 ? "…" : ""}"`
+                      : "No assistant summary yet — tap Open to inspect the thread."}
+                </p>
+              </div>
+            )}
+
+            {receipt ? (
+              <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-500">
+                <CheckCircle2Icon className="size-3.5" />
+                {receipt}
+              </p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="text-[11.5px] text-destructive">
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          {/* Bottom-left Identity Block */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+              <span className="font-bold text-foreground">@{thread.environmentLabel}</span>
+              <span
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                  statusMeta.cls,
+                )}
+              >
+                {statusMeta.label}
+              </span>
+              <span className="text-muted-foreground">{formatAge(thread.updatedAtMs)}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+              <span>{thread.projectName}</span>
+              {groupName && groupId ? (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSpace(groupId)}
+                    className="inline-flex items-center gap-1 hover:text-foreground"
+                  >
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: groupColor ?? "#0284c7" }}
+                    />
+                    {groupName}
+                  </button>
+                </>
+              ) : null}
+            </div>
+
+            <h2 className="text-[15px] leading-snug font-bold tracking-tight text-foreground">
+              {thread.title}
+            </h2>
+
+            {thread.branch ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10.5px] text-foreground/85">
+                <GitBranchIcon className="size-3 text-muted-foreground" />
+                {thread.branch}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Right: Reels-style Thumb Action Rail */}
+        <div className="flex flex-col items-center justify-end gap-3 pb-1">
+          <div className="flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onOpenChat(thread)}
+              className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
+              title="Expand full T3 thread (o)"
+            >
+              <Maximize2Icon className="size-4" />
+            </button>
+            <span className="text-[9.5px] font-medium text-muted-foreground">Expand</span>
+          </div>
+
+          <div className="flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onOpenChat(thread)}
+              className="relative flex size-10 items-center justify-center rounded-full border-2 border-ring/60 bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-ring hover:bg-accent"
+              title={`Open in ${providerLabel}${thread.modelSlug ? ` (${thread.modelSlug})` : ""}`}
+            >
+              {providerEntry ? (
+                <ProviderInstanceIcon
+                  driverKind={providerEntry.driverKind}
+                  displayName={providerEntry.displayName}
+                  accentColor={providerEntry.accentColor}
+                  acpRegistryAgentId={providerEntry.acpRegistryAgentId}
+                  acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
+                  className="size-5"
+                />
+              ) : (
+                <BotIcon className="size-4 text-primary" />
+              )}
+              <span className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-full border border-background bg-primary text-primary-foreground">
+                <ArrowUpRightIcon className="size-2.5" />
+              </span>
+            </button>
+            <span className="text-[9.5px] font-medium text-muted-foreground">Open</span>
+          </div>
+
+          {thread.status !== "settled" ? (
+            <div className="flex flex-col items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => onSettleAndNext(thread)}
+                className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-emerald-500/60 hover:bg-emerald-500/15 hover:text-emerald-400"
+                title="Settle & next card (e)"
+              >
+                <CheckIcon className="size-4" />
+              </button>
+              <span className="text-[9.5px] font-medium text-muted-foreground">Settle</span>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onArchiveAndNext(thread)}
+              className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs transition-transform hover:-translate-y-0.5 hover:border-amber-500/60 hover:bg-amber-500/15 hover:text-amber-400"
+              title="Archive & next card (a)"
+            >
+              <ArchiveIcon className="size-4" />
+            </button>
+            <span className="text-[9.5px] font-medium text-muted-foreground">Archive</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Sticky Inline Reply Composer */}
+      <form
+        onSubmit={(e) => void handleSendReply(e)}
+        className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3.5 py-2.5"
+      >
+        <input
+          ref={replyInputRef}
+          type="text"
+          value={replyText}
+          onChange={(e) => setReplyText(e.target.value)}
+          disabled={!canOperate || sending || thread.isDemo}
+          placeholder={
+            canOperate
+              ? `Reply to ${providerLabel} on ${thread.projectName}… (press r)`
+              : `Read-only on @${thread.environmentLabel} — tap Open to inspect`
+          }
+          className="h-9 flex-1 rounded-full border border-border bg-secondary/70 px-3.5 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
+        />
+        <button
+          type="submit"
+          disabled={!replyText.trim() || !canOperate || sending || thread.isDemo}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+          title="Send reply"
+        >
+          {sending ? <SendIcon className="size-3.5 animate-pulse" /> : <ArrowUpIcon className="size-4" />}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function CustomFeedView() {
+  const router = useRouter();
+  const { settleThread, archiveThread } = useThreadActions();
+
+  const feedTab = useCustomWorkspaceStore((s) => s.feedTab);
+  const setFeedTab = useCustomWorkspaceStore((s) => s.setFeedTab);
+  const feedFilters = useCustomWorkspaceStore((s) => s.feedFilters);
+  const setFeedFilter = useCustomWorkspaceStore((s) => s.setFeedFilter);
+  const toggleFeedArrayFilter = useCustomWorkspaceStore((s) => s.toggleFeedArrayFilter);
+  const toggleFeedStatusFilter = useCustomWorkspaceStore((s) => s.toggleFeedStatusFilter);
+  const setFeedCustomHours = useCustomWorkspaceStore((s) => s.setFeedCustomHours);
+  const resetFeedFilters = useCustomWorkspaceStore((s) => s.resetFeedFilters);
+  const feedSavedLenses = useCustomWorkspaceStore((s) => s.feedSavedLenses);
+  const saveCurrentAsFeedLens = useCustomWorkspaceStore((s) => s.saveCurrentAsFeedLens);
+  const applyFeedLens = useCustomWorkspaceStore((s) => s.applyFeedLens);
+  const deleteFeedLens = useCustomWorkspaceStore((s) => s.deleteFeedLens);
+
+  const groups = useCustomWorkspaceStore((s) => s.groups);
+  const labels = useCustomWorkspaceStore((s) => s.labels);
+  const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const openSpace = useCustomWorkspaceStore((s) => s.openSpace);
+  const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
+
+  const { environments, allThreads, groupOfThread, effectiveLabelsOfThread } =
+    useCustomThreadsData();
+
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [newLensName, setNewLensName] = useState("");
+  const [cardIndex, setCardIndex] = useState(0);
+  const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(new Set());
+  const replyInputRef = useRef<HTMLInputElement | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+
+  const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
+
+  const projectOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of allThreads) {
+      if (!seen.has(t.projectId)) seen.set(t.projectId, t.projectName);
+    }
+    return Array.from(seen.entries())
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [allThreads]);
+
+  const deck = useMemo(() => {
+    const expandedGroups =
+      feedFilters.groupIds.length > 0
+        ? new Set(expandGroupFilterIds(feedFilters.groupIds, groups))
+        : null;
+    const q = feedFilters.query.trim().toLowerCase();
+
+    const matchesBase = (t: CustomThreadItem) => {
+      if (dismissedKeys.has(t.key)) return false;
+      if (t.status === "archived" && !feedFilters.statuses.includes("archived")) return false;
+      if (
+        feedFilters.environmentIds.length > 0 &&
+        !feedFilters.environmentIds.includes(t.environmentId)
+      ) {
+        return false;
+      }
+      if (feedFilters.projectIds.length > 0 && !feedFilters.projectIds.includes(t.projectId)) {
+        return false;
+      }
+      if (expandedGroups) {
+        const gid = groupOfThread.get(t.key) ?? "ungrouped";
+        if (!expandedGroups.has(gid)) return false;
+      }
+      if (feedFilters.labelIds.length > 0) {
+        const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
+        if (!feedFilters.labelIds.some((id) => tLabels.includes(id))) return false;
+      }
+      if (feedFilters.statuses.length > 0 && !feedFilters.statuses.includes(t.status)) {
+        return false;
+      }
+      if (q && !`${t.title} ${t.projectName} ${t.environmentLabel}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      // Needs you & working always bypass the time cutoff so urgent items never disappear
+      if (!t.hasPendingApproval && t.status !== "working") {
+        if (
+          !matchesTimeWindow(
+            t.updatedAtMs,
+            feedFilters.timeWindow,
+            feedFilters.customHours,
+            feedFilters.timeDirection,
+          )
+        ) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const filtered = allThreads.filter(matchesBase);
+
+    if (feedTab === "needsYou") {
+      return filtered
+        .filter((t) => t.hasPendingApproval)
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    }
+    if (feedTab === "working") {
+      return filtered
+        .filter((t) => t.status === "working")
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    }
+    if (feedTab === "idle") {
+      return filtered
+        .filter((t) => t.status === "idle" && !t.hasPendingApproval)
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    }
+    if (feedTab === "all") {
+      return filtered.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    }
+
+    // "forYou": Needs you -> Idle (ready for review) -> Working; excludes settled
+    return filtered
+      .filter((t) => t.status !== "settled" || t.hasPendingApproval)
+      .sort((a, b) => {
+        const rank = (t: CustomThreadItem) =>
+          t.hasPendingApproval ? 0 : t.status === "idle" ? 1 : t.status === "working" ? 2 : 3;
+        const dr = rank(a) - rank(b);
+        if (dr !== 0) return dr;
+        return b.updatedAtMs - a.updatedAtMs;
+      });
+  }, [allThreads, feedTab, feedFilters, groups, groupOfThread, effectiveLabelsOfThread, dismissedKeys]);
+
+  const safeIndex = deck.length === 0 ? 0 : Math.min(cardIndex, deck.length - 1);
+  const currentCard = deck[safeIndex] ?? null;
+
+  const stepCard = (delta: number) => {
+    if (deck.length <= 1) return;
+    setCardIndex((prev) => (prev + delta + deck.length) % deck.length);
+  };
+
+  const openChat = (thread: CustomThreadItem) => {
+    closeSurface();
+    if (thread.isDemo) {
+      setSelectedDemoThreadKey(thread.key);
+    } else {
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: thread.environmentId, threadId: thread.id },
+      });
+    }
+  };
+
+  const settleAndNext = (thread: CustomThreadItem) => {
+    setDismissedKeys((prev) => new Set(prev).add(thread.key));
+    if (!thread.isDemo) {
+      void settleThread(scopeThreadRef(thread.environmentId as EnvironmentId, thread.id as ThreadId));
+    }
+  };
+
+  const archiveAndNext = (thread: CustomThreadItem) => {
+    setDismissedKeys((prev) => new Set(prev).add(thread.key));
+    if (!thread.isDemo) {
+      void archiveThread(
+        scopeThreadRef(thread.environmentId as EnvironmentId, thread.id as ThreadId),
+      );
+    }
+  };
+
+  // Keyboard navigation inside Feed: j/k/ArrowUp/ArrowDown, e (settle), a (archive), o (open), r (reply)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      const lower = e.key.toLowerCase();
+      if (lower === "j" || e.key === "ArrowDown") {
+        e.preventDefault();
+        stepCard(1);
+      } else if (lower === "k" || e.key === "ArrowUp") {
+        e.preventDefault();
+        stepCard(-1);
+      } else if (lower === "e" && currentCard) {
+        e.preventDefault();
+        settleAndNext(currentCard);
+      } else if (lower === "a" && currentCard) {
+        e.preventDefault();
+        archiveAndNext(currentCard);
+      } else if (lower === "o" && currentCard) {
+        e.preventDefault();
+        openChat(currentCard);
+      } else if (lower === "r" && currentCard) {
+        e.preventDefault();
+        replyInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deck.length, currentCard]);
+
+  const activeFilterCount =
+    feedFilters.environmentIds.length +
+    feedFilters.projectIds.length +
+    feedFilters.groupIds.length +
+    feedFilters.labelIds.length +
+    feedFilters.statuses.length +
+    (feedFilters.query.trim() ? 1 : 0);
+
+  const currentGroupId = currentCard ? (groupOfThread.get(currentCard.key) ?? null) : null;
+  const currentGroup = currentGroupId ? (groupMap.get(currentGroupId) ?? null) : null;
+
+  return (
+    <div
+      className="flex h-full min-h-0 flex-1 flex-col items-center overflow-hidden bg-background px-2 py-2 sm:px-6 sm:py-4"
+      onTouchStart={(e) => {
+        touchStartYRef.current = e.touches[0]?.clientY ?? null;
+      }}
+      onTouchEnd={(e) => {
+        const startY = touchStartYRef.current;
+        const endY = e.changedTouches[0]?.clientY ?? null;
+        touchStartYRef.current = null;
+        if (startY === null || endY === null) return;
+        const delta = startY - endY;
+        if (delta > 55) stepCard(1);
+        else if (delta < -55) stepCard(-1);
+      }}
+    >
+      <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-lg">
+        {/* Stories-style Progress Strip */}
+        {deck.length > 0 ? (
+          <div className="flex shrink-0 gap-1 px-3 pt-2.5 pb-1">
+            {deck.slice(0, 16).map((c, i) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setCardIndex(i)}
+                className={cn(
+                  "h-1 flex-1 rounded-full transition-colors",
+                  i === safeIndex
+                    ? "bg-primary"
+                    : i < safeIndex
+                      ? "bg-muted-foreground/50"
+                      : "bg-border",
+                )}
+                aria-label={`Card ${i + 1}`}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {/* Top Floating Pill Header */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1">
+            <div className="inline-flex items-center rounded-full border border-border bg-secondary/70 p-0.5">
+              {FEED_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setFeedTab(tab.id);
+                    setCardIndex(0);
+                    setDismissedKeys(new Set());
+                  }}
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                    feedTab === tab.id
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {feedSavedLenses.map((lens) => (
+              <span
+                key={lens.id}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] font-medium text-foreground"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    applyFeedLens(lens.id);
+                    setCardIndex(0);
+                    setDismissedKeys(new Set());
+                  }}
+                  className="hover:text-primary"
+                >
+                  {lens.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteFeedLens(lens.id)}
+                  className="text-muted-foreground hover:text-destructive"
+                  title="Delete lens"
+                >
+                  <XIcon className="size-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+              <span className="font-mono text-[10.5px]">
+                {deck.length > 0 ? `${safeIndex + 1}/${deck.length}` : "0/0"}
+              </span>
+              <button
+                type="button"
+                disabled={deck.length <= 1}
+                onClick={() => stepCard(-1)}
+                className="rounded-full p-0.5 text-foreground hover:bg-accent disabled:opacity-30"
+                title="Previous card (k)"
+              >
+                <ChevronUpIcon className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={deck.length <= 1}
+                onClick={() => stepCard(1)}
+                className="rounded-full p-0.5 text-foreground hover:bg-accent disabled:opacity-30"
+                title="Next card (j)"
+              >
+                <ChevronDownIcon className="size-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                filtersOpen || activeFilterCount > 0
+                  ? "border-primary/50 bg-primary/15 text-primary"
+                  : "border-border bg-secondary/70 text-muted-foreground hover:text-foreground",
+              )}
+              title="Toggle Feed filters"
+            >
+              <SlidersHorizontalIcon className="size-3" />
+              {activeFilterCount > 0 ? activeFilterCount : "Filters"}
+            </button>
+
+            <button
+              type="button"
+              onClick={closeSurface}
+              className="flex size-7 items-center justify-center rounded-full border border-border bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Exit Feed (Esc)"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Custom Filter Drawer */}
+        {filtersOpen ? (
+          <div className="shrink-0 space-y-2 border-b border-border bg-secondary/30 px-3.5 py-2.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <MultiSelectDropdown
+                placeholder="All envs"
+                pluralNoun="envs"
+                options={environments.map((e) => ({ id: e.id, label: e.label }))}
+                selectedIds={feedFilters.environmentIds}
+                onToggle={(id) => toggleFeedArrayFilter("environmentIds", id)}
+                onClear={() => setFeedFilter("environmentIds", [])}
+              />
+              <MultiSelectDropdown
+                placeholder="All projects"
+                pluralNoun="projects"
+                options={projectOptions}
+                selectedIds={feedFilters.projectIds}
+                onToggle={(id) => toggleFeedArrayFilter("projectIds", id)}
+                onClear={() => setFeedFilter("projectIds", [])}
+              />
+              <MultiSelectDropdown
+                placeholder="All groups"
+                pluralNoun="groups"
+                options={[
+                  ...groups.map((g) => ({ id: g.id, label: g.name, dotColor: g.color })),
+                  { id: "ungrouped", label: "Ungrouped" },
+                ]}
+                selectedIds={feedFilters.groupIds}
+                onToggle={(id) => toggleFeedArrayFilter("groupIds", id)}
+                onClear={() => setFeedFilter("groupIds", [])}
+              />
+              {labels.length > 0 ? (
+                <MultiSelectDropdown
+                  placeholder="All labels"
+                  pluralNoun="labels"
+                  options={labels.map((l) => ({ id: l.id, label: l.name, dotColor: l.color }))}
+                  selectedIds={feedFilters.labelIds}
+                  onToggle={(id) => toggleFeedArrayFilter("labelIds", id)}
+                  onClear={() => setFeedFilter("labelIds", [])}
+                />
+              ) : null}
+              <input
+                type="text"
+                value={feedFilters.query}
+                onChange={(e) => setFeedFilter("query", e.target.value)}
+                placeholder="Search title…"
+                className="h-6 min-w-28 flex-1 rounded-md border border-border bg-background px-2 text-[11px] text-foreground outline-none focus:border-ring"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["working", "idle", "settled", "archived"] as CustomThreadStatus[]).map((st) => {
+                const active = feedFilters.statuses.includes(st);
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => toggleFeedStatusFilter(st)}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[10.5px] capitalize",
+                      active
+                        ? "border-primary/60 bg-primary/15 text-foreground"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
+
+              <span className="h-3 w-px bg-border" />
+
+              <button
+                type="button"
+                onClick={() =>
+                  setFeedFilter(
+                    "timeDirection",
+                    feedFilters.timeDirection === "within" ? "older" : "within",
+                  )
+                }
+                className="rounded border border-border bg-card px-1.5 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+              >
+                {feedFilters.timeDirection === "within" ? "Last" : "Older than"}
+              </button>
+              {TIME_PRESETS.map((p) => (
+                <button
+                  key={p.value}
+                  type="button"
+                  onClick={() => setFeedFilter("timeWindow", p.value)}
+                  className={cn(
+                    "rounded border px-1.5 py-0.5 text-[10.5px]",
+                    feedFilters.timeWindow === p.value
+                      ? "border-primary/60 bg-primary/15 text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <input
+                type="text"
+                value={feedFilters.customHours}
+                onChange={(e) => setFeedCustomHours(e.target.value)}
+                placeholder="hrs…"
+                className="h-5 w-12 rounded border border-border bg-background px-1.5 text-[10.5px] text-foreground outline-none focus:border-ring"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newLensName.trim()) return;
+                  saveCurrentAsFeedLens(newLensName);
+                  setNewLensName("");
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <FilterIcon className="size-3 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={newLensName}
+                  onChange={(e) => setNewLensName(e.target.value)}
+                  placeholder="Save current filters as lens…"
+                  className="h-6 w-44 rounded-md border border-border bg-background px-2 text-[11px] text-foreground outline-none focus:border-ring"
+                />
+                <button
+                  type="submit"
+                  disabled={!newLensName.trim()}
+                  className="h-6 rounded-md bg-primary px-2 text-[10.5px] font-medium text-primary-foreground disabled:opacity-40"
+                >
+                  Save
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => {
+                  resetFeedFilters();
+                  setDismissedKeys(new Set());
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcwIcon className="size-3" />
+                Reset
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Active Card or Inbox Zero */}
+        {currentCard ? (
+          <ActiveFeedCard
+            thread={currentCard}
+            groupId={currentGroupId}
+            groupName={currentGroup?.name ?? null}
+            groupColor={currentGroup?.color ?? null}
+            onOpenChat={openChat}
+            onOpenSpace={openSpace}
+            onSettleAndNext={settleAndNext}
+            onArchiveAndNext={archiveAndNext}
+            replyInputRef={replyInputRef}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+            <SparklesIcon className="size-7 text-emerald-500/80" />
+            <p className="text-[14px] font-semibold text-foreground">Feed clear — Inbox Zero</p>
+            <p className="max-w-xs text-[12px] text-muted-foreground">
+              No threads match this feed view right now. Switch tabs, widen the time window, or
+              check back when an agent finishes.
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFeedTab("all");
+                  setFeedFilter("timeWindow", "all");
+                  setDismissedKeys(new Set());
+                }}
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-[11.5px] font-medium hover:bg-accent"
+              >
+                Show all threads
+              </button>
+              <button
+                type="button"
+                onClick={closeSurface}
+                className="rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-primary-foreground hover:opacity-90"
+              >
+                Back to chat
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

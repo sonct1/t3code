@@ -16,6 +16,7 @@ import {
   PanelTopIcon,
   PencilIcon,
   RefreshCwIcon,
+  Rows3Icon,
   Trash2Icon,
   CheckCircle2Icon,
   CheckSquareIcon,
@@ -199,6 +200,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     filtersExpanded,
     activeSurface,
     openHome,
+    openFeed,
     openSpace,
     closeSurface,
     openGroupContextPicker,
@@ -1174,20 +1176,20 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground select-none">
       {/* Header: clears native top-left [|<] sidebar toggle cleanly */}
       <div className="space-y-1.5 border-b border-border/50 px-2.5 pt-[calc(var(--workspace-topbar-height,2.25rem)+0.15rem)] pb-2">
-        {/* Quick Home + Attach Group strip */}
+        {/* Quick Home + Feed + Attach Group strip */}
         <div className="flex items-center gap-1 text-[11px]">
           <button
             type="button"
             onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
             className={cn(
-              "flex flex-1 items-center justify-between gap-1.5 rounded-md border px-2 py-1 font-medium transition-colors",
+              "flex flex-1 items-center justify-between gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
               activeSurface.kind === "home"
                 ? "border-primary/40 bg-primary/15 text-primary"
                 : "border-border/60 bg-background/60 text-foreground/85 hover:bg-accent",
             )}
             title="Home overview (Alt+H)"
           >
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <HomeIcon className="size-3.5" />
               Home
             </span>
@@ -1196,6 +1198,20 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 {allThreads.filter((t) => t.status !== "archived" && t.hasPendingApproval).length}
               </span>
             ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={() => (activeSurface.kind === "feed" ? closeSurface() : openFeed())}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+              activeSurface.kind === "feed"
+                ? "border-primary/40 bg-primary/15 text-primary"
+                : "border-border/60 bg-background/60 text-foreground/85 hover:bg-accent",
+            )}
+            title="Agent Feed (Alt+F)"
+          >
+            <Rows3Icon className="size-3" />
+            Feed
           </button>
           <button
             type="button"

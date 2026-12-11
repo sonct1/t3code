@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
 import { CustomSpaceView } from "./CustomSpaceView";
 import { useCustomWorkspaceStore } from "./workspaceStore";
@@ -15,6 +16,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "home") {
     return <CustomHomeView />;
+  }
+
+  if (activeSurface.kind === "feed") {
+    return <CustomFeedView />;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

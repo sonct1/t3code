@@ -10,6 +10,7 @@ import {
   Maximize2Icon,
   Minimize2Icon,
   MonitorIcon,
+  Rows3Icon,
 } from "lucide-react";
 
 import { useSidebar } from "../components/ui/sidebar";
@@ -61,6 +62,7 @@ export function CustomOuterShell() {
   const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
+  const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
@@ -180,6 +182,10 @@ export function CustomOuterShell() {
         e.preventDefault();
         if (activeSurface.kind === "home") closeSurface();
         else openHome();
+      } else if (lower === "f") {
+        e.preventDefault();
+        if (activeSurface.kind === "feed") closeSurface();
+        else openFeed();
       } else if (lower === "b") {
         e.preventDefault();
         setMissionControlOpen(!missionControlOpen);
@@ -244,6 +250,7 @@ export function CustomOuterShell() {
     groups,
     setMissionControlOpen,
     openHome,
+    openFeed,
     closeSurface,
     openGroupContextPicker,
     closeGroupContextPicker,
@@ -376,6 +383,22 @@ export function CustomOuterShell() {
             >
               <HomeIcon className="size-3" />
               Home
+            </button>
+
+            {/* Feed button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "feed" ? closeSurface() : openFeed())}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium transition-colors",
+                activeSurface.kind === "feed"
+                  ? "bg-primary/20 text-primary"
+                  : "text-foreground/85 hover:bg-accent",
+              )}
+              title="Agent Feed (Alt+F)"
+            >
+              <Rows3Icon className="size-3" />
+              Feed
             </button>
 
             {/* Attach Group Context button */}

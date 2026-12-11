@@ -3,9 +3,11 @@ export type CustomSidebarMode = "groups" | "projects" | "environments" | "stock"
 export type TimeWindowFilter = "all" | "1h" | "6h" | "24h" | "7d" | "custom";
 export type TimeDirection = "within" | "older";
 export type HomeWindow = "6h" | "24h" | "3d" | "all";
+export type FeedPresetTab = "forYou" | "needsYou" | "working" | "idle" | "all";
 export type CustomSurface =
   | { kind: "chat" }
   | { kind: "home" }
+  | { kind: "feed" }
   | { kind: "space"; groupId: string };
 
 export interface CustomEnvironmentItem {
@@ -32,6 +34,8 @@ export interface CustomThreadItem {
   pinned: boolean;
   updatedAtMs: number;
   nativeParentKey: string | null;
+  providerInstanceId?: string | null;
+  modelSlug?: string | null;
   isDemo?: boolean;
 }
 

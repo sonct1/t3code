@@ -16,6 +16,7 @@ import type {
   CustomSurface,
   CustomThreadItem,
   CustomThreadStatus,
+  FeedPresetTab,
   HomeWindow,
   SavedFilterLens,
 } from "./types";
@@ -60,6 +61,9 @@ interface CustomWorkspaceState {
   zenMode: boolean;
   activeSurface: CustomSurface;
   homeWindow: HomeWindow;
+  feedTab: FeedPresetTab;
+  feedFilters: CustomSidebarFilters;
+  feedSavedLenses: SavedFilterLens[];
   groupContextPickerOpen: boolean;
   groupContextPickerGroupId: string | null;
   pendingNewGroupId: string | null;
@@ -89,9 +93,25 @@ interface CustomWorkspaceState {
   setZenMode: (enabled: boolean) => void;
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
+  openFeed: () => void;
   openSpace: (groupId: string) => void;
   closeSurface: () => void;
   setHomeWindow: (window: HomeWindow) => void;
+  setFeedTab: (tab: FeedPresetTab) => void;
+  setFeedFilter: <K extends keyof CustomSidebarFilters>(
+    key: K,
+    value: CustomSidebarFilters[K],
+  ) => void;
+  toggleFeedArrayFilter: (
+    key: "environmentIds" | "projectIds" | "groupIds" | "labelIds",
+    id: string,
+  ) => void;
+  toggleFeedStatusFilter: (status: CustomThreadStatus) => void;
+  setFeedCustomHours: (raw: string) => void;
+  resetFeedFilters: () => void;
+  saveCurrentAsFeedLens: (name: string) => void;
+  applyFeedLens: (lensId: string) => void;
+  deleteFeedLens: (lensId: string) => void;
   openGroupContextPicker: (groupId?: string | null) => void;
   closeGroupContextPicker: () => void;
   setPendingNewGroup: (groupId: string | null, attachContext?: boolean) => void;
@@ -158,6 +178,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       zenMode: false,
       activeSurface: { kind: "chat" },
       homeWindow: "24h",
+      feedTab: "forYou",
+      feedFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" },
+      feedSavedLenses: [],
       groupContextPickerOpen: false,
       groupContextPickerGroupId: null,
       pendingNewGroupId: null,
@@ -259,10 +282,62 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set({ pendingNewChildParentKey }),
       setActiveSurface: (activeSurface) => set({ activeSurface }),
       openHome: () => set({ activeSurface: { kind: "home" }, missionControlOpen: false }),
+      openFeed: () => set({ activeSurface: { kind: "feed" }, missionControlOpen: false }),
       openSpace: (groupId) =>
         set({ activeSurface: { kind: "space", groupId }, missionControlOpen: false }),
       closeSurface: () => set({ activeSurface: { kind: "chat" } }),
       setHomeWindow: (homeWindow) => set({ homeWindow }),
+      setFeedTab: (feedTab) => set({ feedTab }),
+      setFeedFilter: (key, value) =>
+        set((state) => ({
+          feedFilters: { ...state.feedFilters, [key]: value },
+        })),
+      toggleFeedArrayFilter: (key, id) =>
+        set((state) => {
+          const cur = state.feedFilters[key];
+          const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+          return {
+            feedFilters: { ...state.feedFilters, [key]: next },
+          };
+        }),
+      toggleFeedStatusFilter: (status) =>
+        set((state) => {
+          const cur = state.feedFilters.statuses;
+          const next = cur.includes(status) ? cur.filter((s) => s !== status) : [...cur, status];
+          return {
+            feedFilters: { ...state.feedFilters, statuses: next },
+          };
+        }),
+      setFeedCustomHours: (raw) =>
+        set((state) => ({
+          feedFilters: {
+            ...state.feedFilters,
+            customHours: raw,
+            timeWindow: raw.trim() ? "custom" : state.feedFilters.timeWindow === "custom" ? "24h" : state.feedFilters.timeWindow,
+          },
+        })),
+      resetFeedFilters: () =>
+        set({ feedFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" } }),
+      saveCurrentAsFeedLens: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const id = `feed-lens-${Date.now().toString(36)}`;
+        set((state) => ({
+          feedSavedLenses: [
+            ...state.feedSavedLenses,
+            { id, name: trimmed, filters: { ...state.feedFilters } },
+          ],
+        }));
+      },
+      applyFeedLens: (lensId) => {
+        const lens = get().feedSavedLenses.find((l) => l.id === lensId);
+        if (!lens) return;
+        set({ feedFilters: normalizeFilters(lens.filters), feedTab: "all" });
+      },
+      deleteFeedLens: (lensId) =>
+        set((state) => ({
+          feedSavedLenses: state.feedSavedLenses.filter((l) => l.id !== lensId),
+        })),
       openGroupContextPicker: (groupId = null) =>
         set({ groupContextPickerOpen: true, groupContextPickerGroupId: groupId }),
       closeGroupContextPicker: () =>
@@ -659,6 +734,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         groupNotes: state.groupNotes,
         pinnedOverrides: state.pinnedOverrides,
         homeWindow: state.homeWindow,
+        feedTab: state.feedTab,
+        feedFilters: state.feedFilters,
+        feedSavedLenses: state.feedSavedLenses,
       }),
     },
   ),

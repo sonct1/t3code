@@ -113,6 +113,8 @@ export function useCustomThreadsData() {
           pinned,
           updatedAtMs: Date.parse(s.updatedAt) || Date.parse(s.createdAt) || Date.now(),
           nativeParentKey,
+          providerInstanceId: String(s.runtime?.providerInstanceId ?? s.modelSelection.instanceId),
+          modelSlug: s.modelSelection.model,
           isDemo: false,
         };
       });
