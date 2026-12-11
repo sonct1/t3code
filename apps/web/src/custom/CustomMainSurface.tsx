@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
 
 import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
@@ -6,11 +7,17 @@ import { CustomSpaceView } from "./CustomSpaceView";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 export function CustomMainSurface({ children }: { children: ReactNode }) {
+  const location = useLocation();
   const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
 
-  if (sidebarMode === "stock" || zenMode || activeSurface.kind === "chat") {
+  if (
+    sidebarMode === "stock" ||
+    zenMode ||
+    activeSurface.kind === "chat" ||
+    location.pathname.startsWith("/settings")
+  ) {
     return <>{children}</>;
   }
 

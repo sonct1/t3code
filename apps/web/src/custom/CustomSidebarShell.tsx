@@ -2678,7 +2678,11 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <div className="relative flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => void router.navigate({ to: "/settings/general" })}
+              onClick={() => {
+                closeSurface();
+                closeMobileIfOpen();
+                void router.navigate({ to: "/settings/general" });
+              }}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
               title="Settings"
             >
@@ -3104,6 +3108,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <button
                 type="button"
                 onClick={() => {
+                  closeSurface();
+                  closeMobileIfOpen();
                   void router.navigate({ to: "/settings/projects" });
                   setContextMenu(null);
                 }}

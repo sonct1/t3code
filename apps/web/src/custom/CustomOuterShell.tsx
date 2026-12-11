@@ -29,6 +29,7 @@ import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { useWorkspaceSync } from "./useWorkspaceSync";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 function parseRouteThreadRef(pathname: string): ScopedThreadRef | null {
@@ -82,6 +83,7 @@ export function CustomOuterShell() {
   const closeTab = useCustomWorkspaceStore((s) => s.closeTab);
 
   const { environments, allThreads } = useCustomThreadsData();
+  useWorkspaceSync();
 
   const routeRef = useMemo(() => parseRouteThreadRef(location.pathname), [location.pathname]);
 
