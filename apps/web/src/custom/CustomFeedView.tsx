@@ -424,9 +424,9 @@ function ActiveFeedCard({
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_48px] sm:grid-cols-[minmax(0,1fr)_56px] gap-2 sm:gap-2.5 overflow-y-auto px-3 sm:px-4 py-3 sm:py-3.5">
         {/* Left: Update surface + Identity */}
         <div className="flex min-w-0 flex-col justify-between gap-3 sm:gap-4">
-          {/* Update / Approval / Question Box */}
-          <div className="min-w-0 space-y-2.5 rounded-xl border border-border bg-card p-3 sm:p-3.5 shadow-xs">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+          {/* Update / Approval / Question Box — Glasshouse hairline + tinted header band */}
+          <div className="min-w-0 overflow-hidden rounded-xl border border-border/55 bg-card/90 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border/45 bg-secondary/25 px-3.5 py-2 text-[10px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
               <span>
                 {approval
                   ? "Live approval · command"
@@ -436,11 +436,12 @@ function ActiveFeedCard({
                       ? "Running now · latest update"
                       : "Latest update"}
               </span>
-              <span className="truncate font-normal normal-case">
+              <span className="truncate font-mono text-[10px] font-normal normal-case tracking-normal text-muted-foreground/90">
                 {providerLabel}
                 {thread.modelSlug ? ` · ${thread.modelSlug}` : ""}
               </span>
             </div>
+            <div className="space-y-2.5 p-3.5">
 
             {approval ? (
               <div className="space-y-2.5">
@@ -599,21 +600,26 @@ function ActiveFeedCard({
                 {error}
               </p>
             ) : null}
+            </div>
           </div>
 
           {/* Bottom-left Identity Block */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-              <span className="font-bold text-foreground">@{thread.environmentLabel}</span>
+              <span className="font-semibold tracking-[-0.01em] text-foreground">
+                @{thread.environmentLabel}
+              </span>
               <span
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                  "rounded-full border px-2 py-0.5 text-[10px] font-medium",
                   statusMeta.cls,
                 )}
               >
                 {statusMeta.label}
               </span>
-              <span className="text-muted-foreground">{formatAge(thread.updatedAtMs)}</span>
+              <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                {formatAge(thread.updatedAtMs)}
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
@@ -624,10 +630,10 @@ function ActiveFeedCard({
                   <button
                     type="button"
                     onClick={() => onOpenSpace(groupId)}
-                    className="inline-flex items-center gap-1 hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-foreground/75 transition-colors hover:text-foreground"
                   >
                     <span
-                      className="size-2 rounded-full"
+                      className="size-1.5 rounded-full"
                       style={{ backgroundColor: groupColor ?? "#0284c7" }}
                     />
                     {groupName}
@@ -636,7 +642,10 @@ function ActiveFeedCard({
               ) : null}
             </div>
 
-            <h2 className="break-words text-[14px] sm:text-[15px] leading-snug font-bold tracking-tight text-foreground">
+            <h2
+              className="break-words text-[18px] sm:text-[20px] leading-[1.25] font-normal tracking-[-0.02em] text-foreground"
+              style={{ fontFamily: 'Georgia, "Iowan Old Style", "Newsreader", serif' }}
+            >
               {thread.title}
             </h2>
 
@@ -1013,7 +1022,7 @@ function ActiveFeedCard({
               sending ||
               thread.isDemo
             }
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-35"
             title="Send reply"
           >
             {sending ? <SendIcon className="size-3.5 animate-pulse" /> : <ArrowUpIcon className="size-4" />}
@@ -1392,7 +1401,7 @@ export function CustomFeedView() {
                 closeSurface();
                 dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-1 text-[11px] font-medium text-background transition-opacity hover:opacity-90"
               title="Start a new thread"
             >
               <PlusIcon className="size-3" />

@@ -24,6 +24,7 @@ import {
   selectThreadTerminalUiState,
   useTerminalUiStateStore,
 } from "../terminalUiStateStore";
+import "./glasshouse.css";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
@@ -67,6 +68,7 @@ export function CustomOuterShell() {
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
   const closeGroupContextPicker = useCustomWorkspaceStore((s) => s.closeGroupContextPicker);
+  const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const setZenMode = useCustomWorkspaceStore((s) => s.setZenMode);
   const filters = useCustomWorkspaceStore((s) => s.filters);
@@ -88,6 +90,14 @@ export function CustomOuterShell() {
 
   const prevZenRef = useRef<boolean>(zenMode);
   const preZenSnapshotRef = useRef<PreZenSnapshot | null>(null);
+
+  // Toggle global Glasshouse visual polish (auto-disabled in Stock mode)
+  useEffect(() => {
+    document.documentElement.dataset.customPolish = sidebarMode === "stock" ? "false" : "true";
+    return () => {
+      document.documentElement.dataset.customPolish = "false";
+    };
+  }, [sidebarMode]);
 
   // True Zen Mode: hide left sidebar, right panel, right details card, and bottom terminal
   // Only acts on actual transitions (never forces sidebar open on initial mount).
@@ -299,7 +309,7 @@ export function CustomOuterShell() {
         </button>
       ) : (
         /* Quiet Docked Bottom Status Bar (responsive & scrollable on mobile) */
-        <div className="flex h-10 sm:h-7 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-sidebar/95 px-2 sm:px-3 text-[11px] sm:text-[10.5px] text-muted-foreground select-none">
+        <div className="flex h-10 sm:h-7 shrink-0 items-center justify-between gap-2 border-t border-border/40 bg-sidebar/85 px-2 sm:px-3 text-[11px] sm:text-[10.5px] text-muted-foreground select-none">
           {/* Live environments summary (wheel-scrollable) */}
           <div
             onWheel={(e) => {
@@ -379,8 +389,8 @@ export function CustomOuterShell() {
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
                 activeSurface.kind === "home"
-                  ? "bg-primary/20 text-primary"
-                  : "text-foreground/85 hover:bg-accent",
+                  ? "bg-foreground/12 text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
               title="Home surface (Alt+H)"
             >
@@ -395,8 +405,8 @@ export function CustomOuterShell() {
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
                 activeSurface.kind === "feed"
-                  ? "bg-primary/20 text-primary"
-                  : "text-foreground/85 hover:bg-accent",
+                  ? "bg-foreground/12 text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
               title="Agent Feed (Alt+F)"
             >

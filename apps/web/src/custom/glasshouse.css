@@ -1,0 +1,57 @@
+/*
+ * Glasshouse-inspired global visual polish for T3 Code Custom Frontend.
+ * Active only when custom mode is enabled (html[data-custom-polish="true"]).
+ * Automatically disabled when switching the sidebar back to Stock mode.
+ */
+
+html[data-custom-polish="true"] {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Quieter, slimmer scrollbars across sidebar, chat, home, and feed */
+html[data-custom-polish="true"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  border-radius: 999px;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 24%, transparent);
+}
+
+/* Calm hairline borders and inset depth for main chat canvas & panels */
+html[data-custom-polish="true"] [data-slot="sidebar-inset"] {
+  background: var(--background);
+}
+
+/* Refined chat header & composer framing */
+html[data-custom-polish="true"] [data-slot="sidebar-inset"] header {
+  border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* Softer, calmer code blocks and message cards inside main chat */
+html[data-custom-polish="true"] pre {
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+/* Quiet tabular numerals on timestamps and counters */
+html[data-custom-polish="true"] time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle sidebar visual calm */
+html[data-custom-polish="true"] [data-app-sidebar] {
+  border-right-color: color-mix(in srgb, var(--border) 50%, transparent);
+}

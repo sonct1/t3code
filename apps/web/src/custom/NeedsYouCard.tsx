@@ -278,22 +278,23 @@ export function NeedsYouCard({
   const isQuestion = Boolean(userInput && !approval);
 
   return (
-    <div className="rounded-xl border border-border bg-card p-3.5 shadow-xs transition-colors hover:border-border/90">
-      <div className="mb-2 flex items-start justify-between gap-2">
+    <div className="overflow-hidden rounded-xl border border-border/55 bg-card/90 shadow-xs transition-colors hover:border-border">
+      {/* Subtle Glasshouse-style tinted card header band */}
+      <div className="flex items-start justify-between gap-2.5 border-b border-border/45 bg-secondary/25 px-3.5 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {isQuestion ? (
-              <HelpCircleIcon className="size-3.5 shrink-0 text-sky-400" />
+              <HelpCircleIcon className="size-3.5 shrink-0 text-sky-400/90" />
             ) : (
-              <AlertCircleIcon className="size-3.5 shrink-0 text-amber-400" />
+              <AlertCircleIcon className="size-3.5 shrink-0 text-amber-400/90" />
             )}
-            <span className="truncate text-[12.5px] font-semibold text-foreground">
+            <span className="truncate text-[12.5px] font-medium tracking-[-0.01em] text-foreground">
               {thread.title}
             </span>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
             {groupName ? (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 text-foreground/75">
                 <span
                   className="size-1.5 rounded-full"
                   style={{ backgroundColor: groupColor ?? "#0284c7" }}
@@ -302,8 +303,8 @@ export function NeedsYouCard({
               </span>
             ) : null}
             <span>{thread.projectName}</span>
-            <span className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-secondary/60 px-1.5 py-0 text-[10px]">
-              <MonitorIcon className="size-2.5 opacity-70" />
+            <span className="inline-flex items-center gap-0.5 rounded-full border border-border/50 bg-background/60 px-1.5 py-0 font-mono text-[9.5px] tabular-nums">
+              <MonitorIcon className="size-2.5 opacity-60" />
               {thread.environmentLabel}
             </span>
           </div>
@@ -311,22 +312,24 @@ export function NeedsYouCard({
         <button
           type="button"
           onClick={() => onOpenChat(thread)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 bg-secondary/50 px-2 py-1 text-[11px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 transition-colors hover:border-border hover:bg-accent hover:text-foreground"
         >
           Open chat
-          <ArrowRightIcon className="size-3" />
+          <ArrowRightIcon className="size-3 opacity-70" />
         </button>
       </div>
 
-      {approval ? (
-        <InlineApprovalSection thread={thread} approval={approval} />
-      ) : userInput ? (
-        <InlineUserInputSection thread={thread} userInput={userInput} />
-      ) : (
-        <p className="text-[11px] text-muted-foreground">
-          Waiting for your approval or input — open chat to review.
-        </p>
-      )}
+      <div className="px-3.5 py-3">
+        {approval ? (
+          <InlineApprovalSection thread={thread} approval={approval} />
+        ) : userInput ? (
+          <InlineUserInputSection thread={thread} userInput={userInput} />
+        ) : (
+          <p className="text-[11.5px] text-muted-foreground">
+            Waiting for your approval or input — open chat to review.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

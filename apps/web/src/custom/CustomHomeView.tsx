@@ -208,31 +208,31 @@ export function CustomHomeView() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      {/* Top Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/60 px-3 sm:px-5 py-2.5">
+      {/* Top Bar — quiet hairline chrome */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/45 bg-background/80 px-3 sm:px-6 py-2.5 backdrop-blur-xs">
         <div className="flex items-center gap-2">
           {isMobile ? (
             <button
               type="button"
               onClick={() => toggleSidebar()}
-              className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+              className="flex size-7 items-center justify-center rounded-full border border-border/60 bg-card/80 text-foreground hover:bg-accent"
               title="Open sidebar"
             >
               <PanelLeftIcon className="size-3.5" />
             </button>
           ) : null}
-          <HomeIcon className="size-4 text-primary" />
-          <span className="text-[13px] font-semibold text-foreground">Home</span>
-          <div className="ml-1 sm:ml-2 inline-flex items-center rounded-lg border border-border bg-secondary/50 p-0.5">
+          <HomeIcon className="size-3.5 text-muted-foreground" />
+          <span className="text-[12.5px] font-medium tracking-[-0.01em] text-foreground">Home</span>
+          <div className="ml-1 sm:ml-2 inline-flex items-center rounded-full border border-border/55 bg-secondary/35 p-0.5">
             {HOME_WINDOWS.map((w) => (
               <button
                 key={w.value}
                 type="button"
                 onClick={() => setHomeWindow(w.value)}
                 className={cn(
-                  "rounded-md px-1.5 sm:px-2 py-0.5 text-[11px] font-medium transition-colors",
+                  "rounded-full px-2 py-0.5 font-mono text-[10.5px] tabular-nums transition-colors",
                   homeWindow === w.value
-                    ? "bg-card text-foreground shadow-xs"
+                    ? "bg-card text-foreground font-medium shadow-xs"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -251,10 +251,10 @@ export function CustomHomeView() {
           <button
             type="button"
             onClick={() => openGroupContextPicker(null)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 sm:px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 transition-colors hover:border-border hover:bg-accent hover:text-foreground"
             title="Attach Group Context (Alt+G)"
           >
-            <LayersIcon className="size-3.5 text-muted-foreground" />
+            <LayersIcon className="size-3 text-muted-foreground" />
             <span className="hidden sm:inline">Attach Group</span>
           </button>
           <button
@@ -263,25 +263,28 @@ export function CustomHomeView() {
               closeSurface();
               dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
             }}
-            className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1 text-[11px] font-medium text-background transition-opacity hover:opacity-90"
           >
-            <PlusIcon className="size-3.5" />
+            <PlusIcon className="size-3" />
             <span>New</span>
           </button>
         </div>
       </div>
 
       {/* Scrollable Main Canvas */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
-        <div className="mx-auto flex max-w-5xl flex-col gap-5">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7">
+        <div className="mx-auto flex max-w-5xl flex-col gap-6">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             {/* Left Column: Greeting + Moving + Ready for Review + Active Spaces */}
-            <div className="space-y-5 lg:col-span-6">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            <div className="space-y-6 lg:col-span-6">
+              <div className="space-y-1">
+                <h1
+                  className="text-[28px] sm:text-[32px] leading-[1.15] font-normal tracking-[-0.025em] text-foreground"
+                  style={{ fontFamily: 'Georgia, "Iowan Old Style", "Newsreader", serif' }}
+                >
                   {getGreeting()}
                 </h1>
-                <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+                <p className="text-[12.5px] text-muted-foreground tabular-nums">
                   {needsYouThreads.length} need you · {movingThreads.length} working ·{" "}
                   {reviewThreads.length} ready for review · {connectedEnvs} machine
                   {connectedEnvs === 1 ? "" : "s"} online
@@ -305,16 +308,16 @@ export function CustomHomeView() {
                         key={t.key}
                         type="button"
                         onClick={() => openChat(t)}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:border-ring/60 hover:bg-accent/40"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/45 bg-card/65 px-3 py-2 text-left transition-colors hover:border-border hover:bg-card"
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+                          <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400" />
                           <span className="truncate text-[12px] font-medium text-foreground">
                             {t.title}
                           </span>
                         </span>
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
-                          <MonitorIcon className="size-2.5 opacity-70" />
+                        <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                          <MonitorIcon className="size-2.5 opacity-60" />
                           <span>{t.environmentLabel}</span>
                           <span>· {formatAge(t.updatedAtMs)}</span>
                         </span>
@@ -352,18 +355,18 @@ export function CustomHomeView() {
                     {visibleReview.map((t) => (
                       <div
                         key={t.key}
-                        className="group flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 transition-colors hover:border-ring/50"
+                        className="group flex items-center justify-between gap-2 rounded-lg border border-border/45 bg-card/65 px-3 py-1.5 transition-colors hover:border-border hover:bg-card"
                       >
                         <button
                           type="button"
                           onClick={() => openChat(t)}
                           className="flex min-w-0 flex-1 items-center gap-2 text-left"
                         >
-                          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
+                          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" />
                           <span className="truncate text-[12px] font-medium text-foreground">
                             {t.title}
                           </span>
-                          <span className="shrink-0 text-[10.5px] text-muted-foreground">
+                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
                             {t.environmentLabel} · {formatAge(t.updatedAtMs)}
                           </span>
                         </button>
@@ -371,11 +374,11 @@ export function CustomHomeView() {
                           <button
                             type="button"
                             onClick={() => void quickSettle(t)}
-                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-secondary/60 px-1.5 py-0.5 text-[10.5px] font-medium text-foreground/85 hover:bg-emerald-500/20 hover:text-emerald-500"
+                            className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2 py-0.5 text-[10.5px] font-medium text-foreground/80 transition-colors hover:border-emerald-500/40 hover:bg-emerald-500/15 hover:text-emerald-500"
                             title="Mark settled"
                           >
                             <CheckIcon className="size-3" />
-                            Settle
+                            <span className="hidden sm:inline">Settle</span>
                           </button>
                           <button
                             type="button"

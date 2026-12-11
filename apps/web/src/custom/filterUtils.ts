@@ -238,15 +238,15 @@ export function getGroupHeaderStyle(hexColor: string): CSSProperties {
   const rgb = parseHexRgb(hexColor);
   if (!rgb) {
     return {
-      backgroundColor: "rgba(100, 116, 139, 0.14)",
-      borderLeft: "3px solid #64748b",
+      backgroundColor: "rgba(100, 116, 139, 0.07)",
+      borderLeft: "2px solid rgba(100, 116, 139, 0.65)",
     };
   }
   const [r, g, b] = rgb;
   return {
-    backgroundColor: `rgba(${r}, ${g}, ${b}, 0.16)`,
-    borderLeft: `3px solid rgb(${r}, ${g}, ${b})`,
-    borderBottom: `1px solid rgba(${r}, ${g}, ${b}, 0.24)`,
+    backgroundColor: `rgba(${r}, ${g}, ${b}, 0.075)`,
+    borderLeft: `2px solid rgba(${r}, ${g}, ${b}, 0.72)`,
+    borderBottom: `1px solid rgba(${r}, ${g}, ${b}, 0.12)`,
   };
 }
 
@@ -255,7 +255,7 @@ export function getGroupContainerStyle(hexColor: string): CSSProperties {
   if (!rgb) return {};
   const [r, g, b] = rgb;
   return {
-    borderColor: `rgba(${r}, ${g}, ${b}, 0.26)`,
+    borderColor: `rgba(${r}, ${g}, ${b}, 0.14)`,
   };
 }
 

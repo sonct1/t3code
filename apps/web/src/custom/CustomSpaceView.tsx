@@ -242,14 +242,14 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      {/* Top Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/60 px-3 sm:px-5 py-2.5">
+      {/* Top Bar — quiet hairline chrome */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/45 bg-background/80 px-3 sm:px-6 py-2.5 backdrop-blur-xs">
         <div className="flex items-center gap-2">
           {isMobile ? (
             <button
               type="button"
               onClick={() => toggleSidebar()}
-              className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+              className="flex size-7 items-center justify-center rounded-full border border-border/60 bg-card/80 text-foreground hover:bg-accent"
               title="Open sidebar"
             >
               <PanelLeftIcon className="size-3.5" />
@@ -258,20 +258,25 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           <button
             type="button"
             onClick={openHome}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Back to Home (Alt+H)"
           >
             <ArrowLeftIcon className="size-3.5" />
             Home
           </button>
-          <span className="h-3.5 w-px bg-border" />
+          <span className="h-3.5 w-px bg-border/60" />
           <span
-            className="size-2.5 rounded-full"
+            className="size-2 rounded-full"
             style={{ backgroundColor: group.color }}
           />
-          <span className="text-[13.5px] font-semibold text-foreground">{group.name}</span>
-          <span className="rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[10.5px] text-muted-foreground">
-            {spaceThreads.length} {spaceThreads.length === 1 ? "thread" : "threads"}
+          <span
+            className="text-[17px] leading-none font-normal tracking-[-0.02em] text-foreground"
+            style={{ fontFamily: 'Georgia, "Iowan Old Style", "Newsreader", serif' }}
+          >
+            {group.name}
+          </span>
+          <span className="rounded-full border border-border/55 bg-secondary/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+            {spaceThreads.length}
           </span>
         </div>
 
@@ -279,7 +284,7 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           <button
             type="button"
             onClick={() => void copyRef()}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 hover:border-border hover:bg-accent hover:text-foreground"
             title="Copy Group ID, notes, and member threads"
           >
             {copied ? (
@@ -297,16 +302,16 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           <button
             type="button"
             onClick={() => openGroupContextPicker(group.id)}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 hover:border-border hover:bg-accent hover:text-foreground"
             title="Attach Group Context (Alt+G)"
           >
             <LayersIcon className="size-3 text-muted-foreground" />
-            Attach Context
+            Attach
           </button>
           <button
             type="button"
             onClick={() => startNewInGroup(true)}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-secondary/50 px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
             title="Start a new thread in this group with its active threads pre-attached as context"
           >
             <PlusIcon className="size-3" />
@@ -315,7 +320,7 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           <button
             type="button"
             onClick={() => startNewInGroup(false)}
-            className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-full bg-foreground px-3 py-1 text-[11px] font-medium text-background hover:opacity-90"
             title="Start a new thread automatically assigned to this group"
           >
             <PlusIcon className="size-3" />

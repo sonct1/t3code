@@ -1192,10 +1192,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               closeMobileIfOpen();
             }}
             className={cn(
-              "flex flex-1 items-center justify-between gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
+              "flex flex-1 items-center justify-between gap-1 rounded-full border px-2.5 py-1 font-medium transition-colors",
               activeSurface.kind === "home"
-                ? "border-primary/40 bg-primary/15 text-primary"
-                : "border-border/60 bg-background/60 text-foreground/85 hover:bg-accent",
+                ? "border-border bg-foreground/10 text-foreground"
+                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
             )}
             title="Home overview (Alt+H)"
           >
@@ -1217,10 +1217,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               closeMobileIfOpen();
             }}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium transition-colors",
               activeSurface.kind === "feed"
-                ? "border-primary/40 bg-primary/15 text-primary"
-                : "border-border/60 bg-background/60 text-foreground/85 hover:bg-accent",
+                ? "border-border bg-foreground/10 text-foreground"
+                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
             )}
             title="Agent Feed (Alt+F)"
           >
@@ -1233,7 +1233,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
               closeMobileIfOpen();
             }}
-            className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-full border border-border/50 bg-background/50 px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
             title="Attach Group Context to composer (Alt+G)"
           >
             <LayersIcon className="size-3" />
