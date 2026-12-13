@@ -74,7 +74,9 @@ jobs:
               echo "::error::Auto-rebase onto $TARGET_TAG hit a conflict. Previous release remains untouched."
               exit 1
             fi
-            git push --force-with-lease origin HEAD:custom-frontend
+            if ! git push --force-with-lease origin HEAD:custom-frontend; then
+              echo "::warning::Rebased onto $TARGET_TAG locally, but could not push branch (likely upstream workflow file changes requiring user token). Proceeding to build and publish release tarball."
+            fi
           fi
 
           echo "skip=false" >> "$GITHUB_OUTPUT"

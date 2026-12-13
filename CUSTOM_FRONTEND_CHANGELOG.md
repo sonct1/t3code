@@ -2,6 +2,19 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-13
+
+### Added
+- **Fleet Canvas (`Alt+C`)**: Native infinite pan/zoom workspace canvas with **Groups**, **Projects**, and **Machines** frame modes, draggable pinned card spots per mode, sticky notes, sandboxed web previews, and an off-canvas open-threads shelf.
+- **Quick View Native Composer & Hub-and-Spoke Thread Links**: Click any card, `+ New thread` (`n`), frame `+ New`, right-click canvas, or a card's right-edge **`+` spoke handle** (`+`/`b`) to open T3 Code's real native thread/draft composer inline (full agent, model, effort, machine, project, worktree, runtime mode, attachments, skills, `Alt+G` Group Context, plus a Group selector in the Quick View bar). Branching via `+` optionally attaches `<t3_context kind="thread">` and auto-creates a persisted `branch` edge; Connect Mode (`c`) draws synced conceptual links between any two threads.
+- **Canvas Keyboard Navigation**: Spatial jump (`←↑↓→` / `hjkl`) with smooth camera centering, `Tab` / `Shift+Tab` cycling across linked neighbors, `g` Vimium-style `1`–`9`/`a`–`z` jump hints, `Enter` Quick View, `o` full thread, `/` search & jump, `f`/`0`/`-`/`=` zoom & fit.
+- **Full Sidebar Filter Parity on Canvas**: Collapsible filter drawer with multi-select Envs, Projects, hierarchical Groups (+ `Ungrouped`), Labels, Statuses (`Working`, `Idle`, `Settled`, `Archived`), flexible **`Last` vs `Older than`** + custom **`hrs…`** time filter, synced Saved Canvas Lenses, and 1-click **`Sync sidebar`** mirror toggle.
+- **Full Sidebar Right-Click Menu Parity on Canvas Cards**: Preserves Canvas & hub-and-spoke actions at the top and adds `Open in Tab`, `Pop out`, `Pin/Unpin`, `Settle/Unsettle`, `Snooze`, inline **Move to group** & **Labels**, `Rename`, `Regenerate title`, `Mark unread`, `Move to project`, `Continue on another machine`, `Disable auto-settle`, `Copy ID/link`, `Archive`, and `Delete`.
+
+### Fixed
+- **Escape interrupt leak**: Capture-phase `stopImmediatePropagation()` on `Escape` inside Canvas and custom surfaces prevents `Escape` from leaking through to T3 Code's global `thread.stop` keybinding.
+- **CI Auto-Rebase resilience**: `.github/workflows/custom-frontend.yml` still builds and publishes `custom-frontend-latest` even if upstream modifies `.github/workflows/*` files that `GITHUB_TOKEN` cannot push back.
+
 ## 2026-12-10
 
 ### Added
