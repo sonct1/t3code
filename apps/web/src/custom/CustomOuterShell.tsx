@@ -184,40 +184,62 @@ export function CustomOuterShell() {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
 
       const target = e.target as HTMLElement | null;
+      const inTerminal = Boolean(target?.closest(".xterm"));
+      if (inTerminal) return;
+
       const isTyping =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
       const lower = e.key.toLowerCase();
-      // Allow Alt+G even while typing inside the composer!
-      if (lower === "g") {
+      const code = e.code;
+
+      // Surface & modal toggles work even when the chat composer is focused (outside terminal)
+      if (lower === "g" || code === "KeyG") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (groupContextPickerOpen) closeGroupContextPicker();
         else openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
         return;
       }
-      if (isTyping) return;
-
-      if (lower === "h") {
+      if (lower === "h" || code === "KeyH") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (activeSurface.kind === "home") closeSurface();
         else openHome();
-      } else if (lower === "f") {
+        return;
+      }
+      if (lower === "f" || code === "KeyF") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (activeSurface.kind === "feed") closeSurface();
         else openFeed();
-      } else if (lower === "c") {
+        return;
+      }
+      if (lower === "c" || code === "KeyC") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (activeSurface.kind === "canvas") closeSurface();
         else openCanvas();
-      } else if (lower === "b") {
+        return;
+      }
+      if (lower === "b" || code === "KeyB") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         setMissionControlOpen(!missionControlOpen);
-      } else if (lower === "z") {
+        return;
+      }
+      if (lower === "z" || code === "KeyZ") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         setZenMode(!zenMode);
-      } else if (lower === "n") {
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (lower === "n") {
         e.preventDefault();
         if (pendingApprovalThreads.length > 0) {
           const curIdx = pendingApprovalThreads.findIndex((t) => t.key === activeTabKey);
