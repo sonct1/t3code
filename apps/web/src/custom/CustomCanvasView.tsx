@@ -19,6 +19,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   FileDiffIcon,
+  FileTextIcon,
   FilterIcon,
   FolderIcon,
   FolderInputIcon,
@@ -44,8 +45,10 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SmartphoneIcon,
   SparklesIcon,
   StickyNoteIcon,
+  TerminalIcon,
   Trash2Icon,
   Unlink2Icon,
   XIcon,
@@ -59,6 +62,7 @@ import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
+import { useActivePreviewSessions } from "../previewStateStore";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
@@ -70,14 +74,16 @@ import {
   type CanvasFrame,
   type CanvasLayoutMode,
   type CanvasPersistedState,
+  type CanvasPinnedPanel,
+  type CanvasPinnedPanelKind,
   type CanvasSortOrder,
   type CanvasStickyNote,
+  type CanvasTerminalTile,
   type CanvasWebPreview,
   CARD_H,
   CARD_W,
   FRAME_PAD_TOP,
   FRAME_PAD_X,
-  GRID_SNAP_PX,
   type PinnedSpot,
   type Point,
   type Rect,
@@ -103,6 +109,13 @@ import {
   CanvasShelfChipPreview,
   CanvasUsagePopover,
 } from "./CanvasOverlays";
+import {
+  CanvasCardContextBadge,
+  CanvasPinnedPanelCard,
+  CanvasRichNoteCard,
+  CanvasTerminalPanel,
+  CanvasWebPreviewCard,
+} from "./CanvasPanels";
 import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
@@ -323,9 +336,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const [activePreviewDragId, setActivePreviewDragId] = useState<string | null>(null);
   const [liveDragPositions, setLiveDragPositions] = useState<Record<string, Point>>({});
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [ctxTerminalEnvId, setCtxTerminalEnvId] = useState<string | null>(null);
   const liveDragPositionsRef = useRef<Record<string, Point>>({});
   const shelfHoverTimerRef = useRef<number | null>(null);
   const shelfLeaveTimerRef = useRef<number | null>(null);
+
+  const activePreviewSessions = useActivePreviewSessions();
 
   const activeFilters = canvasSyncSidebarFilters ? sidebarFilters : canvasFilters;
 
@@ -343,7 +359,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
   const hierarchicalGroupOptions = useMemo(() => buildHierarchicalGroupOptions(groups), [groups]);
 
-  // Active projects grouped by environment for launching real threads
+  // Active projects grouped by environment for launching real threads & canvas terminals
   const projectsByEnv = useMemo(() => {
     const envLabelMap = new Map(environments.map((e) => [e.id, e]));
     const map = new Map<
@@ -352,7 +368,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         environmentId: string;
         label: string;
         connected: boolean;
-        projects: Array<{ id: string; title: string }>;
+        projects: Array<{ id: string; title: string; workspaceRoot?: string }>;
       }
     >();
     for (const env of environments) {
@@ -378,7 +394,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         };
         map.set(eid, bucket);
       }
-      bucket.projects.push({ id: String(p.id), title: p.title });
+      bucket.projects.push({
+        id: String(p.id),
+        title: p.title,
+        ...(p.workspaceRoot ? { workspaceRoot: p.workspaceRoot } : {}),
+      });
     }
     return [...map.values()].filter((b) => b.projects.length > 0);
   }, [environments, realProjects]);
@@ -493,9 +513,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       return true;
     };
 
+    const pinnedShelfSet = new Set(persisted.pinnedShelfKeys);
+    const attachedOwnerSet = new Set<string>([
+      ...persisted.notes.map((n) => n.ownerKey).filter((k): k is string => Boolean(k)),
+      ...persisted.previews.map((p) => p.ownerKey).filter((k): k is string => Boolean(k)),
+      ...persisted.terminals.map((t) => t.ownerKey).filter((k): k is string => Boolean(k)),
+      ...persisted.pinnedPanels.map((p) => p.ownerKey),
+    ]);
+
     const seedSet = new Set<string>();
     for (const t of basePool) {
-      if (matchesAllFilters(t)) seedSet.add(t.key);
+      if (matchesAllFilters(t) || pinnedShelfSet.has(t.key) || attachedOwnerSet.has(t.key)) {
+        seedSet.add(t.key);
+      }
     }
 
     // Pull in directly linked hubs/parents so conceptual & delegation edges stay connected
@@ -533,6 +563,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     groups,
     parentByThreadKey,
     threadLinks,
+    persisted.pinnedShelfKeys,
+    persisted.notes,
+    persisted.previews,
+    persisted.terminals,
+    persisted.pinnedPanels,
   ]);
 
   const layout = useMemo(
@@ -551,6 +586,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         threadLinks,
         pinnedSpots: activePinnedSpots,
         collapsedFrames: persisted.collapsedFrames,
+        cardSizes: persisted.cardSizes,
       }),
     [
       persisted.mode,
@@ -566,8 +602,32 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       threadLinks,
       activePinnedSpots,
       persisted.collapsedFrames,
+      persisted.cardSizes,
     ],
   );
+
+  // Subscribe to context % badges for up to 16 active / focused / recent threads (t3-grid parity)
+  const contextSubscribedKeys = useMemo(() => {
+    const scored = layout.nodes
+      .filter((n) => !n.thread.isDemo)
+      .sort((a, b) => {
+        const score = (k: string, t: CustomThreadItem) =>
+          (k === focusedKey ? 1000 : 0) +
+          (t.hasPendingApproval ? 500 : 0) +
+          (t.status === "working" ? 250 : 0) +
+          t.updatedAtMs / 1e12;
+        return score(b.thread.key, b.thread) - score(a.thread.key, a.thread);
+      });
+    return new Set(scored.slice(0, 16).map((n) => n.thread.key));
+  }, [layout.nodes, focusedKey]);
+
+  const noteByOwnerKey = useMemo(() => {
+    const map = new Map<string, CanvasStickyNote>();
+    for (const n of persisted.notes) {
+      if (n.ownerKey) map.set(n.ownerKey, n);
+    }
+    return map;
+  }, [persisted.notes]);
 
   const { keyToHint, hintToKey } = useMemo(() => buildJumpHintMap(layout.nodes), [layout.nodes]);
 
@@ -849,12 +909,171 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         y: pt.y,
         w: 440,
         h: 320,
-        url: "http://localhost:3000",
+        url: "http://localhost:5173",
       };
       updatePersisted((prev) => ({ ...prev, previews: [...prev.previews, preview] }));
       setContextMenu(null);
     },
     [camera, updatePersisted],
+  );
+
+  const openTerminalOnCanvas = useCallback(
+    (opts: {
+      environmentId: string;
+      cwd: string;
+      label: string;
+      worldPt?: Point;
+      ownerKey?: string;
+    }) => {
+      const el = stageRef.current;
+      const fallbackPt: Point = el
+        ? {
+            x: (el.clientWidth / 2 - camera.x) / camera.zoom - 280,
+            y: (el.clientHeight / 2 - camera.y) / camera.zoom - 180,
+          }
+        : { x: 160, y: 160 };
+      const x = opts.ownerKey ? CARD_W + 34 : (opts.worldPt?.x ?? fallbackPt.x);
+      const y = opts.ownerKey ? -8 : (opts.worldPt?.y ?? fallbackPt.y);
+      const id = `term-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const tile: CanvasTerminalTile = {
+        id,
+        environmentId: opts.environmentId,
+        cwd: opts.cwd,
+        label: opts.label,
+        threadId: `fleet-shell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        terminalId: "fleet",
+        ...(opts.ownerKey ? { ownerKey: opts.ownerKey } : {}),
+        x,
+        y,
+        w: 560,
+        h: 340,
+      };
+      updatePersisted((prev) => ({ ...prev, terminals: [...prev.terminals, tile] }));
+      setContextMenu(null);
+      setPlusMenu(null);
+      setCtxTerminalEnvId(null);
+      flash(`Opened terminal · ${opts.label}`);
+    },
+    [camera, flash, updatePersisted],
+  );
+
+  const toggleAttachedNote = useCallback(
+    (thread: CustomThreadItem) => {
+      setContextMenu(null);
+      setPlusMenu(null);
+      const existing = persisted.notes.find((n) => n.ownerKey === thread.key);
+      if (existing) {
+        updatePersisted((prev) => ({
+          ...prev,
+          notes: prev.notes.filter((n) => n.id !== existing.id),
+        }));
+        flash("Removed thread note");
+        return;
+      }
+      const note: CanvasStickyNote = {
+        id: `note-${Date.now().toString(36)}`,
+        ownerKey: thread.key,
+        x: CARD_W + 30,
+        y: 0,
+        w: 280,
+        h: 220,
+        title: thread.title,
+        text: "",
+        tasks: [],
+        photos: [],
+      };
+      updatePersisted((prev) => ({ ...prev, notes: [...prev.notes, note] }));
+      flash(`Attached note to "${thread.title}"`);
+    },
+    [flash, persisted.notes, updatePersisted],
+  );
+
+  const toggleThreadWebPreview = useCallback(
+    (thread: CustomThreadItem) => {
+      setContextMenu(null);
+      setPlusMenu(null);
+      const existing = persisted.previews.find((p) => p.ownerKey === thread.key);
+      if (existing) {
+        updatePersisted((prev) => ({
+          ...prev,
+          previews: prev.previews.filter((p) => p.id !== existing.id),
+        }));
+        return;
+      }
+      const remembered = persisted.threadPreviewUrls[thread.key] ?? "http://localhost:5173";
+      const preview: CanvasWebPreview = {
+        id: `prev-${Date.now().toString(36)}`,
+        ownerKey: thread.key,
+        x: CARD_W + 34,
+        y: 0,
+        w: 480,
+        h: 350,
+        url: remembered,
+      };
+      updatePersisted((prev) => ({ ...prev, previews: [...prev.previews, preview] }));
+    },
+    [persisted.previews, persisted.threadPreviewUrls, updatePersisted],
+  );
+
+  const togglePinnedPanel = useCallback(
+    (thread: CustomThreadItem, kind: CanvasPinnedPanelKind) => {
+      setContextMenu(null);
+      setPlusMenu(null);
+      const existing = persisted.pinnedPanels.find(
+        (p) => p.ownerKey === thread.key && p.kind === kind,
+      );
+      if (existing) {
+        updatePersisted((prev) => ({
+          ...prev,
+          pinnedPanels: prev.pinnedPanels.filter((p) => p.id !== existing.id),
+        }));
+        return;
+      }
+      const defaults: Record<CanvasPinnedPanelKind, { w: number; h: number }> = {
+        session: { w: 460, h: 320 },
+        git: { w: 360, h: 300 },
+        browser: { w: 520, h: 380 },
+        device: { w: 340, h: 480 },
+      };
+      const sz = defaults[kind];
+      const offsetIdx = persisted.pinnedPanels.filter((p) => p.ownerKey === thread.key).length;
+      const panel: CanvasPinnedPanel = {
+        id: `pnl-${kind}-${Date.now().toString(36)}`,
+        kind,
+        ownerKey: thread.key,
+        x: CARD_W + 32 + offsetIdx * 24,
+        y: offsetIdx * 22,
+        w: sz.w,
+        h: sz.h,
+      };
+      updatePersisted((prev) => ({ ...prev, pinnedPanels: [...prev.pinnedPanels, panel] }));
+    },
+    [persisted.pinnedPanels, updatePersisted],
+  );
+
+  const pinShelfThreadToCanvas = useCallback(
+    (threadKey: string, worldPt?: Point) => {
+      updatePersisted((prev) => ({
+        ...prev,
+        pinnedShelfKeys: prev.pinnedShelfKeys.includes(threadKey)
+          ? prev.pinnedShelfKeys
+          : [...prev.pinnedShelfKeys, threadKey],
+        ...(worldPt
+          ? {
+              pinnedSpots: {
+                ...prev.pinnedSpots,
+                [prev.mode]: {
+                  ...prev.pinnedSpots[prev.mode],
+                  [threadKey]: worldPt,
+                },
+              },
+            }
+          : {}),
+      }));
+      setFocusedKey(threadKey);
+      flash("Pinned thread onto canvas");
+    },
+    [flash, updatePersisted],
   );
 
   const pinThreadToSpot = useCallback(
@@ -983,12 +1202,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     },
     [],
   );
-
-  const openGitDiffForThread = useCallback((thread: CustomThreadItem, anchor: Point) => {
-    setContextMenu(null);
-    setPlusMenu(null);
-    setGitDiffState({ threadKey: thread.key, anchor, pinned: false });
-  }, []);
 
   const scheduleShelfHover = useCallback((threadKey: string, anchorX: number) => {
     if (shelfLeaveTimerRef.current !== null) {
@@ -1127,12 +1340,82 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         startY: number;
         moved: boolean;
       }
-    | { kind: "note"; id: string; startX: number; startY: number; origX: number; origY: number }
+    | {
+        kind: "note";
+        id: string;
+        ownerBaseX: number;
+        ownerBaseY: number;
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
     | { kind: "note-resize"; id: string; startX: number; startY: number; origW: number; origH: number }
-    | { kind: "preview"; id: string; startX: number; startY: number; origX: number; origY: number }
+    | {
+        kind: "preview";
+        id: string;
+        ownerBaseX: number;
+        ownerBaseY: number;
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
     | {
         kind: "preview-resize";
         id: string;
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
+    | {
+        kind: "terminal";
+        id: string;
+        ownerBaseX: number;
+        ownerBaseY: number;
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
+    | {
+        kind: "terminal-resize";
+        id: string;
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
+    | {
+        kind: "panel";
+        id: string;
+        ownerBaseX: number;
+        ownerBaseY: number;
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
+    | {
+        kind: "panel-resize";
+        id: string;
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
+    | {
+        kind: "card-resize";
+        threadKey: string;
         startX: number;
         startY: number;
         origW: number;
@@ -1305,8 +1588,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       setLiveDragPositions(nextLive);
       setSnapGuides(nextGuides);
     } else if (drag.kind === "note") {
-      const nx = e.altKey ? drag.origX + dx : Math.round((drag.origX + dx) / GRID_SNAP_PX) * GRID_SNAP_PX;
-      const ny = e.altKey ? drag.origY + dy : Math.round((drag.origY + dy) / GRID_SNAP_PX) * GRID_SNAP_PX;
+      const worldRawX = drag.ownerBaseX + drag.origX + dx;
+      const worldRawY = drag.ownerBaseY + drag.origY + dy;
+      const snapped = computeSmartSnap({
+        rawX: worldRawX,
+        rawY: worldRawY,
+        w: drag.w,
+        h: drag.h,
+        siblings: layout.nodes.map((n) => n.rect),
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      const nx = snapped.x - drag.ownerBaseX;
+      const ny = snapped.y - drag.ownerBaseY;
       updatePersisted((prev) => ({
         ...prev,
         notes: prev.notes.map((n) => (n.id === drag.id ? { ...n, x: nx, y: ny } : n)),
@@ -1318,15 +1613,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           n.id === drag.id
             ? {
                 ...n,
-                w: Math.round(Math.min(900, Math.max(180, drag.origW + dx))),
-                h: Math.round(Math.min(760, Math.max(120, drag.origH + dy))),
+                w: Math.round(Math.min(900, Math.max(200, drag.origW + dx))),
+                h: Math.round(Math.min(760, Math.max(140, drag.origH + dy))),
               }
             : n,
         ),
       }));
     } else if (drag.kind === "preview") {
-      const px = e.altKey ? drag.origX + dx : Math.round((drag.origX + dx) / GRID_SNAP_PX) * GRID_SNAP_PX;
-      const py = e.altKey ? drag.origY + dy : Math.round((drag.origY + dy) / GRID_SNAP_PX) * GRID_SNAP_PX;
+      const worldRawX = drag.ownerBaseX + drag.origX + dx;
+      const worldRawY = drag.ownerBaseY + drag.origY + dy;
+      const snapped = computeSmartSnap({
+        rawX: worldRawX,
+        rawY: worldRawY,
+        w: drag.w,
+        h: drag.h,
+        siblings: layout.nodes.map((n) => n.rect),
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      const px = snapped.x - drag.ownerBaseX;
+      const py = snapped.y - drag.ownerBaseY;
       updatePersisted((prev) => ({
         ...prev,
         previews: prev.previews.map((p) => (p.id === drag.id ? { ...p, x: px, y: py } : p)),
@@ -1344,6 +1651,80 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             : p,
         ),
       }));
+    } else if (drag.kind === "terminal") {
+      const worldRawX = drag.ownerBaseX + drag.origX + dx;
+      const worldRawY = drag.ownerBaseY + drag.origY + dy;
+      const snapped = computeSmartSnap({
+        rawX: worldRawX,
+        rawY: worldRawY,
+        w: drag.w,
+        h: drag.h,
+        siblings: layout.nodes.map((n) => n.rect),
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      const tx = snapped.x - drag.ownerBaseX;
+      const ty = snapped.y - drag.ownerBaseY;
+      updatePersisted((prev) => ({
+        ...prev,
+        terminals: prev.terminals.map((t) => (t.id === drag.id ? { ...t, x: tx, y: ty } : t)),
+      }));
+    } else if (drag.kind === "terminal-resize") {
+      updatePersisted((prev) => ({
+        ...prev,
+        terminals: prev.terminals.map((t) =>
+          t.id === drag.id
+            ? {
+                ...t,
+                w: Math.round(Math.min(1300, Math.max(320, drag.origW + dx))),
+                h: Math.round(Math.min(900, Math.max(200, drag.origH + dy))),
+              }
+            : t,
+        ),
+      }));
+    } else if (drag.kind === "panel") {
+      const worldRawX = drag.ownerBaseX + drag.origX + dx;
+      const worldRawY = drag.ownerBaseY + drag.origY + dy;
+      const snapped = computeSmartSnap({
+        rawX: worldRawX,
+        rawY: worldRawY,
+        w: drag.w,
+        h: drag.h,
+        siblings: layout.nodes.map((n) => n.rect),
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      const px = snapped.x - drag.ownerBaseX;
+      const py = snapped.y - drag.ownerBaseY;
+      updatePersisted((prev) => ({
+        ...prev,
+        pinnedPanels: prev.pinnedPanels.map((p) => (p.id === drag.id ? { ...p, x: px, y: py } : p)),
+      }));
+    } else if (drag.kind === "panel-resize") {
+      updatePersisted((prev) => ({
+        ...prev,
+        pinnedPanels: prev.pinnedPanels.map((p) =>
+          p.id === drag.id
+            ? {
+                ...p,
+                w: Math.round(Math.min(1200, Math.max(260, drag.origW + dx))),
+                h: Math.round(Math.min(900, Math.max(180, drag.origH + dy))),
+              }
+            : p,
+        ),
+      }));
+    } else if (drag.kind === "card-resize") {
+      const nextW = Math.round(Math.min(540, Math.max(220, drag.origW + dx)));
+      const nextH = Math.round(Math.min(340, Math.max(92, drag.origH + dy)));
+      updatePersisted((prev) => ({
+        ...prev,
+        cardSizes: {
+          ...prev.cardSizes,
+          [drag.threadKey]: { w: nextW, h: nextH },
+        },
+      }));
     }
   };
 
@@ -1351,6 +1732,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     const drag = dragRef.current;
     dragRef.current = null;
     if (activePreviewDragId !== null) setActivePreviewDragId(null);
+    if (drag && drag.kind !== "node" && drag.kind !== "pan") setSnapGuides([]);
     if (drag && e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -1630,6 +2012,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               ...prev.pinnedSpots,
               [prev.mode]: {},
             },
+            cardSizes: {},
           }));
           hasAutoFittedRef.current = false;
           flash("Tidied canvas layout");
@@ -2797,11 +3180,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onWheel={onStageWheel}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("application/x-t3-shelf-thread")) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+          }
+        }}
+        onDrop={(e) => {
+          const threadKey = e.dataTransfer.getData("application/x-t3-shelf-thread");
+          if (!threadKey) return;
+          e.preventDefault();
+          const pt = clientToWorld(e.clientX, e.clientY);
+          pinShelfThreadToCanvas(threadKey, { x: pt.x - CARD_W / 2, y: pt.y - CARD_H / 2 });
+        }}
         onContextMenu={(e) => {
           const target = e.target as HTMLElement;
           if (target.closest("[data-canvas-card]") || target.closest("[data-canvas-frame]")) {
             return;
           }
+          setCtxTerminalEnvId(null);
           stageContextMenu(e, "canvas");
         }}
         className={cn(
@@ -3025,7 +3422,84 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </g>
               );
             })}
-            {/* Figma-style Smart Alignment Guides while dragging cards */}
+            {/* Tether edges linking attached Terminals, Notes, Web Previews, and Pinned Panels to their owning Thread Cards */}
+            {(() => {
+              const tethers: Array<{
+                id: string;
+                from: Rect;
+                to: Rect;
+                color: string;
+              }> = [];
+              const getLiveOwnerRect = (ownerKey: string): Rect | null => {
+                const owner = layout.nodeByKey.get(ownerKey);
+                if (!owner) return null;
+                const live = liveDragPositions[ownerKey];
+                return live ? { ...owner.rect, x: live.x, y: live.y } : owner.rect;
+              };
+              for (const term of persisted.terminals) {
+                if (!term.ownerKey) continue;
+                const ownerRect = getLiveOwnerRect(term.ownerKey);
+                if (!ownerRect) continue;
+                tethers.push({
+                  id: `tether-term-${term.id}`,
+                  from: ownerRect,
+                  to: { x: ownerRect.x + term.x, y: ownerRect.y + term.y, w: term.w, h: term.h },
+                  color: "#10b981",
+                });
+              }
+              for (const note of persisted.notes) {
+                if (!note.ownerKey) continue;
+                const ownerRect = getLiveOwnerRect(note.ownerKey);
+                if (!ownerRect) continue;
+                tethers.push({
+                  id: `tether-note-${note.id}`,
+                  from: ownerRect,
+                  to: { x: ownerRect.x + note.x, y: ownerRect.y + note.y, w: note.w, h: note.h },
+                  color: "#f59e0b",
+                });
+              }
+              for (const prev of persisted.previews) {
+                if (!prev.ownerKey) continue;
+                const ownerRect = getLiveOwnerRect(prev.ownerKey);
+                if (!ownerRect) continue;
+                tethers.push({
+                  id: `tether-prev-${prev.id}`,
+                  from: ownerRect,
+                  to: { x: ownerRect.x + prev.x, y: ownerRect.y + prev.y, w: prev.w, h: prev.h },
+                  color: "#0ea5e9",
+                });
+              }
+              for (const pnl of persisted.pinnedPanels) {
+                const ownerRect = getLiveOwnerRect(pnl.ownerKey);
+                if (!ownerRect) continue;
+                tethers.push({
+                  id: `tether-pnl-${pnl.id}`,
+                  from: ownerRect,
+                  to: { x: ownerRect.x + pnl.x, y: ownerRect.y + pnl.y, w: pnl.w, h: pnl.h },
+                  color:
+                    pnl.kind === "session"
+                      ? "#a78bfa"
+                      : pnl.kind === "git"
+                        ? "#38bdf8"
+                        : "#10b981",
+                });
+              }
+              return tethers.map((t) => {
+                const { path } = computeEdgePath(t.from, t.to);
+                return (
+                  <path
+                    key={t.id}
+                    d={path}
+                    fill="none"
+                    stroke={t.color}
+                    strokeWidth={1.6}
+                    strokeDasharray="4 4"
+                    opacity={0.72}
+                  />
+                );
+              });
+            })()}
+            {/* Figma-style Smart Alignment Guides while dragging cards & panels */}
             {snapGuides.map((g, idx) =>
               g.axis === "x" ? (
                 <line
@@ -3212,17 +3686,96 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         type="button"
                         onClick={(ev) => {
                           ev.stopPropagation();
-                          openGitDiffForThread(thread, {
-                            x: ev.clientX + 12,
-                            y: ev.clientY - 24,
+                          openTerminalOnCanvas({
+                            environmentId: thread.environmentId,
+                            cwd: thread.cwd!,
+                            label: `${thread.environmentLabel} · ${thread.projectName}`,
+                            ownerKey: thread.key,
                           });
                         }}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-emerald-400"
+                        title="Terminal here (real shell in thread folder)"
+                      >
+                        <TerminalIcon className="size-3" />
+                      </button>
+                    ) : null}
+                    {!thread.isDemo ? (
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          togglePinnedPanel(thread, "session");
+                        }}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-violet-400"
+                        title="Pin live Session output panel"
+                      >
+                        <FileTextIcon className="size-3" />
+                      </button>
+                    ) : null}
+                    {thread.cwd && !thread.isDemo ? (
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          togglePinnedPanel(thread, "git");
+                        }}
                         className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-sky-400"
-                        title="Git changes / diff"
+                        title="Pin Git changes / diff panel"
                       >
                         <FileDiffIcon className="size-3" />
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        toggleThreadWebPreview(thread);
+                      }}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-sky-400"
+                      title="Web preview for this thread"
+                    >
+                      <GlobeIcon className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        toggleAttachedNote(thread);
+                      }}
+                      className={cn(
+                        "rounded p-0.5 hover:bg-accent",
+                        noteByOwnerKey.has(thread.key)
+                          ? "text-amber-400"
+                          : "text-muted-foreground hover:text-amber-400",
+                      )}
+                      title={noteByOwnerKey.has(thread.key) ? "Toggle attached note" : "Attach note (checklists & screenshots)"}
+                    >
+                      <StickyNoteIcon className="size-3" />
+                    </button>
+                    {(() => {
+                      const prevSess = activePreviewSessions[`${thread.environmentId}:${thread.id}`];
+                      const hasLiveBrowser = Boolean(
+                        prevSess &&
+                          Object.values(prevSess.sessions).some(
+                            (tab) =>
+                              !prevSess.suppressedTabIds.has(tab.tabId) &&
+                              !prevSess.closingTabIds.has(tab.tabId),
+                          ),
+                      );
+                      return hasLiveBrowser ? (
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            togglePinnedPanel(thread, "browser");
+                          }}
+                          className="rounded p-0.5 text-emerald-400 hover:bg-emerald-500/20"
+                          title="View live browser tab"
+                        >
+                          <MonitorIcon className="size-3" />
+                        </button>
+                      ) : null;
+                    })()}
                     <button
                       type="button"
                       onClick={(ev) => {
@@ -3269,6 +3822,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     ))}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {contextSubscribedKeys.has(thread.key) ? (
+                      <CanvasCardContextBadge thread={thread} />
+                    ) : null}
+                    {noteByOwnerKey.has(thread.key) ? (
+                      <span
+                        className="size-1.5 rounded-full bg-amber-400"
+                        title="Has attached note"
+                      />
+                    ) : null}
                     {thread.pinned ? (
                       <PinIcon className="size-2.5 text-amber-400" />
                     ) : null}
@@ -3322,30 +3884,73 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       ? "opacity-100"
                       : "opacity-0 group-hover:opacity-100",
                   )}
-                  title="Branch or link thread (+ / b)"
+                  title="Branch, link, or attach tools (+ / b)"
                 >
                   <PlusIcon className="size-3.5" />
                 </button>
+
+                {/* Bottom-right card resize handle (t3-grid parity) */}
+                <div
+                  onPointerDown={(ev) => {
+                    if (ev.button !== 0) return;
+                    ev.stopPropagation();
+                    dragRef.current = {
+                      kind: "card-resize",
+                      threadKey: thread.key,
+                      startX: ev.clientX,
+                      startY: ev.clientY,
+                      origW: rect.w,
+                      origH: rect.h,
+                    };
+                    stageRef.current?.setPointerCapture(ev.pointerId);
+                  }}
+                  className="absolute bottom-0 right-0 z-10 flex size-3.5 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground/45 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                  title="Drag to resize card"
+                >
+                  <svg viewBox="0 0 10 10" className="size-2">
+                    <path d="M9 2L2 9M9 6L6 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </div>
               </div>
             );
           })}
 
-          {/* Sticky Notes Layer */}
-          {persisted.notes.map((note) => (
-            <div
-              key={note.id}
-              data-canvas-interactive
-              className="absolute flex flex-col rounded-xl border border-amber-400/35 bg-amber-500/10 shadow-lg backdrop-blur-sm"
-              style={{ left: note.x, top: note.y, width: note.w, height: note.h }}
-            >
-              <div
-                onPointerDown={(e) => {
-                  if (spaceHeldRef.current) return;
-                  if ((e.target as HTMLElement).closest("button,input")) return;
+          {/* Rich Sticky Notes Layer (standalone + per-thread attached w/ checklists & screenshots!) */}
+          {persisted.notes.map((note) => {
+            const ownerNode = note.ownerKey ? layout.nodeByKey.get(note.ownerKey) : null;
+            if (note.ownerKey && !ownerNode) return null;
+            const liveOwner = note.ownerKey ? liveDragPositions[note.ownerKey] : undefined;
+            const baseX = ownerNode ? (liveOwner?.x ?? ownerNode.rect.x) : 0;
+            const baseY = ownerNode ? (liveOwner?.y ?? ownerNode.rect.y) : 0;
+            return (
+              <CanvasRichNoteCard
+                key={note.id}
+                note={note}
+                worldX={baseX + note.x}
+                worldY={baseY + note.y}
+                {...(ownerNode ? { ownerTitle: ownerNode.thread.title } : {})}
+                onUpdate={(patch) =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    notes: prev.notes.map((n) => (n.id === note.id ? { ...n, ...patch } : n)),
+                  }))
+                }
+                onDelete={() =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    notes: prev.notes.filter((n) => n.id !== note.id),
+                  }))
+                }
+                onStartDrag={(e) => {
+                  if (spaceHeldRef.current || e.button !== 0) return;
                   e.stopPropagation();
                   dragRef.current = {
                     kind: "note",
                     id: note.id,
+                    ownerBaseX: baseX,
+                    ownerBaseY: baseY,
+                    w: note.w,
+                    h: note.h,
                     startX: e.clientX,
                     startY: e.clientY,
                     origX: note.x,
@@ -3353,51 +3958,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   };
                   stageRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className="flex cursor-move items-center justify-between border-b border-amber-400/20 px-2.5 py-1.5"
-              >
-                <input
-                  type="text"
-                  value={note.title}
-                  onChange={(e) =>
-                    updatePersisted((prev) => ({
-                      ...prev,
-                      notes: prev.notes.map((n) =>
-                        n.id === note.id ? { ...n, title: e.target.value } : n,
-                      ),
-                    }))
-                  }
-                  className="w-full bg-transparent text-[11px] font-semibold text-amber-200 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePersisted((prev) => ({
-                      ...prev,
-                      notes: prev.notes.filter((n) => n.id !== note.id),
-                    }))
-                  }
-                  className="rounded p-0.5 text-amber-200/70 hover:bg-amber-400/20 hover:text-amber-100"
-                  title="Delete note"
-                >
-                  <Trash2Icon className="size-3" />
-                </button>
-              </div>
-              <textarea
-                value={note.text}
-                onChange={(e) =>
-                  updatePersisted((prev) => ({
-                    ...prev,
-                    notes: prev.notes.map((n) =>
-                      n.id === note.id ? { ...n, text: e.target.value } : n,
-                    ),
-                  }))
-                }
-                placeholder="Scratchpad notes…"
-                className="flex-1 resize-none bg-transparent p-2.5 text-[11.5px] text-foreground placeholder:text-muted-foreground/60 outline-none select-text"
-              />
-              {/* Bottom-right corner resize handle */}
-              <div
-                onPointerDown={(e) => {
+                onStartResize={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
                   dragRef.current = {
@@ -3410,31 +3971,56 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   };
                   stageRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className="absolute bottom-0 right-0 flex size-4 cursor-nwse-resize items-end justify-end p-1 text-amber-300/60 hover:text-amber-200"
-                title="Drag to resize note"
-              >
-                <span className="block size-2 rounded-br border-b-2 border-r-2 border-current" />
-              </div>
-            </div>
-          ))}
+              />
+            );
+          })}
 
-          {/* Web Previews Layer */}
-          {persisted.previews.map((preview) => (
-            <div
-              key={preview.id}
-              data-canvas-interactive
-              className="absolute flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-xl"
-              style={{ left: preview.x, top: preview.y, width: preview.w, height: preview.h }}
-            >
-              <div
-                onPointerDown={(e) => {
-                  if (spaceHeldRef.current) return;
-                  if ((e.target as HTMLElement).closest("button,input")) return;
+          {/* Web Previews Layer (standalone + per-thread attached with remembered URLs!) */}
+          {persisted.previews.map((preview) => {
+            const ownerNode = preview.ownerKey ? layout.nodeByKey.get(preview.ownerKey) : null;
+            if (preview.ownerKey && !ownerNode) return null;
+            const liveOwner = preview.ownerKey ? liveDragPositions[preview.ownerKey] : undefined;
+            const baseX = ownerNode ? (liveOwner?.x ?? ownerNode.rect.x) : 0;
+            const baseY = ownerNode ? (liveOwner?.y ?? ownerNode.rect.y) : 0;
+            return (
+              <CanvasWebPreviewCard
+                key={preview.id}
+                preview={preview}
+                worldX={baseX + preview.x}
+                worldY={baseY + preview.y}
+                {...(ownerNode ? { ownerTitle: ownerNode.thread.title } : {})}
+                isDraggingOrResizing={activePreviewDragId === preview.id}
+                onUpdateUrl={(url) =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    previews: prev.previews.map((p) => (p.id === preview.id ? { ...p, url } : p)),
+                    ...(preview.ownerKey
+                      ? {
+                          threadPreviewUrls: {
+                            ...prev.threadPreviewUrls,
+                            [preview.ownerKey]: url,
+                          },
+                        }
+                      : {}),
+                  }))
+                }
+                onDelete={() =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    previews: prev.previews.filter((p) => p.id !== preview.id),
+                  }))
+                }
+                onStartDrag={(e) => {
+                  if (spaceHeldRef.current || e.button !== 0) return;
                   e.stopPropagation();
                   setActivePreviewDragId(preview.id);
                   dragRef.current = {
                     kind: "preview",
                     id: preview.id,
+                    ownerBaseX: baseX,
+                    ownerBaseY: baseY,
+                    w: preview.w,
+                    h: preview.h,
                     startX: e.clientX,
                     startY: e.clientY,
                     origX: preview.x,
@@ -3442,48 +4028,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   };
                   stageRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className="flex cursor-move items-center gap-1.5 border-b border-border bg-sidebar px-2.5 py-1.5"
-              >
-                <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={preview.url}
-                  onChange={(e) =>
-                    updatePersisted((prev) => ({
-                      ...prev,
-                      previews: prev.previews.map((p) =>
-                        p.id === preview.id ? { ...p, url: e.target.value } : p,
-                      ),
-                    }))
-                  }
-                  className="min-w-0 flex-1 rounded border border-border/60 bg-background px-2 py-0.5 font-mono text-[10.5px] text-foreground outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePersisted((prev) => ({
-                      ...prev,
-                      previews: prev.previews.filter((p) => p.id !== preview.id),
-                    }))
-                  }
-                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title="Close preview"
-                >
-                  <XIcon className="size-3.5" />
-                </button>
-              </div>
-              <iframe
-                src={preview.url}
-                title={preview.url}
-                sandbox="allow-scripts allow-same-origin allow-forms"
-                className={cn(
-                  "flex-1 bg-white",
-                  activePreviewDragId === preview.id && "pointer-events-none",
-                )}
-              />
-              {/* Bottom-right corner resize handle */}
-              <div
-                onPointerDown={(e) => {
+                onStartResize={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
                   setActivePreviewDragId(preview.id);
@@ -3497,13 +4042,126 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   };
                   stageRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className="absolute bottom-0 right-0 flex size-5 cursor-nwse-resize items-end justify-end rounded-tl-md bg-popover/85 p-1 text-muted-foreground hover:text-foreground"
-                title="Drag to resize preview"
-              >
-                <span className="block size-2 rounded-br border-b-2 border-r-2 border-current" />
-              </div>
-            </div>
-          ))}
+              />
+            );
+          })}
+
+          {/* Real Interactive PTY Terminals Layer (standalone + "Terminal here" attached!) */}
+          {persisted.terminals.map((tile) => {
+            const ownerNode = tile.ownerKey ? layout.nodeByKey.get(tile.ownerKey) : null;
+            if (tile.ownerKey && !ownerNode) return null;
+            const liveOwner = tile.ownerKey ? liveDragPositions[tile.ownerKey] : undefined;
+            const baseX = ownerNode ? (liveOwner?.x ?? ownerNode.rect.x) : 0;
+            const baseY = ownerNode ? (liveOwner?.y ?? ownerNode.rect.y) : 0;
+            return (
+              <CanvasTerminalPanel
+                key={tile.id}
+                tile={tile}
+                worldX={baseX + tile.x}
+                worldY={baseY + tile.y}
+                shellTheme={persisted.shellTheme}
+                onToggleShellTheme={() =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    shellTheme: prev.shellTheme === "dark" ? "light" : "dark",
+                  }))
+                }
+                isDraggingOrResizing={activePreviewDragId === tile.id}
+                onStartDrag={(e) => {
+                  if (spaceHeldRef.current || e.button !== 0) return;
+                  e.stopPropagation();
+                  setActivePreviewDragId(tile.id);
+                  dragRef.current = {
+                    kind: "terminal",
+                    id: tile.id,
+                    ownerBaseX: baseX,
+                    ownerBaseY: baseY,
+                    w: tile.w,
+                    h: tile.h,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: tile.x,
+                    origY: tile.y,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                onStartResize={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  setActivePreviewDragId(tile.id);
+                  dragRef.current = {
+                    kind: "terminal-resize",
+                    id: tile.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origW: tile.w,
+                    origH: tile.h,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                onEndTerminal={() =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    terminals: prev.terminals.filter((t) => t.id !== tile.id),
+                  }))
+                }
+              />
+            );
+          })}
+
+          {/* Pinned Per-Thread Panels Layer (Session Output, Git Changes, Live Browser, Live Device) */}
+          {persisted.pinnedPanels.map((panel) => {
+            const ownerNode = layout.nodeByKey.get(panel.ownerKey);
+            if (!ownerNode) return null;
+            const liveOwner = liveDragPositions[panel.ownerKey];
+            const baseX = liveOwner?.x ?? ownerNode.rect.x;
+            const baseY = liveOwner?.y ?? ownerNode.rect.y;
+            return (
+              <CanvasPinnedPanelCard
+                key={panel.id}
+                panel={panel}
+                thread={ownerNode.thread}
+                worldX={baseX + panel.x}
+                worldY={baseY + panel.y}
+                onStartDrag={(e) => {
+                  if (spaceHeldRef.current || e.button !== 0) return;
+                  e.stopPropagation();
+                  dragRef.current = {
+                    kind: "panel",
+                    id: panel.id,
+                    ownerBaseX: baseX,
+                    ownerBaseY: baseY,
+                    w: panel.w,
+                    h: panel.h,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: panel.x,
+                    origY: panel.y,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                onStartResize={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  dragRef.current = {
+                    kind: "panel-resize",
+                    id: panel.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origW: panel.w,
+                    origH: panel.h,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                onClose={() =>
+                  updatePersisted((prev) => ({
+                    ...prev,
+                    pinnedPanels: prev.pinnedPanels.filter((p) => p.id !== panel.id),
+                  }))
+                }
+              />
+            );
+          })}
           {/* Marquee Box Selection Rectangle */}
           {marqueeWorldRect && (marqueeWorldRect.w > 3 || marqueeWorldRect.h > 3) ? (
             <div
@@ -3697,12 +4355,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   {shelfThreads.slice(0, 12).map((t) => (
                     <div
                       key={t.key}
+                      draggable
+                      onDragStart={(ev) => {
+                        setHoveredShelfChip(null);
+                        ev.dataTransfer.setData("application/x-t3-shelf-thread", t.key);
+                        ev.dataTransfer.effectAllowed = "move";
+                      }}
                       onMouseEnter={(ev) => {
                         const rect = ev.currentTarget.getBoundingClientRect();
                         scheduleShelfHover(t.key, rect.left + rect.width / 2);
                       }}
                       onMouseLeave={scheduleShelfLeave}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-card px-2 py-1 text-[11px] hover:border-foreground/30"
+                      className="inline-flex shrink-0 cursor-grab items-center gap-1 rounded-lg border border-border/70 bg-card px-2 py-1 text-[11px] hover:border-foreground/30 active:cursor-grabbing"
+                      title="Drag onto canvas or click for Quick View"
                     >
                       <button
                         type="button"
@@ -3726,11 +4391,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                                 y: (el.clientHeight / 2 - camera.y) / camera.zoom - CARD_H / 2,
                               }
                             : { x: 100, y: 100 };
-                          pinThreadToSpot(t.key, pt);
-                          setFocusedKey(t.key);
+                          pinShelfThreadToCanvas(t.key, pt);
                         }}
                         className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        title="Pin onto canvas"
+                        title="Pin onto canvas (or drag chip onto canvas)"
                       >
                         <PinIcon className="size-3" />
                       </button>
@@ -4058,6 +4722,64 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               Draw conceptual edge to any card
             </span>
           </button>
+
+          <div className="my-1 h-px bg-border/60" />
+          <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Attach live panel (tethered)
+          </div>
+          {plusThread.cwd && !plusThread.isDemo ? (
+            <button
+              type="button"
+              onClick={() =>
+                openTerminalOnCanvas({
+                  environmentId: plusThread.environmentId,
+                  cwd: plusThread.cwd!,
+                  label: `${plusThread.environmentLabel} · ${plusThread.projectName}`,
+                  ownerKey: plusThread.key,
+                })
+              }
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
+            >
+              <TerminalIcon className="size-3.5 text-emerald-400" />
+              <span>Terminal here</span>
+            </button>
+          ) : null}
+          {!plusThread.isDemo ? (
+            <button
+              type="button"
+              onClick={() => togglePinnedPanel(plusThread, "session")}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
+            >
+              <FileTextIcon className="size-3.5 text-violet-400" />
+              <span>Session output</span>
+            </button>
+          ) : null}
+          {plusThread.cwd && !plusThread.isDemo ? (
+            <button
+              type="button"
+              onClick={() => togglePinnedPanel(plusThread, "git")}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
+            >
+              <FileDiffIcon className="size-3.5 text-sky-400" />
+              <span>Git changes</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => toggleThreadWebPreview(plusThread)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
+          >
+            <GlobeIcon className="size-3.5 text-sky-400" />
+            <span>Web preview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleAttachedNote(plusThread)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
+          >
+            <StickyNoteIcon className="size-3.5 text-amber-400" />
+            <span>{noteByOwnerKey.has(plusThread.key) ? "Toggle attached note" : "Attach note (checklist / image)"}</span>
+          </button>
         </div>
       ) : null}
 
@@ -4241,19 +4963,82 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     <PlusIcon className="size-3.5 text-muted-foreground" />
                     New linked thread (fresh)
                   </button>
+                  {ct.cwd && !ct.isDemo ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openTerminalOnCanvas({
+                          environmentId: ct.environmentId,
+                          cwd: ct.cwd!,
+                          label: `${ct.environmentLabel} · ${ct.projectName}`,
+                          ownerKey: ct.key,
+                        })
+                      }
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                    >
+                      <span className="flex items-center gap-2">
+                        <TerminalIcon className="size-3.5 text-emerald-400" />
+                        Terminal here
+                      </span>
+                      <span className="max-w-20 truncate font-mono text-[9.5px] text-muted-foreground">
+                        {ct.projectName}
+                      </span>
+                    </button>
+                  ) : null}
+                  {!ct.isDemo ? (
+                    <button
+                      type="button"
+                      onClick={() => togglePinnedPanel(ct, "session")}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                    >
+                      <FileTextIcon className="size-3.5 text-violet-400" />
+                      Session output
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => {
-                      openGitDiffForThread(ct, {
-                        x: contextMenu.clientX + 16,
-                        y: contextMenu.clientY,
-                      });
-                    }}
+                    onClick={() => togglePinnedPanel(ct, "git")}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
                   >
                     <FileDiffIcon className="size-3.5 text-sky-400" />
-                    Git changes / diff…
+                    Git changes (pin panel)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleThreadWebPreview(ct)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <GlobeIcon className="size-3.5 text-sky-400" />
+                    Web preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleAttachedNote(ct)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <StickyNoteIcon className="size-3.5 text-amber-400" />
+                    {noteByOwnerKey.has(ct.key) ? "Toggle attached note" : "Attach note"}
+                  </button>
+                  {!ct.isDemo ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => togglePinnedPanel(ct, "browser")}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                      >
+                        <MonitorIcon className="size-3.5 text-emerald-400" />
+                        View browser tab
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePinnedPanel(ct, "device")}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                      >
+                        <SmartphoneIcon className="size-3.5 text-emerald-400" />
+                        View device
+                      </button>
+                    </>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => {
@@ -4700,16 +5485,122 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   <GlobeIcon className="size-3.5 text-sky-400" />
                   Add web preview
                 </button>
+
+                {/* Cascading Terminal -> Machine -> Project / System root (t3-grid parity!) */}
+                <div className="mt-0.5 rounded-lg border border-border/50 bg-muted/25 p-1">
+                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                    <span className="inline-flex items-center gap-1">
+                      <TerminalIcon className="size-3" />
+                      Terminal here
+                    </span>
+                    {ctxTerminalEnvId ? (
+                      <button
+                        type="button"
+                        onClick={() => setCtxTerminalEnvId(null)}
+                        className="text-[9.5px] font-normal normal-case text-muted-foreground hover:text-foreground"
+                      >
+                        ← Machines
+                      </button>
+                    ) : null}
+                  </div>
+                  {!ctxTerminalEnvId ? (
+                    <div className="space-y-0.5">
+                      {projectsByEnv.map((env) => (
+                        <button
+                          key={env.environmentId}
+                          type="button"
+                          disabled={!env.connected}
+                          onClick={() => setCtxTerminalEnvId(env.environmentId)}
+                          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent disabled:opacity-45"
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "size-1.5 shrink-0 rounded-full",
+                                env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
+                              )}
+                            />
+                            <span className="truncate font-medium">{env.label}</span>
+                          </span>
+                          <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    (() => {
+                      const env = projectsByEnv.find((e) => e.environmentId === ctxTerminalEnvId);
+                      if (!env) return null;
+                      return (
+                        <div className="max-h-36 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
+                          {env.projects
+                            .filter((p) => Boolean(p.workspaceRoot))
+                            .map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  openTerminalOnCanvas({
+                                    environmentId: env.environmentId,
+                                    cwd: p.workspaceRoot!,
+                                    label: `${env.label} · ${p.title}`,
+                                    worldPt: contextMenu.worldPoint,
+                                  })
+                                }
+                                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent"
+                              >
+                                <FolderIcon className="size-3 shrink-0 text-muted-foreground" />
+                                <span className="truncate">{p.title}</span>
+                              </button>
+                            ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openTerminalOnCanvas({
+                                environmentId: env.environmentId,
+                                cwd: "/",
+                                label: `${env.label} · /`,
+                                worldPt: contextMenu.worldPoint,
+                              })
+                            }
+                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border/50 px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                          >
+                            <MonitorIcon className="size-3 shrink-0" />
+                            <span>System root (/)</span>
+                          </button>
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+
+                <div className="my-1.5 h-px bg-border/60" />
                 <button
                   type="button"
                   onClick={() => {
                     setContextMenu(null);
                     fitView();
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
                 >
-                  <Maximize2Icon className="size-3.5 text-muted-foreground" />
-                  Fit canvas (F)
+                  <span className="flex items-center gap-2">
+                    <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                    Fit canvas
+                  </span>
+                  <span className="font-mono text-[10px] text-muted-foreground">F</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    setCamera((prev) => ({ ...prev, zoom: 1 }));
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <span className="flex items-center gap-2">
+                    <SearchIcon className="size-3.5 text-muted-foreground" />
+                    Actual size (100%)
+                  </span>
+                  <span className="font-mono text-[10px] text-muted-foreground">0</span>
                 </button>
                 <button
                   type="button"

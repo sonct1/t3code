@@ -50,6 +50,12 @@ export interface Rect {
   h: number;
 }
 
+export interface CanvasNoteTask {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface CanvasStickyNote {
   id: string;
   x: number;
@@ -58,6 +64,12 @@ export interface CanvasStickyNote {
   h: number;
   title: string;
   text: string;
+  /** When set, this note is attached to a thread card and (x, y) is an offset relative to that card. */
+  ownerKey?: string;
+  /** Interactive checklist items inside the note (t3-grid parity). */
+  tasks?: CanvasNoteTask[];
+  /** Base64 resized screenshot attachments (max 1400px long edge). */
+  photos?: string[];
 }
 
 export interface CanvasWebPreview {
@@ -67,6 +79,36 @@ export interface CanvasWebPreview {
   w: number;
   h: number;
   url: string;
+  /** When set, attached to a thread card and (x, y) is an offset relative to that card. */
+  ownerKey?: string;
+}
+
+export interface CanvasTerminalTile {
+  id: string;
+  environmentId: string;
+  cwd: string;
+  label: string;
+  threadId: string;
+  terminalId: string;
+  /** When set ("Terminal here"), attached to a thread card and (x, y) is an offset relative to that card. */
+  ownerKey?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type CanvasPinnedPanelKind = "session" | "git" | "browser" | "device";
+
+export interface CanvasPinnedPanel {
+  id: string;
+  kind: CanvasPinnedPanelKind;
+  ownerKey: string;
+  /** Offset relative to owner card top-left so pinned panels follow their thread across drags & arrangements. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface CanvasPersistedState {
@@ -78,6 +120,15 @@ export interface CanvasPersistedState {
   collapsedFrames: Record<string, boolean>;
   notes: CanvasStickyNote[];
   previews: CanvasWebPreview[];
+  terminals: CanvasTerminalTile[];
+  pinnedPanels: CanvasPinnedPanel[];
+  shellTheme: "dark" | "light";
+  /** Remembers the last preview URL entered per thread (t3-grid parity). */
+  threadPreviewUrls: Record<string, string>;
+  /** Custom resized card dimensions keyed by thread key. */
+  cardSizes: Record<string, { w: number; h: number }>;
+  /** Threads dragged off the bottom shelf onto the canvas so they stay visible even in Live mode. */
+  pinnedShelfKeys: string[];
 }
 
 export const CANVAS_STORAGE_KEY = "t3code:custom-canvas:v1";
@@ -116,6 +167,12 @@ export function loadCanvasState(): CanvasPersistedState {
     collapsedFrames: {},
     notes: [],
     previews: [],
+    terminals: [],
+    pinnedPanels: [],
+    shellTheme: "dark",
+    threadPreviewUrls: {},
+    cardSizes: {},
+    pinnedShelfKeys: [],
   };
   try {
     const raw = window.localStorage.getItem(CANVAS_STORAGE_KEY);
@@ -147,6 +204,16 @@ export function loadCanvasState(): CanvasPersistedState {
       collapsedFrames: parsed.collapsedFrames ?? {},
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
       previews: Array.isArray(parsed.previews) ? parsed.previews : [],
+      terminals: Array.isArray(parsed.terminals) ? parsed.terminals : [],
+      pinnedPanels: Array.isArray(parsed.pinnedPanels) ? parsed.pinnedPanels : [],
+      shellTheme: parsed.shellTheme === "light" ? "light" : "dark",
+      threadPreviewUrls:
+        parsed.threadPreviewUrls && typeof parsed.threadPreviewUrls === "object"
+          ? parsed.threadPreviewUrls
+          : {},
+      cardSizes:
+        parsed.cardSizes && typeof parsed.cardSizes === "object" ? parsed.cardSizes : {},
+      pinnedShelfKeys: Array.isArray(parsed.pinnedShelfKeys) ? parsed.pinnedShelfKeys : [],
     };
   } catch {
     return fallback;
@@ -563,6 +630,7 @@ export function computeCanvasLayout(params: {
   threadLinks: readonly CustomThreadLink[];
   pinnedSpots: Record<string, PinnedSpot>;
   collapsedFrames: Record<string, boolean>;
+  cardSizes?: Record<string, { w: number; h: number }>;
 }): CanvasLayoutResult {
   const {
     mode,
@@ -578,7 +646,15 @@ export function computeCanvasLayout(params: {
     threadLinks,
     pinnedSpots,
     collapsedFrames,
+    cardSizes = {},
   } = params;
+  const sizeOf = (key: string) => {
+    const custom = cardSizes[key];
+    return {
+      w: custom && Number.isFinite(custom.w) ? Math.max(220, Math.min(540, custom.w)) : CARD_W,
+      h: custom && Number.isFinite(custom.h) ? Math.max(92, Math.min(340, custom.h)) : CARD_H,
+    };
+  };
 
   const edges = computeCanvasEdges(visibleThreads, parentByThreadKey, threadLinks);
   const buckets: BucketSpec[] = [];
@@ -793,30 +869,35 @@ export function computeCanvasLayout(params: {
           Number.isFinite(pin.relX) &&
           Number.isFinite(pin.relY)
         ) {
+          const sz = sizeOf(thread.key);
           const clean = resolveNonOverlappingRelPosition(
             { x: Math.max(0, pin.relX), y: Math.max(0, pin.relY) },
             placedRects,
+            sz.w,
+            sz.h,
           );
           relPositions.set(thread.key, clean);
           pinnedInFrame.add(thread.key);
-          placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+          placedRects.push({ x: clean.x, y: clean.y, w: sz.w, h: sz.h });
         }
       }
       // Ensure auto-laid-out sibling cards also never overlap any frame-pinned cards
       for (const thread of bucket.threads) {
         if (pinnedInFrame.has(thread.key)) continue;
+        const sz = sizeOf(thread.key);
         const base = relPositions.get(thread.key) ?? { x: 0, y: 0 };
-        const clean = resolveNonOverlappingRelPosition(base, placedRects);
+        const clean = resolveNonOverlappingRelPosition(base, placedRects, sz.w, sz.h);
         relPositions.set(thread.key, clean);
-        placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+        placedRects.push({ x: clean.x, y: clean.y, w: sz.w, h: sz.h });
       }
     }
 
     let maxX = CARD_W;
     let maxY = CARD_H;
-    for (const p of relPositions.values()) {
-      maxX = Math.max(maxX, p.x + CARD_W);
-      maxY = Math.max(maxY, p.y + CARD_H);
+    for (const [k, p] of relPositions.entries()) {
+      const sz = sizeOf(k);
+      maxX = Math.max(maxX, p.x + sz.w);
+      maxY = Math.max(maxY, p.y + sz.h);
     }
     const w = collapsed ? 280 : maxX + FRAME_PAD_X * 2;
     const h = collapsed ? 46 : maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM;
@@ -853,7 +934,8 @@ export function computeCanvasLayout(params: {
         const rel = item.relPositions.get(thread.key) ?? { x: 0, y: 0 };
         const nx = fx + FRAME_PAD_X + rel.x;
         const ny = fy + FRAME_PAD_TOP + rel.y;
-        const rect: Rect = { x: nx, y: ny, w: CARD_W, h: CARD_H };
+        const sz = sizeOf(thread.key);
+        const rect: Rect = { x: nx, y: ny, w: sz.w, h: sz.h };
         const layoutNode: CanvasNodeLayout = {
           thread,
           rect,
@@ -1043,17 +1125,19 @@ function rectsOverlapPadded(a: Rect, b: Rect, pad = OVERLAP_PAD): boolean {
 export function resolveNonOverlappingRelPosition(
   desired: Point,
   occupied: readonly Rect[],
+  w = CARD_W,
+  h = CARD_H,
 ): Point {
   const baseX = Math.max(0, Math.round(desired.x));
   const baseY = Math.max(0, Math.round(desired.y));
-  const candidate: Rect = { x: baseX, y: baseY, w: CARD_W, h: CARD_H };
+  const candidate: Rect = { x: baseX, y: baseY, w, h };
   if (!occupied.some((r) => rectsOverlapPadded(candidate, r))) {
     return { x: baseX, y: baseY };
   }
 
   // Spiral search across clean aligned column/row slots nearest to the desired point
-  const stepX = CARD_W + CARD_GRID_GAP_X;
-  const stepY = CARD_H + CARD_GAP_Y;
+  const stepX = Math.max(CARD_W, w) + CARD_GRID_GAP_X;
+  const stepY = Math.max(CARD_H, h) + CARD_GAP_Y;
   const targetCol = Math.max(0, Math.round(baseX / stepX));
   const targetRow = Math.max(0, Math.round(baseY / stepY));
 
@@ -1068,7 +1152,7 @@ export function resolveNonOverlappingRelPosition(
         if (c < 0 || r < 0) continue;
         const px = c * stepX;
         const py = r * stepY;
-        const test: Rect = { x: px, y: py, w: CARD_W, h: CARD_H };
+        const test: Rect = { x: px, y: py, w, h };
         if (!occupied.some((o) => rectsOverlapPadded(test, o))) {
           const dist = Math.hypot(px - baseX, py - baseY);
           if (dist < bestDist) {

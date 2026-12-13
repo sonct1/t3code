@@ -66,6 +66,7 @@ import type {
   Point,
 } from "./canvasLayout";
 import type { CustomEnvironmentItem, CustomThreadItem } from "./types";
+import { useOptInGpuMonitor } from "./CanvasPanels";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
@@ -117,10 +118,14 @@ function MachineMetricsRow({
   const storage = snapshot ? summarizeHostStorage(snapshot) : null;
   const worstPressure = pressure ? worstHostPressureLevel(pressure) : "none";
 
+  const [monitorGpu, setMonitorGpu] = useState(false);
+  const gpu = useOptInGpuMonitor(
+    env.id as EnvironmentId,
+    monitorGpu && env.connected && !env.isDemo,
+  );
+
   return (
-    <button
-      type="button"
-      onClick={onToggleFilter}
+    <div
       className={cn(
         "flex w-full flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors",
         isFiltered
@@ -128,7 +133,12 @@ function MachineMetricsRow({
           : "border-border/50 bg-background/40 hover:bg-accent/70",
       )}
     >
-      <div className="flex items-center justify-between gap-2">
+      <button
+        type="button"
+        onClick={onToggleFilter}
+        className="flex w-full flex-col gap-1 text-left"
+      >
+      <div className="flex w-full items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 font-medium">
           <span
             className={cn(
@@ -225,7 +235,41 @@ function MachineMetricsRow({
       ) : env.connected && !env.isDemo ? (
         <div className="text-[9.5px] text-muted-foreground/70">Sampling CPU / RAM…</div>
       ) : null}
-    </button>
+      </button>
+
+      {env.connected && !env.isDemo ? (
+        <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-1 text-[9.5px]">
+          <div className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
+            <span>GPU:</span>
+            {monitorGpu ? (
+              gpu.percent !== null ? (
+                <span className="font-semibold text-foreground">{gpu.percent}%</span>
+              ) : (
+                <span>{gpu.status ?? "Sampling…"}</span>
+              )
+            ) : (
+              <span className="opacity-70">Off</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMonitorGpu((v) => !v);
+            }}
+            className={cn(
+              "rounded px-1.5 py-0.5 text-[9.5px] font-medium transition-colors",
+              monitorGpu
+                ? "bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30"
+                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+            title="Opt-in read-only GPU sampling (nvidia-smi / DRM / ioreg)"
+          >
+            {monitorGpu ? "Stop GPU" : "Monitor GPU"}
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
