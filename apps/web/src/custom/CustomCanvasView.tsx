@@ -939,6 +939,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [addThreadLink, flash],
   );
 
+  const lastNodeDragEndedAtRef = useRef(0);
+
   // Panning, marquee box selection, multi-card drag-and-drop across frames, & wheel zooming
   const dragRef = useRef<
     | { kind: "pan"; startX: number; startY: number; origX: number; origY: number }
@@ -1054,6 +1056,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       if (!drag.moved) {
         drag.moved = true;
         setDraggingThreadKeys(drag.dragKeys);
+        stageRef.current?.setPointerCapture(e.pointerId);
       }
       const updates: Record<string, Point> = {};
       for (const k of drag.dragKeys) {
@@ -1116,6 +1119,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     }
 
     if (drag?.kind === "node" && drag.moved) {
+      lastNodeDragEndedAtRef.current = Date.now();
       const droppedOnNewGroup = hoverNewGroupDrop;
       const droppedFrameId = hoverDropFrameId;
       setDraggingThreadKeys([]);
@@ -2579,12 +2583,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     startY: e.clientY,
                     moved: false,
                   };
-                  stageRef.current?.setPointerCapture(e.pointerId);
                 }}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button")) return;
                   e.stopPropagation();
                   if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                  if (Date.now() - lastNodeDragEndedAtRef.current < 180) return;
                   if (dragRef.current?.kind === "node" && dragRef.current.moved) return;
                   if (connectFromKey) {
                     completeConnection(thread.key);
