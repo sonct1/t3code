@@ -20,6 +20,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ### Fixed
 - **Escape interrupt leak**: Capture-phase `stopImmediatePropagation()` on `Escape` inside Canvas and custom surfaces prevents `Escape` from leaking through to T3 Code's global `thread.stop` keybinding.
 - **Global `Alt+C` / `Alt+H` / `Alt+F` / `Alt+G` shortcuts**: Now work reliably even when the chat composer is focused (skipped only inside `.xterm`), and plain left-click on Canvas cards cleanly pops out Quick View without pointer-capture interference from drag-and-drop.
+- **Toolbar popovers behind Filters drawer**: Raised the Canvas toolbar `<header>` stacking context (`z-30`) above the open Filters drawer (`z-20`) with mutual popover dismissal and scroll safety so `Arrange`, `New thread`, `Machines`, and `Usage` always float cleanly above open filters.
 - **CI Auto-Rebase resilience**: `.github/workflows/custom-frontend.yml` still builds and publishes `custom-frontend-latest` even if upstream modifies `.github/workflows/*` files that `GITHUB_TOKEN` cannot push back.
 
 ## 2026-12-10
