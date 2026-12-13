@@ -1936,7 +1936,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground select-none">
       {/* Top Floating Toolbar */}
-      <header className="z-20 flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-sidebar/90 px-3 py-2 backdrop-blur">
+      <header className="relative z-30 flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-sidebar/90 px-3 py-2 backdrop-blur">
         <button
           type="button"
           onClick={closeSurface}
@@ -2066,7 +2066,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 {arrangeOpen ? (
                   <div
                     data-canvas-interactive
-                    className="absolute left-0 top-9 z-40 w-72 rounded-xl border border-border bg-popover p-2.5 text-[11px] shadow-2xl"
+                    className="absolute left-0 top-9 z-40 max-h-[calc(100vh-80px)] w-72 overflow-y-auto rounded-xl border border-border bg-popover p-2.5 text-[11px] shadow-2xl [scrollbar-width:thin]"
                   >
                     <div className="mb-2 flex items-center justify-between font-semibold">
                       <span>Dynamic Arrangement</span>
@@ -2287,6 +2287,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             onClick={() => {
               setNewThreadMenuOpen((v) => !v);
               setMachinesOpen(false);
+              setUsageOpen(false);
+              setArrangeOpen(false);
             }}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground shadow-xs hover:opacity-92"
             title="Create new thread on canvas with full composer (n)"
@@ -2401,6 +2403,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             onClick={() => {
               setMachinesOpen((v) => !v);
               setUsageOpen(false);
+              setArrangeOpen(false);
               setNewThreadMenuOpen(false);
             }}
             className={cn(
@@ -2437,6 +2440,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             onClick={() => {
               setUsageOpen((v) => !v);
               setMachinesOpen(false);
+              setArrangeOpen(false);
               setNewThreadMenuOpen(false);
             }}
             className={cn(
@@ -2516,7 +2520,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       {filtersOpen ? (
         <div
           data-canvas-interactive
-          className="z-20 shrink-0 space-y-2 border-b border-border bg-secondary/35 px-3.5 py-2.5 text-[11px] backdrop-blur"
+          onPointerDown={() => {
+            if (arrangeOpen) setArrangeOpen(false);
+            if (machinesOpen) setMachinesOpen(false);
+            if (usageOpen) setUsageOpen(false);
+            if (newThreadMenuOpen) setNewThreadMenuOpen(false);
+          }}
+          className="relative z-20 shrink-0 space-y-2 border-b border-border bg-secondary/35 px-3.5 py-2.5 text-[11px] backdrop-blur"
         >
           {canvasSyncSidebarFilters ? (
             <div className="flex items-center justify-between rounded-md border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[10.5px] text-sky-300">
@@ -2742,7 +2752,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
       {/* Connect Mode Banner */}
       {connectFromKey && connectSourceThread ? (
-        <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-violet-500/40 bg-violet-500/12 px-4 py-1.5 text-[11.5px] text-foreground">
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-violet-500/40 bg-violet-500/12 px-4 py-1.5 text-[11.5px] text-foreground">
           <div className="flex items-center gap-2">
             <Link2Icon className="size-3.5 text-violet-400" />
             <span>
