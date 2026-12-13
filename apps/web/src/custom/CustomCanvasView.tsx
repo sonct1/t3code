@@ -65,24 +65,34 @@ import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { openThreadPopout } from "../threadPopoutStore";
 import {
+  type CanvasArrangement,
   type CanvasEdge,
   type CanvasFrame,
+  type CanvasLayoutMode,
   type CanvasPersistedState,
+  type CanvasSortOrder,
   type CanvasStickyNote,
   type CanvasWebPreview,
   CARD_H,
   CARD_W,
+  FRAME_PAD_TOP,
+  FRAME_PAD_X,
+  GRID_SNAP_PX,
+  type PinnedSpot,
   type Point,
   type Rect,
+  type SnapGuide,
   type SpatialDirection,
   buildJumpHintMap,
   computeCanvasLayout,
   computeEdgePath,
+  computeSmartSnap,
   findSpatialNeighbor,
   getLinkedNeighbors,
   loadCanvasState,
   pointInRect,
   rectsIntersect,
+  resolveNonOverlappingRelPosition,
   saveCanvasState,
 } from "./canvasLayout";
 import {
@@ -296,6 +306,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const [ctxProjectFilter, setCtxProjectFilter] = useState("");
   const [quickView, setQuickView] = useState<QuickViewSession | null>(null);
   const [usageOpen, setUsageOpen] = useState(false);
+  const [arrangeOpen, setArrangeOpen] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const spaceHeldRef = useRef(false);
   const [minimapOverride, setMinimapOverride] = useState<boolean | null>(null);
@@ -310,6 +321,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     anchorX: number;
   } | null>(null);
   const [activePreviewDragId, setActivePreviewDragId] = useState<string | null>(null);
+  const [liveDragPositions, setLiveDragPositions] = useState<Record<string, Point>>({});
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const liveDragPositionsRef = useRef<Record<string, Point>>({});
   const shelfHoverTimerRef = useRef<number | null>(null);
   const shelfLeaveTimerRef = useRef<number | null>(null);
 
@@ -525,8 +539,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     () =>
       computeCanvasLayout({
         mode: persisted.mode,
+        arrangement: persisted.arrangement,
+        sortOrder: persisted.sortOrder,
         visibleThreads,
         groups,
+        labels,
+        effectiveLabelsOfThread,
         environments,
         groupOfThread,
         parentByThreadKey,
@@ -536,8 +554,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       }),
     [
       persisted.mode,
+      persisted.arrangement,
+      persisted.sortOrder,
       visibleThreads,
       groups,
+      labels,
+      effectiveLabelsOfThread,
       environments,
       groupOfThread,
       parentByThreadKey,
@@ -836,7 +858,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   );
 
   const pinThreadToSpot = useCallback(
-    (threadKey: string, pt: Point) => {
+    (threadKey: string, pt: PinnedSpot) => {
       updatePersisted((prev) => ({
         ...prev,
         pinnedSpots: {
@@ -852,7 +874,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   );
 
   const pinThreadsToSpots = useCallback(
-    (updates: Record<string, Point>) => {
+    (updates: Record<string, PinnedSpot>) => {
       updatePersisted((prev) => ({
         ...prev,
         pinnedSpots: {
@@ -1143,6 +1165,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     setSelectedEdgeId(null);
     setMachinesOpen(false);
     setUsageOpen(false);
+    setArrangeOpen(false);
     setNewThreadMenuOpen(false);
     setMoveSelectionDropdownOpen(false);
     setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
@@ -1227,43 +1250,66 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         setDraggingThreadKeys(drag.dragKeys);
         stageRef.current?.setPointerCapture(e.pointerId);
       }
-      const updates: Record<string, Point> = {};
-      for (const k of drag.dragKeys) {
-        const orig = drag.origPositions[k];
-        if (orig) updates[k] = { x: orig.x + dx, y: orig.y + dy };
-      }
-      pinThreadsToSpots(updates);
 
       // Detect hover over "+ Drop here to create new Group" zone
+      let overNew = false;
       const dropEl = newGroupDropRef.current;
       if (dropEl) {
         const dr = dropEl.getBoundingClientRect();
-        const overNew =
+        overNew =
           e.clientX >= dr.left &&
           e.clientX <= dr.right &&
           e.clientY >= dr.top &&
           e.clientY <= dr.bottom;
-        setHoverNewGroupDrop(overNew);
-        if (overNew) {
-          setHoverDropFrameId(null);
-          return;
-        }
-      } else {
-        setHoverNewGroupDrop(false);
       }
+      setHoverNewGroupDrop(overNew);
 
       // Detect hover over a different category frame
       const worldPt = clientToWorld(e.clientX, e.clientY);
-      const hitFrame = layout.frames.find(
-        (f) => f.id !== drag.originFrameId && pointInRect(worldPt, f.rect),
-      );
+      const hitFrame = overNew
+        ? undefined
+        : layout.frames.find(
+            (f) => f.id !== drag.originFrameId && pointInRect(worldPt, f.rect),
+          );
       setHoverDropFrameId(hitFrame ? hitFrame.id : null);
+
+      const primaryOrig = drag.origPositions[drag.threadKey];
+      const dragKeySet = new Set(drag.dragKeys);
+      let appliedDx = dx;
+      let appliedDy = dy;
+      let nextGuides: SnapGuide[] = [];
+
+      if (primaryOrig && !overNew && !hitFrame) {
+        const originFrame = layout.frames.find((f) => f.id === drag.originFrameId) ?? null;
+        const siblings = layout.nodes
+          .filter((n) => n.frameId === drag.originFrameId && !dragKeySet.has(n.thread.key))
+          .map((n) => n.rect);
+        const snapped = computeSmartSnap({
+          rawX: primaryOrig.x + dx,
+          rawY: primaryOrig.y + dy,
+          siblings,
+          frameRect: originFrame?.rect ?? null,
+          bypass: e.altKey,
+        });
+        appliedDx = snapped.x - primaryOrig.x;
+        appliedDy = snapped.y - primaryOrig.y;
+        nextGuides = snapped.guides;
+      }
+
+      const nextLive: Record<string, Point> = {};
+      for (const k of drag.dragKeys) {
+        const orig = drag.origPositions[k];
+        if (orig) nextLive[k] = { x: orig.x + appliedDx, y: orig.y + appliedDy };
+      }
+      liveDragPositionsRef.current = nextLive;
+      setLiveDragPositions(nextLive);
+      setSnapGuides(nextGuides);
     } else if (drag.kind === "note") {
+      const nx = e.altKey ? drag.origX + dx : Math.round((drag.origX + dx) / GRID_SNAP_PX) * GRID_SNAP_PX;
+      const ny = e.altKey ? drag.origY + dy : Math.round((drag.origY + dy) / GRID_SNAP_PX) * GRID_SNAP_PX;
       updatePersisted((prev) => ({
         ...prev,
-        notes: prev.notes.map((n) =>
-          n.id === drag.id ? { ...n, x: drag.origX + dx, y: drag.origY + dy } : n,
-        ),
+        notes: prev.notes.map((n) => (n.id === drag.id ? { ...n, x: nx, y: ny } : n)),
       }));
     } else if (drag.kind === "note-resize") {
       updatePersisted((prev) => ({
@@ -1279,11 +1325,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         ),
       }));
     } else if (drag.kind === "preview") {
+      const px = e.altKey ? drag.origX + dx : Math.round((drag.origX + dx) / GRID_SNAP_PX) * GRID_SNAP_PX;
+      const py = e.altKey ? drag.origY + dy : Math.round((drag.origY + dy) / GRID_SNAP_PX) * GRID_SNAP_PX;
       updatePersisted((prev) => ({
         ...prev,
-        previews: prev.previews.map((p) =>
-          p.id === drag.id ? { ...p, x: drag.origX + dx, y: drag.origY + dy } : p,
-        ),
+        previews: prev.previews.map((p) => (p.id === drag.id ? { ...p, x: px, y: py } : p)),
       }));
     } else if (drag.kind === "preview-resize") {
       updatePersisted((prev) => ({
@@ -1318,29 +1364,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       lastNodeDragEndedAtRef.current = Date.now();
       const droppedOnNewGroup = hoverNewGroupDrop;
       const droppedFrameId = hoverDropFrameId;
+      const finalPositions = { ...liveDragPositionsRef.current };
+      liveDragPositionsRef.current = {};
+      setLiveDragPositions({});
+      setSnapGuides([]);
       setDraggingThreadKeys([]);
       setHoverDropFrameId(null);
       setHoverNewGroupDrop(false);
 
-      const restorePreDragSpots = () => {
-        updatePersisted((prev) => {
-          const nextSpots = { ...prev.pinnedSpots[prev.mode] };
-          for (const k of drag.dragKeys) {
-            if (drag.wasPinned[k] && drag.origPositions[k]) {
-              nextSpots[k] = drag.origPositions[k]!;
-            } else {
-              delete nextSpots[k];
-            }
-          }
-          return {
-            ...prev,
-            pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: nextSpots },
-          };
-        });
-      };
-
       if (droppedOnNewGroup) {
-        restorePreDragSpots();
         openAssembleGroupModal(drag.dragKeys);
         return;
       }
@@ -1353,7 +1385,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             return;
           }
           if (targetFrame.kind === "project") {
-            restorePreDragSpots();
             const first = threadByKey.get(drag.threadKey);
             if (first && !first.isDemo) {
               openThreadWorkspaceDialog(
@@ -1364,8 +1395,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             }
             return;
           }
+          if (targetFrame.kind === "label" && targetFrame.labelId) {
+            for (const k of drag.dragKeys) {
+              const cur = threadLabels[k] ?? [];
+              if (!cur.includes(targetFrame.labelId)) {
+                toggleThreadLabel(k, targetFrame.labelId);
+              }
+            }
+            setSelectedKeys([]);
+            flash(
+              `Labeled ${drag.dragKeys.length} ${drag.dragKeys.length === 1 ? "thread" : "threads"} → ${targetFrame.title}`,
+            );
+            return;
+          }
           if (targetFrame.kind === "machine") {
-            restorePreDragSpots();
             const first = threadByKey.get(drag.threadKey);
             if (first && !first.isDemo) {
               openThreadHandoffDialog(
@@ -1377,9 +1420,50 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           }
         }
       }
+
+      // Staying inside origin frame: commit aligned, collision-free, frame-relative positions!
+      const originFrame = layout.frames.find((f) => f.id === drag.originFrameId);
+      if (originFrame) {
+        const originX = originFrame.rect.x + FRAME_PAD_X;
+        const originY = originFrame.rect.y + FRAME_PAD_TOP;
+        const dragKeySet = new Set(drag.dragKeys);
+        const occupied: Rect[] = layout.nodes
+          .filter((n) => n.frameId === originFrame.id && !dragKeySet.has(n.thread.key))
+          .map((n) => ({
+            x: Math.max(0, n.rect.x - originX),
+            y: Math.max(0, n.rect.y - originY),
+            w: n.rect.w,
+            h: n.rect.h,
+          }));
+
+        const updates: Record<string, PinnedSpot> = {};
+        for (const k of drag.dragKeys) {
+          const pos = finalPositions[k];
+          if (!pos) continue;
+          const desiredRel = {
+            x: Math.max(0, pos.x - originX),
+            y: Math.max(0, pos.y - originY),
+          };
+          const cleanRel = resolveNonOverlappingRelPosition(desiredRel, occupied);
+          occupied.push({ x: cleanRel.x, y: cleanRel.y, w: CARD_W, h: CARD_H });
+          updates[k] = {
+            x: originX + cleanRel.x,
+            y: originY + cleanRel.y,
+            frameId: originFrame.id,
+            relX: cleanRel.x,
+            relY: cleanRel.y,
+          };
+        }
+        if (Object.keys(updates).length > 0) {
+          pinThreadsToSpots(updates);
+        }
+      }
       return;
     }
 
+    liveDragPositionsRef.current = {};
+    setLiveDragPositions({});
+    setSnapGuides([]);
     setDraggingThreadKeys([]);
     setHoverDropFrameId(null);
     setHoverNewGroupDrop(false);
@@ -1450,6 +1534,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           newThreadMenuOpen ||
           machinesOpen ||
           usageOpen ||
+          arrangeOpen ||
           kbdHelpOpen ||
           moveSelectionDropdownOpen ||
           (gitDiffState && !gitDiffState.pinned)
@@ -1459,6 +1544,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           setNewThreadMenuOpen(false);
           setMachinesOpen(false);
           setUsageOpen(false);
+          setArrangeOpen(false);
           setKbdHelpOpen(false);
           setMoveSelectionDropdownOpen(false);
           setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
@@ -1700,6 +1786,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     newThreadMenuOpen,
     machinesOpen,
     usageOpen,
+    arrangeOpen,
     gitDiffState,
     kbdHelpOpen,
     moveSelectionDropdownOpen,
@@ -1902,7 +1989,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ))}
         </div>
 
-        {/* Layout mode selector */}
+        {/* Layout mode selector + Dynamic Arrange dropdown */}
         <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
           {(
             [
@@ -1928,6 +2015,194 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               {label}
             </button>
           ))}
+        </div>
+
+        {/* Dynamic Arrange Dropdown (Group by × Arrangement × Sort) */}
+        <div className="relative">
+          {(() => {
+            const arrLabels: Record<CanvasArrangement, string> = {
+              auto: "Auto",
+              columns: "Columns",
+              grid: "Grid",
+              radial: "Radial",
+              timeline: "Timeline",
+            };
+            const modeExtras: Partial<Record<CanvasLayoutMode, string>> = {
+              status: "Status",
+              labels: "Labels",
+              flat: "Flat",
+            };
+            const customActive =
+              persisted.arrangement !== "auto" ||
+              persisted.sortOrder !== "recent" ||
+              Boolean(modeExtras[persisted.mode]);
+            const pillLabel = modeExtras[persisted.mode]
+              ? `${modeExtras[persisted.mode]} · ${arrLabels[persisted.arrangement]}`
+              : persisted.arrangement !== "auto"
+                ? arrLabels[persisted.arrangement]
+                : "Arrange";
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArrangeOpen((v) => !v);
+                    setMachinesOpen(false);
+                    setUsageOpen(false);
+                    setNewThreadMenuOpen(false);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    arrangeOpen || customActive
+                      ? "border-primary/60 bg-primary/15 text-foreground"
+                      : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  title="Choose dynamic canvas grouping, arrangement, and sort order"
+                >
+                  <LayoutGridIcon className="size-3" />
+                  <span>{pillLabel}</span>
+                  <ChevronDownIcon className="size-3 opacity-70" />
+                </button>
+                {arrangeOpen ? (
+                  <div
+                    data-canvas-interactive
+                    className="absolute left-0 top-9 z-40 w-72 rounded-xl border border-border bg-popover p-2.5 text-[11px] shadow-2xl"
+                  >
+                    <div className="mb-2 flex items-center justify-between font-semibold">
+                      <span>Dynamic Arrangement</span>
+                      <button
+                        type="button"
+                        onClick={() => setArrangeOpen(false)}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+                      >
+                        <XIcon className="size-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Group by */}
+                    <div className="mb-2.5">
+                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Group frames by
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ["groups", "Groups"],
+                            ["projects", "Projects"],
+                            ["machines", "Machines"],
+                            ["status", "Status"],
+                            ["labels", "Labels"],
+                            ["flat", "Flat"],
+                          ] as ReadonlyArray<readonly [CanvasLayoutMode, string]>
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              updatePersisted((prev) => ({
+                                ...prev,
+                                mode: id,
+                                pinnedSpots: { ...prev.pinnedSpots, [id]: {} },
+                              }));
+                              hasAutoFittedRef.current = false;
+                              window.requestAnimationFrame(() => fitView());
+                            }}
+                            className={cn(
+                              "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                              persisted.mode === id
+                                ? "border-primary/60 bg-primary/15 text-foreground"
+                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Arrangement style */}
+                    <div className="mb-2.5">
+                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Thread arrangement
+                      </div>
+                      <div className="space-y-1">
+                        {(
+                          [
+                            ["auto", "Auto (Tree + Grid)", "Hub-and-spoke trees + compact grids"],
+                            ["columns", "Kanban Columns", "Side-by-side vertical swimlanes"],
+                            ["grid", "Compact Grid", "Even aligned rows & columns"],
+                            ["radial", "Hub & Spoke (Radial)", "Linked hubs centered with fanned spokes"],
+                            ["timeline", "Timeline", "Chronological left-to-right flow"],
+                          ] as ReadonlyArray<readonly [CanvasArrangement, string, string]>
+                        ).map(([id, title, desc]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              updatePersisted((prev) => ({
+                                ...prev,
+                                arrangement: id,
+                                pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                              }));
+                              hasAutoFittedRef.current = false;
+                              window.requestAnimationFrame(() => fitView());
+                              flash(`Arranged: ${title}`);
+                            }}
+                            className={cn(
+                              "flex w-full flex-col rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                              persisted.arrangement === id
+                                ? "border-primary/60 bg-primary/12 text-foreground"
+                                : "border-border/50 text-foreground/90 hover:bg-accent",
+                            )}
+                          >
+                            <span className="text-[11px] font-medium">{title}</span>
+                            <span className="text-[9.5px] text-muted-foreground">{desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Sort order */}
+                    <div>
+                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Sort inside frames
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ["recent", "Recent"],
+                            ["status", "Priority"],
+                            ["alpha", "A–Z"],
+                          ] as ReadonlyArray<readonly [CanvasSortOrder, string]>
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              updatePersisted((prev) => ({
+                                ...prev,
+                                sortOrder: id,
+                                pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                              }));
+                              flash(`Sorted by ${label}`);
+                            }}
+                            className={cn(
+                              "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                              persisted.sortOrder === id
+                                ? "border-primary/60 bg-primary/15 text-foreground"
+                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            );
+          })()}
         </div>
 
         {/* Pan vs Marquee Select tool toggle (Figma / Keynote style) */}
@@ -2659,7 +2934,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               const from = layout.nodeByKey.get(edge.fromKey);
               const to = layout.nodeByKey.get(edge.toKey);
               if (!from || !to) return null;
-              const { path, midX, midY } = computeEdgePath(from.rect, to.rect);
+              const fromLive = liveDragPositions[edge.fromKey];
+              const toLive = liveDragPositions[edge.toKey];
+              const fromRect = fromLive ? { ...from.rect, x: fromLive.x, y: fromLive.y } : from.rect;
+              const toRect = toLive ? { ...to.rect, x: toLive.x, y: toLive.y } : to.rect;
+              const { path, midX, midY } = computeEdgePath(fromRect, toRect);
               const isHighlighted =
                 focusedKey === edge.fromKey ||
                 focusedKey === edge.toKey ||
@@ -2736,11 +3015,41 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </g>
               );
             })}
+            {/* Figma-style Smart Alignment Guides while dragging cards */}
+            {snapGuides.map((g, idx) =>
+              g.axis === "x" ? (
+                <line
+                  key={`sg-x-${idx}`}
+                  x1={g.pos}
+                  y1={g.from}
+                  x2={g.pos}
+                  y2={g.to}
+                  stroke="#ec4899"
+                  strokeWidth={1.3 / Math.max(0.45, camera.zoom)}
+                  strokeDasharray="4 3"
+                  opacity={0.9}
+                />
+              ) : (
+                <line
+                  key={`sg-y-${idx}`}
+                  x1={g.from}
+                  y1={g.pos}
+                  x2={g.to}
+                  y2={g.pos}
+                  stroke="#ec4899"
+                  strokeWidth={1.3 / Math.max(0.45, camera.zoom)}
+                  strokeDasharray="4 3"
+                  opacity={0.9}
+                />
+              ),
+            )}
           </svg>
 
           {/* Thread Cards Layer */}
           {layout.nodes.map((node) => {
-            const { thread, rect, pinned } = node;
+            const { thread, pinned } = node;
+            const livePos = liveDragPositions[thread.key];
+            const rect = livePos ? { ...node.rect, x: livePos.x, y: livePos.y } : node.rect;
             const isFocused = focusedKey === thread.key;
             const isMultiSelected = selectedSet.has(thread.key);
             const isBeingDragged = draggingThreadKeys.includes(thread.key);

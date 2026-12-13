@@ -1,21 +1,46 @@
-import type { CustomEnvironmentItem, CustomGroup, CustomThreadItem, CustomThreadLink } from "./types";
+import type {
+  CustomEnvironmentItem,
+  CustomGroup,
+  CustomLabel,
+  CustomThreadItem,
+  CustomThreadLink,
+} from "./types";
 
-export type CanvasLayoutMode = "groups" | "projects" | "machines";
+export type CanvasLayoutMode = "groups" | "projects" | "machines" | "status" | "labels" | "flat";
+export type CanvasArrangement = "auto" | "columns" | "grid" | "radial" | "timeline";
+export type CanvasSortOrder = "recent" | "status" | "alpha";
 export type CanvasScope = "live" | "24h" | "7d" | "all";
 
 export const CARD_W = 264;
 export const CARD_H = 104;
-const CARD_GAP_X = 64;
-const CARD_GAP_Y = 22;
-const FRAME_PAD_X = 24;
-const FRAME_PAD_TOP = 54;
-const FRAME_PAD_BOTTOM = 24;
+export const CARD_GAP_X = 64;
+export const CARD_GAP_Y = 22;
+export const CARD_GRID_GAP_X = 24;
+export const FRAME_PAD_X = 24;
+export const FRAME_PAD_TOP = 54;
+export const FRAME_PAD_BOTTOM = 24;
+export const GRID_SNAP_PX = 22;
 const FRAME_GAP_X = 48;
 const FRAME_GAP_Y = 44;
 
 export interface Point {
   x: number;
   y: number;
+}
+
+export interface PinnedSpot extends Point {
+  /** Frame this card belongs to when pinned, so custom positions travel with their frame. */
+  frameId?: string;
+  /** Offset relative to frame content origin (frame.x + FRAME_PAD_X, frame.y + FRAME_PAD_TOP). */
+  relX?: number;
+  relY?: number;
+}
+
+export interface SnapGuide {
+  axis: "x" | "y";
+  pos: number;
+  from: number;
+  to: number;
 }
 
 export interface Rect {
@@ -46,8 +71,10 @@ export interface CanvasWebPreview {
 
 export interface CanvasPersistedState {
   mode: CanvasLayoutMode;
+  arrangement: CanvasArrangement;
+  sortOrder: CanvasSortOrder;
   scope: CanvasScope;
-  pinnedSpots: Record<CanvasLayoutMode, Record<string, Point>>;
+  pinnedSpots: Record<CanvasLayoutMode, Record<string, PinnedSpot>>;
   collapsedFrames: Record<string, boolean>;
   notes: CanvasStickyNote[];
   previews: CanvasWebPreview[];
@@ -55,11 +82,37 @@ export interface CanvasPersistedState {
 
 export const CANVAS_STORAGE_KEY = "t3code:custom-canvas:v1";
 
+const VALID_MODES = new Set<CanvasLayoutMode>([
+  "groups",
+  "projects",
+  "machines",
+  "status",
+  "labels",
+  "flat",
+]);
+const VALID_ARRANGEMENTS = new Set<CanvasArrangement>([
+  "auto",
+  "columns",
+  "grid",
+  "radial",
+  "timeline",
+]);
+const VALID_SORTS = new Set<CanvasSortOrder>(["recent", "status", "alpha"]);
+
 export function loadCanvasState(): CanvasPersistedState {
   const fallback: CanvasPersistedState = {
     mode: "groups",
+    arrangement: "auto",
+    sortOrder: "recent",
     scope: "live",
-    pinnedSpots: { groups: {}, projects: {}, machines: {} },
+    pinnedSpots: {
+      groups: {},
+      projects: {},
+      machines: {},
+      status: {},
+      labels: {},
+      flat: {},
+    },
     collapsedFrames: {},
     notes: [],
     previews: [],
@@ -69,10 +122,13 @@ export function loadCanvasState(): CanvasPersistedState {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<CanvasPersistedState>;
     return {
-      mode:
-        parsed.mode === "groups" || parsed.mode === "projects" || parsed.mode === "machines"
-          ? parsed.mode
-          : "groups",
+      mode: parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : "groups",
+      arrangement:
+        parsed.arrangement && VALID_ARRANGEMENTS.has(parsed.arrangement)
+          ? parsed.arrangement
+          : "auto",
+      sortOrder:
+        parsed.sortOrder && VALID_SORTS.has(parsed.sortOrder) ? parsed.sortOrder : "recent",
       scope:
         parsed.scope === "live" ||
         parsed.scope === "24h" ||
@@ -84,6 +140,9 @@ export function loadCanvasState(): CanvasPersistedState {
         groups: parsed.pinnedSpots?.groups ?? {},
         projects: parsed.pinnedSpots?.projects ?? {},
         machines: parsed.pinnedSpots?.machines ?? {},
+        status: parsed.pinnedSpots?.status ?? {},
+        labels: parsed.pinnedSpots?.labels ?? {},
+        flat: parsed.pinnedSpots?.flat ?? {},
       },
       collapsedFrames: parsed.collapsedFrames ?? {},
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
@@ -119,10 +178,11 @@ export interface CanvasFrame {
   subtitle?: string;
   color: string;
   icon?: string;
-  kind: "group" | "project" | "machine";
+  kind: "group" | "project" | "machine" | "status" | "label" | "flat";
   groupId?: string | null;
   environmentId?: string;
   projectId?: string;
+  labelId?: string | null;
   threadKeys: string[];
   rect: Rect;
   collapsed: boolean;
@@ -233,26 +293,160 @@ interface BucketSpec {
   subtitle?: string;
   color: string;
   icon?: string;
-  kind: "group" | "project" | "machine";
+  kind: "group" | "project" | "machine" | "status" | "label" | "flat";
   groupId?: string | null;
   environmentId?: string;
   projectId?: string;
+  labelId?: string | null;
   threads: CustomThreadItem[];
 }
 
+function statusPriority(t: CustomThreadItem): number {
+  if (t.hasPendingApproval) return 0;
+  if (t.status === "working") return 1;
+  if (t.status === "idle") return 2;
+  if (t.status === "settled") return 3;
+  return 4;
+}
+
+function sortBucketThreads(
+  threads: readonly CustomThreadItem[],
+  sortOrder: CanvasSortOrder,
+): CustomThreadItem[] {
+  const copy = [...threads];
+  if (sortOrder === "alpha") {
+    copy.sort((a, b) => a.title.localeCompare(b.title));
+  } else if (sortOrder === "status") {
+    copy.sort(
+      (a, b) => statusPriority(a) - statusPriority(b) || b.updatedAtMs - a.updatedAtMs,
+    );
+  } else {
+    copy.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }
+  return copy;
+}
+
 /**
- * Lay out threads inside a bucket in a clean left-to-right hub-and-spoke tree
- * (parents/hubs on the left, linked children/spokes fanning to the right).
+ * Lay out threads inside a bucket according to the selected dynamic arrangement.
  */
 function layoutBucketThreads(
-  threads: readonly CustomThreadItem[],
+  rawThreads: readonly CustomThreadItem[],
   edges: readonly CanvasEdge[],
+  arrangement: CanvasArrangement,
+  sortOrder: CanvasSortOrder,
 ): Map<string, Point> {
+  const threads = sortBucketThreads(rawThreads, sortOrder);
+  const positions = new Map<string, Point>();
+  if (threads.length === 0) return positions;
+
+  // 1. Kanban Columns: crisp single-column vertical stack inside each swimlane frame
+  if (arrangement === "columns") {
+    threads.forEach((t, i) => {
+      positions.set(t.key, { x: 0, y: i * (CARD_H + CARD_GAP_Y) });
+    });
+    return positions;
+  }
+
+  // 2. Compact Grid: uniform balanced multi-column grid
+  if (arrangement === "grid") {
+    const cols =
+      threads.length >= 10 ? 4 : threads.length >= 5 ? 3 : threads.length >= 2 ? 2 : 1;
+    threads.forEach((t, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      positions.set(t.key, {
+        x: col * (CARD_W + CARD_GRID_GAP_X),
+        y: row * (CARD_H + CARD_GAP_Y),
+      });
+    });
+    return positions;
+  }
+
+  // 3. Timeline (Horizontal): chronological left-to-right flow (newest left, wrapping gently every 5)
+  if (arrangement === "timeline") {
+    const chrono = [...rawThreads].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    const perRow = Math.max(2, Math.min(5, chrono.length));
+    chrono.forEach((t, i) => {
+      const col = i % perRow;
+      const row = Math.floor(i / perRow);
+      positions.set(t.key, {
+        x: col * (CARD_W + 32),
+        y: row * (CARD_H + 30),
+      });
+    });
+    return positions;
+  }
+
+  // 4. Hub & Spoke (Radial): place linked hubs at cluster centers with spokes fanned radially
+  if (arrangement === "radial") {
+    const localKeys = new Set(threads.map((t) => t.key));
+    const adj = new Map<string, string[]>();
+    for (const t of threads) adj.set(t.key, []);
+    for (const e of edges) {
+      if (localKeys.has(e.fromKey) && localKeys.has(e.toKey)) {
+        adj.get(e.fromKey)!.push(e.toKey);
+        adj.get(e.toKey)!.push(e.fromKey);
+      }
+    }
+    // Order hubs by highest degree first
+    const byDegree = [...threads].sort(
+      (a, b) => (adj.get(b.key)?.length ?? 0) - (adj.get(a.key)?.length ?? 0),
+    );
+    const placed = new Set<string>();
+    const placedRects: Rect[] = [];
+    let clusterTop = 0;
+
+    for (const hub of byDegree) {
+      if (placed.has(hub.key)) continue;
+      const spokes = (adj.get(hub.key) ?? []).filter((k) => !placed.has(k));
+      if (spokes.length === 0) continue;
+
+      placed.add(hub.key);
+      const radiusX = CARD_W + 62;
+      const radiusY = CARD_H + 46;
+      const cx = radiusX;
+      const cy = clusterTop + radiusY;
+
+      const hubPt = resolveNonOverlappingRelPosition({ x: cx, y: cy }, placedRects);
+      positions.set(hub.key, hubPt);
+      placedRects.push({ x: hubPt.x, y: hubPt.y, w: CARD_W, h: CARD_H });
+
+      spokes.forEach((sk, idx) => {
+        placed.add(sk);
+        const angle = (idx / spokes.length) * Math.PI * 2 - Math.PI / 6;
+        const desired = {
+          x: Math.max(0, Math.round(cx + Math.cos(angle) * radiusX)),
+          y: Math.max(0, Math.round(cy + Math.sin(angle) * radiusY)),
+        };
+        const clean = resolveNonOverlappingRelPosition(desired, placedRects);
+        positions.set(sk, clean);
+        placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+      });
+
+      const bottom = placedRects.reduce((m, r) => Math.max(m, r.y + r.h), clusterTop);
+      clusterTop = bottom + CARD_GAP_Y * 2;
+    }
+
+    // Place remaining unlinked cards cleanly in a grid below radial hubs
+    const leftovers = threads.filter((t) => !placed.has(t.key));
+    const cols = leftovers.length >= 6 ? 3 : 2;
+    leftovers.forEach((t, i) => {
+      const desired = {
+        x: (i % cols) * (CARD_W + CARD_GRID_GAP_X),
+        y: clusterTop + Math.floor(i / cols) * (CARD_H + CARD_GAP_Y),
+      };
+      const clean = resolveNonOverlappingRelPosition(desired, placedRects);
+      positions.set(t.key, clean);
+      placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+    });
+    return positions;
+  }
+
+  // 5. Auto (Tree + Grid): hub-and-spoke tree when linked, balanced grid when flat
   const localKeys = new Set(threads.map((t) => t.key));
   const childrenMap = new Map<string, string[]>();
   const hasLocalParent = new Set<string>();
 
-  // Prefer directed parent->child / branch edges first, then conceptual hubs
   const directed = edges.filter(
     (e) =>
       localKeys.has(e.fromKey) &&
@@ -267,7 +461,6 @@ function layoutBucketThreads(
     hasLocalParent.add(e.toKey);
   }
 
-  // Also connect conceptual edges into the tree when target has no parent yet (preventing cycles)
   const conceptual = edges.filter(
     (e) => localKeys.has(e.fromKey) && localKeys.has(e.toKey) && e.kind === "conceptual",
   );
@@ -293,12 +486,10 @@ function layoutBucketThreads(
   }
 
   const roots = threads.filter((t) => !hasLocalParent.has(t.key));
-  // If every node was in a cycle, fall back to the newest thread as root
   if (roots.length === 0 && threads.length > 0) {
     roots.push(threads[0]!);
   }
 
-  const positions = new Map<string, Point>();
   const placed = new Set<string>();
   let cursorRow = 0;
 
@@ -339,7 +530,6 @@ function layoutBucketThreads(
     }
   }
 
-  // If a bucket has many flat root cards (no tree depth > 0), wrap into a 2-column grid to avoid overly tall strips
   const maxDepth = Math.max(
     0,
     ...[...positions.values()].map((p) => Math.round(p.x / (CARD_W + CARD_GAP_X))),
@@ -350,7 +540,7 @@ function layoutBucketThreads(
       const col = i % cols;
       const row = Math.floor(i / cols);
       positions.set(t.key, {
-        x: col * (CARD_W + 24),
+        x: col * (CARD_W + CARD_GRID_GAP_X),
         y: row * (CARD_H + CARD_GAP_Y),
       });
     });
@@ -361,19 +551,27 @@ function layoutBucketThreads(
 
 export function computeCanvasLayout(params: {
   mode: CanvasLayoutMode;
+  arrangement?: CanvasArrangement;
+  sortOrder?: CanvasSortOrder;
   visibleThreads: readonly CustomThreadItem[];
   groups: readonly CustomGroup[];
+  labels?: readonly CustomLabel[];
+  effectiveLabelsOfThread?: Map<string, string[]>;
   environments: readonly CustomEnvironmentItem[];
   groupOfThread: Map<string, string>;
   parentByThreadKey: Record<string, string>;
   threadLinks: readonly CustomThreadLink[];
-  pinnedSpots: Record<string, Point>;
+  pinnedSpots: Record<string, PinnedSpot>;
   collapsedFrames: Record<string, boolean>;
 }): CanvasLayoutResult {
   const {
     mode,
+    arrangement = "auto",
+    sortOrder = "recent",
     visibleThreads,
     groups,
+    labels = [],
+    effectiveLabelsOfThread,
     environments,
     groupOfThread,
     parentByThreadKey,
@@ -444,6 +642,86 @@ export function computeCanvasLayout(params: {
         threads: list,
       });
     }
+  } else if (mode === "status") {
+    const lanes: Array<{
+      id: string;
+      title: string;
+      color: string;
+      threads: CustomThreadItem[];
+    }> = [
+      { id: "status:needs-input", title: "Needs Input", color: "#d97706", threads: [] },
+      { id: "status:working", title: "Working", color: "#059669", threads: [] },
+      { id: "status:idle", title: "Idle / Review", color: "#0284c7", threads: [] },
+      { id: "status:settled", title: "Settled", color: "#64748b", threads: [] },
+      { id: "status:archived", title: "Archived", color: "#475569", threads: [] },
+    ];
+    for (const t of visibleThreads) {
+      if (t.hasPendingApproval) lanes[0]!.threads.push(t);
+      else if (t.status === "working") lanes[1]!.threads.push(t);
+      else if (t.status === "idle") lanes[2]!.threads.push(t);
+      else if (t.status === "settled") lanes[3]!.threads.push(t);
+      else lanes[4]!.threads.push(t);
+    }
+    for (const lane of lanes) {
+      if (lane.threads.length === 0) continue;
+      buckets.push({
+        id: lane.id,
+        title: lane.title,
+        subtitle: `${lane.threads.length} ${lane.threads.length === 1 ? "thread" : "threads"}`,
+        color: lane.color,
+        kind: "status",
+        threads: lane.threads,
+      });
+    }
+  } else if (mode === "labels") {
+    const byLabel = new Map<string, CustomThreadItem[]>();
+    const unlabeled: CustomThreadItem[] = [];
+    for (const t of visibleThreads) {
+      const lids = effectiveLabelsOfThread?.get(t.key) ?? [];
+      const firstLabel = lids[0];
+      if (firstLabel) {
+        const list = byLabel.get(firstLabel) ?? [];
+        list.push(t);
+        byLabel.set(firstLabel, list);
+      } else {
+        unlabeled.push(t);
+      }
+    }
+    for (const lbl of labels) {
+      const list = byLabel.get(lbl.id);
+      if (!list || list.length === 0) continue;
+      buckets.push({
+        id: `lbl:${lbl.id}`,
+        title: lbl.name,
+        subtitle: `${list.length} ${list.length === 1 ? "thread" : "threads"}`,
+        color: lbl.color,
+        kind: "label",
+        labelId: lbl.id,
+        threads: list,
+      });
+    }
+    if (unlabeled.length > 0) {
+      buckets.push({
+        id: "lbl:unlabeled",
+        title: "Unlabeled",
+        subtitle: `${unlabeled.length} ${unlabeled.length === 1 ? "thread" : "threads"}`,
+        color: "#64748b",
+        kind: "label",
+        labelId: null,
+        threads: unlabeled,
+      });
+    }
+  } else if (mode === "flat") {
+    if (visibleThreads.length > 0) {
+      buckets.push({
+        id: "flat:all",
+        title: "All Threads",
+        subtitle: `${visibleThreads.length} ${visibleThreads.length === 1 ? "thread" : "threads"}`,
+        color: "#0284c7",
+        kind: "flat",
+        threads: [...visibleThreads],
+      });
+    }
   } else {
     const envById = new Map(environments.map((e) => [e.id, e]));
     const byEnv = new Map<string, CustomThreadItem[]>();
@@ -483,15 +761,57 @@ export function computeCanvasLayout(params: {
   const nodes: CanvasNodeLayout[] = [];
   const nodeByKey = new Map<string, CanvasNodeLayout>();
 
-  // Pack frames into a balanced 2-column masonry flow
-  const colCount = buckets.length >= 2 ? 2 : 1;
+  // Kanban Columns arranges frames side-by-side horizontally; other modes use balanced 2-column masonry
+  const colCount =
+    arrangement === "columns"
+      ? Math.max(1, buckets.length)
+      : buckets.length >= 2
+        ? 2
+        : 1;
   const colY = Array.from({ length: colCount }, () => 40);
   const colWidths = Array.from({ length: colCount }, () => 0);
 
-  // Precompute internal layouts to size each frame accurately
+  // Precompute internal layouts (including valid frame-relative pinned spots) so every frame sizes accurately
+  // and masonry packing NEVER allows cards or frames to collide across groups.
   const precomputed = buckets.map((bucket) => {
     const collapsed = Boolean(collapsedFrames[bucket.id]);
-    const relPositions = collapsed ? new Map<string, Point>() : layoutBucketThreads(bucket.threads, edges);
+    const relPositions = collapsed
+      ? new Map<string, Point>()
+      : layoutBucketThreads(bucket.threads, edges, arrangement, sortOrder);
+    const pinnedInFrame = new Set<string>();
+
+    if (!collapsed) {
+      // Apply frame-anchored pinned spots first, then resolve any card-on-card overlaps cleanly
+      const placedRects: Rect[] = [];
+      for (const thread of bucket.threads) {
+        const pin = pinnedSpots[thread.key];
+        if (
+          pin &&
+          pin.frameId === bucket.id &&
+          typeof pin.relX === "number" &&
+          typeof pin.relY === "number" &&
+          Number.isFinite(pin.relX) &&
+          Number.isFinite(pin.relY)
+        ) {
+          const clean = resolveNonOverlappingRelPosition(
+            { x: Math.max(0, pin.relX), y: Math.max(0, pin.relY) },
+            placedRects,
+          );
+          relPositions.set(thread.key, clean);
+          pinnedInFrame.add(thread.key);
+          placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+        }
+      }
+      // Ensure auto-laid-out sibling cards also never overlap any frame-pinned cards
+      for (const thread of bucket.threads) {
+        if (pinnedInFrame.has(thread.key)) continue;
+        const base = relPositions.get(thread.key) ?? { x: 0, y: 0 };
+        const clean = resolveNonOverlappingRelPosition(base, placedRects);
+        relPositions.set(thread.key, clean);
+        placedRects.push({ x: clean.x, y: clean.y, w: CARD_W, h: CARD_H });
+      }
+    }
+
     let maxX = CARD_W;
     let maxY = CARD_H;
     for (const p of relPositions.values()) {
@@ -500,7 +820,7 @@ export function computeCanvasLayout(params: {
     }
     const w = collapsed ? 280 : maxX + FRAME_PAD_X * 2;
     const h = collapsed ? 46 : maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM;
-    return { bucket, collapsed, relPositions, w, h };
+    return { bucket, collapsed, relPositions, pinnedInFrame, w, h };
   });
 
   // First pass: assign columns greedily to the shortest column
@@ -528,53 +848,24 @@ export function computeCanvasLayout(params: {
     const fy = curY[col]!;
     curY[col] = fy + item.h + FRAME_GAP_Y;
 
-    let minNodeX = fx + FRAME_PAD_X;
-    let minNodeY = fy + FRAME_PAD_TOP;
-    let maxNodeX = fx + item.w - FRAME_PAD_X;
-    let maxNodeY = fy + item.h - FRAME_PAD_BOTTOM;
-
     if (!item.collapsed) {
-      let hasAnyNode = false;
       for (const thread of item.bucket.threads) {
         const rel = item.relPositions.get(thread.key) ?? { x: 0, y: 0 };
-        const pinned = pinnedSpots[thread.key];
-        const nx = pinned ? pinned.x : fx + FRAME_PAD_X + rel.x;
-        const ny = pinned ? pinned.y : fy + FRAME_PAD_TOP + rel.y;
+        const nx = fx + FRAME_PAD_X + rel.x;
+        const ny = fy + FRAME_PAD_TOP + rel.y;
         const rect: Rect = { x: nx, y: ny, w: CARD_W, h: CARD_H };
         const layoutNode: CanvasNodeLayout = {
           thread,
           rect,
-          pinned: Boolean(pinned),
+          pinned: item.pinnedInFrame.has(thread.key),
           frameId: item.bucket.id,
         };
         nodes.push(layoutNode);
         nodeByKey.set(thread.key, layoutNode);
-
-        if (!pinned) {
-          if (!hasAnyNode) {
-            minNodeX = nx;
-            minNodeY = ny;
-            maxNodeX = nx + CARD_W;
-            maxNodeY = ny + CARD_H;
-            hasAnyNode = true;
-          } else {
-            minNodeX = Math.min(minNodeX, nx);
-            minNodeY = Math.min(minNodeY, ny);
-            maxNodeX = Math.max(maxNodeX, nx + CARD_W);
-            maxNodeY = Math.max(maxNodeY, ny + CARD_H);
-          }
-        }
       }
     }
 
-    const frameRect: Rect = item.collapsed
-      ? { x: fx, y: fy, w: item.w, h: item.h }
-      : {
-          x: Math.min(fx, minNodeX - FRAME_PAD_X),
-          y: Math.min(fy, minNodeY - FRAME_PAD_TOP),
-          w: Math.max(item.w, maxNodeX + FRAME_PAD_X - Math.min(fx, minNodeX - FRAME_PAD_X)),
-          h: Math.max(item.h, maxNodeY + FRAME_PAD_BOTTOM - Math.min(fy, minNodeY - FRAME_PAD_TOP)),
-        };
+    const frameRect: Rect = { x: fx, y: fy, w: item.w, h: item.h };
 
     frames.push({
       id: item.bucket.id,
@@ -732,6 +1023,163 @@ export function rectsIntersect(a: Rect, b: Rect): boolean {
 
 export function pointInRect(pt: Point, r: Rect): boolean {
   return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+}
+
+const OVERLAP_PAD = 12;
+
+function rectsOverlapPadded(a: Rect, b: Rect, pad = OVERLAP_PAD): boolean {
+  return (
+    a.x < b.x + b.w + pad &&
+    a.x + a.w + pad > b.x &&
+    a.y < b.y + b.h + pad &&
+    a.y + a.h + pad > b.y
+  );
+}
+
+/**
+ * Given a desired frame-relative top-left point for a card and existing sibling rects inside the frame,
+ * guarantees the card settles in a clean, aligned, non-overlapping slot (never stacked on top of siblings).
+ */
+export function resolveNonOverlappingRelPosition(
+  desired: Point,
+  occupied: readonly Rect[],
+): Point {
+  const baseX = Math.max(0, Math.round(desired.x));
+  const baseY = Math.max(0, Math.round(desired.y));
+  const candidate: Rect = { x: baseX, y: baseY, w: CARD_W, h: CARD_H };
+  if (!occupied.some((r) => rectsOverlapPadded(candidate, r))) {
+    return { x: baseX, y: baseY };
+  }
+
+  // Spiral search across clean aligned column/row slots nearest to the desired point
+  const stepX = CARD_W + CARD_GRID_GAP_X;
+  const stepY = CARD_H + CARD_GAP_Y;
+  const targetCol = Math.max(0, Math.round(baseX / stepX));
+  const targetRow = Math.max(0, Math.round(baseY / stepY));
+
+  let best: Point | null = null;
+  let bestDist = Infinity;
+  for (let radius = 0; radius <= 8; radius++) {
+    for (let dc = -radius; dc <= radius; dc++) {
+      for (let dr = -radius; dr <= radius; dr++) {
+        if (radius > 0 && Math.abs(dc) !== radius && Math.abs(dr) !== radius) continue;
+        const c = targetCol + dc;
+        const r = targetRow + dr;
+        if (c < 0 || r < 0) continue;
+        const px = c * stepX;
+        const py = r * stepY;
+        const test: Rect = { x: px, y: py, w: CARD_W, h: CARD_H };
+        if (!occupied.some((o) => rectsOverlapPadded(test, o))) {
+          const dist = Math.hypot(px - baseX, py - baseY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = { x: px, y: py };
+          }
+        }
+      }
+    }
+    if (best) return best;
+  }
+
+  // Fallback below all existing cards
+  const maxY = occupied.reduce((m, r) => Math.max(m, r.y + r.h), 0);
+  return { x: 0, y: maxY + CARD_GAP_Y };
+}
+
+/**
+ * Figma / Keynote-style magnetic alignment snapping while dragging a card.
+ * Snaps to sibling edges, centers, standard card gaps, frame inner padding, and falls back to the 22px dot grid.
+ */
+export function computeSmartSnap(params: {
+  rawX: number;
+  rawY: number;
+  w?: number;
+  h?: number;
+  siblings: readonly Rect[];
+  frameRect?: Rect | null;
+  threshold?: number;
+  bypass?: boolean;
+}): { x: number; y: number; guides: SnapGuide[] } {
+  const { rawX, rawY, w = CARD_W, h = CARD_H, siblings, frameRect, threshold = 11, bypass = false } = params;
+  if (bypass) {
+    return { x: Math.round(rawX), y: Math.round(rawY), guides: [] };
+  }
+
+  let bestX = rawX;
+  let bestDx = threshold + 1;
+  let guideX: SnapGuide | null = null;
+
+  let bestY = rawY;
+  let bestDy = threshold + 1;
+  let guideY: SnapGuide | null = null;
+
+  const tryX = (targetX: number, lineX: number, spanFrom: number, spanTo: number) => {
+    const d = Math.abs(targetX - rawX);
+    if (d < bestDx) {
+      bestDx = d;
+      bestX = targetX;
+      guideX = {
+        axis: "x",
+        pos: lineX,
+        from: Math.min(spanFrom, rawY) - 16,
+        to: Math.max(spanTo, rawY + h) + 16,
+      };
+    }
+  };
+
+  const tryY = (targetY: number, lineY: number, spanFrom: number, spanTo: number) => {
+    const d = Math.abs(targetY - rawY);
+    if (d < bestDy) {
+      bestDy = d;
+      bestY = targetY;
+      guideY = {
+        axis: "y",
+        pos: lineY,
+        from: Math.min(spanFrom, rawX) - 16,
+        to: Math.max(spanTo, rawX + w) + 16,
+      };
+    }
+  };
+
+  if (frameRect) {
+    const innerLeft = frameRect.x + FRAME_PAD_X;
+    const innerTop = frameRect.y + FRAME_PAD_TOP;
+    tryX(innerLeft, innerLeft, frameRect.y + FRAME_PAD_TOP, frameRect.y + frameRect.h);
+    tryY(innerTop, innerTop, frameRect.x + FRAME_PAD_X, frameRect.x + frameRect.w);
+  }
+
+  for (const s of siblings) {
+    // Vertical alignment guides (X axis): left, center, right, plus standard column gaps
+    tryX(s.x, s.x, s.y, s.y + s.h);
+    tryX(s.x + s.w / 2 - w / 2, s.x + s.w / 2, s.y, s.y + s.h);
+    tryX(s.x + s.w - w, s.x + s.w, s.y, s.y + s.h);
+    tryX(s.x + s.w + CARD_GRID_GAP_X, s.x + s.w + CARD_GRID_GAP_X, s.y, s.y + s.h);
+    tryX(s.x - CARD_GRID_GAP_X - w, s.x - CARD_GRID_GAP_X, s.y, s.y + s.h);
+    tryX(s.x + s.w + CARD_GAP_X, s.x + s.w + CARD_GAP_X, s.y, s.y + s.h);
+    tryX(s.x - CARD_GAP_X - w, s.x - CARD_GAP_X, s.y, s.y + s.h);
+
+    // Horizontal alignment guides (Y axis): top, middle, bottom, plus standard row gaps
+    tryY(s.y, s.y, s.x, s.x + s.w);
+    tryY(s.y + s.h / 2 - h / 2, s.y + s.h / 2, s.x, s.x + s.w);
+    tryY(s.y + s.h - h, s.y + s.h, s.x, s.x + s.w);
+    tryY(s.y + s.h + CARD_GAP_Y, s.y + s.h + CARD_GAP_Y, s.x, s.x + s.w);
+    tryY(s.y - CARD_GAP_Y - h, s.y - CARD_GAP_Y, s.x, s.x + s.w);
+  }
+
+  // Soft 22px dot-grid snap fallback on any axis without a magnetic sibling hit
+  if (!guideX) {
+    const base = frameRect ? frameRect.x + FRAME_PAD_X : 0;
+    bestX = base + Math.round((rawX - base) / GRID_SNAP_PX) * GRID_SNAP_PX;
+  }
+  if (!guideY) {
+    const base = frameRect ? frameRect.y + FRAME_PAD_TOP : 0;
+    bestY = base + Math.round((rawY - base) / GRID_SNAP_PX) * GRID_SNAP_PX;
+  }
+
+  const guides: SnapGuide[] = [];
+  if (guideX) guides.push(guideX);
+  if (guideY) guides.push(guideY);
+  return { x: Math.round(bestX), y: Math.round(bestY), guides };
 }
 
 export function buildJumpHintMap(nodes: readonly CanvasNodeLayout[]): {
