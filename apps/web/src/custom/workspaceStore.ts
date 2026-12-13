@@ -66,6 +66,9 @@ interface CustomWorkspaceState {
   feedTab: FeedPresetTab;
   feedFilters: CustomSidebarFilters;
   feedSavedLenses: SavedFilterLens[];
+  canvasFilters: CustomSidebarFilters;
+  canvasSavedLenses: SavedFilterLens[];
+  canvasSyncSidebarFilters: boolean;
   groupContextPickerOpen: boolean;
   groupContextPickerGroupId: string | null;
   pendingNewGroupId: string | null;
@@ -116,6 +119,21 @@ interface CustomWorkspaceState {
   saveCurrentAsFeedLens: (name: string) => void;
   applyFeedLens: (lensId: string) => void;
   deleteFeedLens: (lensId: string) => void;
+  setCanvasFilter: <K extends keyof CustomSidebarFilters>(
+    key: K,
+    value: CustomSidebarFilters[K],
+  ) => void;
+  toggleCanvasArrayFilter: (
+    key: "environmentIds" | "projectIds" | "groupIds" | "labelIds",
+    id: string,
+  ) => void;
+  toggleCanvasStatusFilter: (status: CustomThreadStatus) => void;
+  setCanvasCustomHours: (raw: string) => void;
+  resetCanvasFilters: () => void;
+  saveCurrentAsCanvasLens: (name: string) => void;
+  applyCanvasLens: (lensId: string) => void;
+  deleteCanvasLens: (lensId: string) => void;
+  setCanvasSyncSidebarFilters: (sync: boolean) => void;
   openGroupContextPicker: (groupId?: string | null) => void;
   closeGroupContextPicker: () => void;
   setPendingNewGroup: (groupId: string | null, attachContext?: boolean) => void;
@@ -193,6 +211,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       feedTab: "forYou",
       feedFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" },
       feedSavedLenses: [],
+      canvasFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" },
+      canvasSavedLenses: [],
+      canvasSyncSidebarFilters: false,
       groupContextPickerOpen: false,
       groupContextPickerGroupId: null,
       pendingNewGroupId: null,
@@ -352,6 +373,72 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set((state) => ({
           feedSavedLenses: state.feedSavedLenses.filter((l) => l.id !== lensId),
         })),
+      setCanvasFilter: (key, value) =>
+        set((state) => ({
+          canvasFilters: { ...state.canvasFilters, [key]: value },
+        })),
+      toggleCanvasArrayFilter: (key, id) =>
+        set((state) => {
+          const cur = state.canvasFilters[key];
+          const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+          return {
+            canvasFilters: { ...state.canvasFilters, [key]: next },
+          };
+        }),
+      toggleCanvasStatusFilter: (status) =>
+        set((state) => {
+          const cur = state.canvasFilters.statuses;
+          const next = cur.includes(status) ? cur.filter((s) => s !== status) : [...cur, status];
+          return {
+            canvasFilters: { ...state.canvasFilters, statuses: next },
+          };
+        }),
+      setCanvasCustomHours: (raw) =>
+        set((state) => ({
+          canvasFilters: {
+            ...state.canvasFilters,
+            customHours: raw,
+            timeWindow: raw.trim()
+              ? "custom"
+              : state.canvasFilters.timeWindow === "custom"
+                ? "24h"
+                : state.canvasFilters.timeWindow,
+          },
+        })),
+      resetCanvasFilters: () =>
+        set({ canvasFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" } }),
+      saveCurrentAsCanvasLens: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const id = `canvas-lens-${Date.now().toString(36)}`;
+        set((state) => ({
+          canvasSavedLenses: [
+            ...state.canvasSavedLenses,
+            {
+              id,
+              name: trimmed,
+              filters: {
+                ...state.canvasFilters,
+                environmentIds: [...state.canvasFilters.environmentIds],
+                projectIds: [...state.canvasFilters.projectIds],
+                groupIds: [...state.canvasFilters.groupIds],
+                labelIds: [...state.canvasFilters.labelIds],
+                statuses: [...state.canvasFilters.statuses],
+              },
+            },
+          ],
+        }));
+      },
+      applyCanvasLens: (lensId) => {
+        const lens = get().canvasSavedLenses.find((l) => l.id === lensId);
+        if (!lens) return;
+        set({ canvasFilters: normalizeFilters(lens.filters), canvasSyncSidebarFilters: false });
+      },
+      deleteCanvasLens: (lensId) =>
+        set((state) => ({
+          canvasSavedLenses: state.canvasSavedLenses.filter((l) => l.id !== lensId),
+        })),
+      setCanvasSyncSidebarFilters: (canvasSyncSidebarFilters) => set({ canvasSyncSidebarFilters }),
       openGroupContextPicker: (groupId = null) =>
         set({ groupContextPickerOpen: true, groupContextPickerGroupId: groupId }),
       closeGroupContextPicker: () =>
@@ -698,6 +785,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             threadLabels: s.threadLabels,
             parentByThreadKey: s.parentByThreadKey,
             threadLinks: s.threadLinks,
+            canvasSavedLenses: s.canvasSavedLenses,
             pinnedOverrides: s.pinnedOverrides,
           },
           null,
@@ -714,6 +802,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             threadLabels: parsed.threadLabels ?? state.threadLabels,
             parentByThreadKey: parsed.parentByThreadKey ?? state.parentByThreadKey,
             threadLinks: Array.isArray(parsed.threadLinks) ? parsed.threadLinks : state.threadLinks,
+            canvasSavedLenses: Array.isArray(parsed.canvasSavedLenses)
+              ? parsed.canvasSavedLenses
+              : state.canvasSavedLenses,
             pinnedOverrides: parsed.pinnedOverrides ?? state.pinnedOverrides,
           }));
           return true;
@@ -770,6 +861,13 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           ...persisted,
           filters: normalizeFilters(persisted.filters ?? currentState.filters),
           savedLenses: mergedLenses,
+          canvasFilters: normalizeFilters(persisted.canvasFilters ?? currentState.canvasFilters),
+          canvasSavedLenses: Array.isArray(persisted.canvasSavedLenses)
+            ? persisted.canvasSavedLenses.map((l) => ({
+                ...l,
+                filters: normalizeFilters(l.filters),
+              }))
+            : currentState.canvasSavedLenses,
           threadLinks: Array.isArray(persisted.threadLinks) ? persisted.threadLinks : [],
         };
       },
@@ -793,6 +891,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         feedTab: state.feedTab,
         feedFilters: state.feedFilters,
         feedSavedLenses: state.feedSavedLenses,
+        canvasFilters: state.canvasFilters,
+        canvasSavedLenses: state.canvasSavedLenses,
+        canvasSyncSidebarFilters: state.canvasSyncSidebarFilters,
       }),
     },
   ),

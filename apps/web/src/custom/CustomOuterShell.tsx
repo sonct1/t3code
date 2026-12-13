@@ -160,20 +160,23 @@ export function CustomOuterShell() {
       if (e.key === "Escape") {
         if (groupContextPickerOpen) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           closeGroupContextPicker();
           return;
         }
         if (missionControlOpen) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           setMissionControlOpen(false);
           return;
         }
+        if (activeSurface.kind === "canvas") {
+          // CustomCanvasView owns Escape layering (connect -> hints -> menus -> Quick View -> close)
+          return;
+        }
         if (activeSurface.kind !== "chat") {
-          const targetEl = e.target as HTMLElement | null;
-          if (targetEl?.closest('[aria-label="Quick view"]')) {
-            return;
-          }
           e.preventDefault();
+          e.stopImmediatePropagation();
           closeSurface();
           return;
         }
@@ -262,8 +265,8 @@ export function CustomOuterShell() {
         }
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     missionControlOpen,
     groupContextPickerOpen,

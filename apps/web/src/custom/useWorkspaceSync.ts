@@ -135,6 +135,7 @@ export function useWorkspaceSync(): void {
         state.groupNotes !== prev.groupNotes ||
         state.savedLenses !== prev.savedLenses ||
         state.feedSavedLenses !== prev.feedSavedLenses ||
+        state.canvasSavedLenses !== prev.canvasSavedLenses ||
         state.pinnedOverrides !== prev.pinnedOverrides;
       if (!changed) return;
 

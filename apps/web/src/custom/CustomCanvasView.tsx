@@ -4,23 +4,37 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
+  ArchiveIcon,
   ArrowLeftIcon,
+  ArrowRightLeftIcon,
   ArrowUpRightIcon,
+  BellOffIcon,
   BotIcon,
+  CheckCircle2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ClockIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  FilterIcon,
   FolderIcon,
+  FolderInputIcon,
   GitBranchIcon,
   GlobeIcon,
   KeyboardIcon,
   LayersIcon,
   Link2Icon,
+  MailOpenIcon,
   Maximize2Icon,
   MinusIcon,
   MonitorIcon,
+  PanelTopIcon,
+  PencilIcon,
   PinIcon,
   PinOffIcon,
   PlusIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
   SearchIcon,
   StickyNoteIcon,
   Trash2Icon,
@@ -33,14 +47,18 @@ import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../components/Sidebar";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
+import { openThreadHandoffDialog } from "../state/threadHandoff";
+import { threadEnvironment } from "../state/threads";
+import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
+import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { openThreadPopout } from "../threadPopoutStore";
 import {
   type CanvasEdge,
   type CanvasFrame,
-  type CanvasLayoutMode,
   type CanvasPersistedState,
-  type CanvasScope,
   type CanvasStickyNote,
   type CanvasWebPreview,
   CARD_H,
@@ -55,9 +73,26 @@ import {
   loadCanvasState,
   saveCanvasState,
 } from "./canvasLayout";
-import type { CustomThreadItem } from "./types";
+import {
+  buildHierarchicalGroupOptions,
+  expandGroupFilterIds,
+  formatTimeFilterChip,
+  getLabelBadgeStyle,
+  matchesStatusFilter,
+  matchesTimeWindow,
+} from "./filterUtils";
+import { MultiSelectDropdown } from "./MultiSelectDropdown";
+import type { CustomThreadItem, CustomThreadStatus, TimeWindowFilter } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+
+const TIME_PRESETS: Array<{ value: Exclude<TimeWindowFilter, "custom">; label: string }> = [
+  { value: "all", label: "Any" },
+  { value: "1h", label: "1h" },
+  { value: "6h", label: "6h" },
+  { value: "24h", label: "24h" },
+  { value: "7d", label: "7d" },
+];
 
 function formatRelativeShort(ms: number): string {
   const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -119,27 +154,82 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const realProjects = useProjects();
   const providerEntriesByEnv = useAtomValue(sidebarProviderEntriesAtom);
 
+  const {
+    pinThread,
+    unpinThread,
+    settleThread,
+    unsettleThread,
+    snoozeThread,
+    markThreadUnread,
+    setThreadAutoSettle,
+    archiveThread,
+    deleteThread,
+  } = useThreadActions();
+  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
+  const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+    reportFailure: false,
+  });
+
   const groups = useCustomWorkspaceStore((s) => s.groups);
+  const labels = useCustomWorkspaceStore((s) => s.labels);
+  const threadLabels = useCustomWorkspaceStore((s) => s.threadLabels);
   const parentByThreadKey = useCustomWorkspaceStore((s) => s.parentByThreadKey);
   const threadLinks = useCustomWorkspaceStore((s) => s.threadLinks);
   const addThreadLink = useCustomWorkspaceStore((s) => s.addThreadLink);
   const removeThreadLink = useCustomWorkspaceStore((s) => s.removeThreadLink);
   const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
+  const toggleThreadLabel = useCustomWorkspaceStore((s) => s.toggleThreadLabel);
+  const togglePinOverride = useCustomWorkspaceStore((s) => s.togglePinOverride);
+  const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
 
-  const { environments, allThreads, groupOfThread } = useCustomThreadsData();
+  // Full sidebar filter parity state
+  const sidebarFilters = useCustomWorkspaceStore((s) => s.filters);
+  const canvasFilters = useCustomWorkspaceStore((s) => s.canvasFilters);
+  const canvasSavedLenses = useCustomWorkspaceStore((s) => s.canvasSavedLenses);
+  const canvasSyncSidebarFilters = useCustomWorkspaceStore((s) => s.canvasSyncSidebarFilters);
+  const setCanvasFilter = useCustomWorkspaceStore((s) => s.setCanvasFilter);
+  const toggleCanvasArrayFilter = useCustomWorkspaceStore((s) => s.toggleCanvasArrayFilter);
+  const toggleCanvasStatusFilter = useCustomWorkspaceStore((s) => s.toggleCanvasStatusFilter);
+  const setCanvasCustomHours = useCustomWorkspaceStore((s) => s.setCanvasCustomHours);
+  const resetCanvasFilters = useCustomWorkspaceStore((s) => s.resetCanvasFilters);
+  const saveCurrentAsCanvasLens = useCustomWorkspaceStore((s) => s.saveCurrentAsCanvasLens);
+  const applyCanvasLens = useCustomWorkspaceStore((s) => s.applyCanvasLens);
+  const deleteCanvasLens = useCustomWorkspaceStore((s) => s.deleteCanvasLens);
+  const setCanvasSyncSidebarFilters = useCustomWorkspaceStore((s) => s.setCanvasSyncSidebarFilters);
+
+  const { environments, allThreads, groupOfThread, effectiveLabelsOfThread } =
+    useCustomThreadsData();
 
   const [persisted, setPersisted] = useState<CanvasPersistedState>(() => loadCanvasState());
-  const [envFilter, setEnvFilter] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [liveOnly, setLiveOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [newLensName, setNewLensName] = useState("");
   const [machinesOpen, setMachinesOpen] = useState(false);
   const [newThreadMenuOpen, setNewThreadMenuOpen] = useState(false);
   const [newThreadFilter, setNewThreadFilter] = useState("");
   const [newThreadGroupId, setNewThreadGroupId] = useState<string>("");
   const [shelfCollapsed, setShelfCollapsed] = useState(false);
   const [kbdHelpOpen, setKbdHelpOpen] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [renameModal, setRenameModal] = useState<{
+    threadKey: string;
+    environmentId: string;
+    threadId: string;
+    isDemo: boolean;
+    value: string;
+  } | null>(null);
+
+  const flash = useCallback((msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((cur) => (cur === msg ? null : cur));
+    }, 2200);
+  }, []);
 
   // Camera transform: screen = world * zoom + pan
   const [camera, setCamera] = useState<{ x: number; y: number; zoom: number }>({
@@ -162,7 +252,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const [ctxProjectFilter, setCtxProjectFilter] = useState("");
   const [quickView, setQuickView] = useState<QuickViewSession | null>(null);
 
-  // Persist canvas state
+  const activeFilters = canvasSyncSidebarFilters ? sidebarFilters : canvasFilters;
+
+  // Persist canvas layout state
   useEffect(() => {
     saveCanvasState(persisted);
   }, [persisted]);
@@ -173,6 +265,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const hierarchicalGroupOptions = useMemo(() => buildHierarchicalGroupOptions(groups), [groups]);
 
   // Active projects grouped by environment for launching real threads
   const projectsByEnv = useMemo(() => {
@@ -214,11 +308,23 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     return [...map.values()].filter((b) => b.projects.length > 0);
   }, [environments, realProjects]);
 
+  const projectFilterOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of allThreads) {
+      if (!seen.has(t.projectId)) {
+        seen.set(t.projectId, t.projectName);
+      }
+    }
+    return [...seen.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [allThreads]);
+
   const defaultProjectTarget = useMemo(() => {
-    const preferredEnv =
-      envFilter !== "all"
-        ? projectsByEnv.find((e) => e.environmentId === envFilter)
-        : projectsByEnv[0];
+    const firstEnvFilter = activeFilters.environmentIds[0];
+    const preferredEnv = firstEnvFilter
+      ? projectsByEnv.find((e) => e.environmentId === firstEnvFilter)
+      : projectsByEnv[0];
     const bucket = preferredEnv ?? projectsByEnv[0];
     const proj = bucket?.projects[0];
     if (!bucket || !proj) return null;
@@ -228,7 +334,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       environmentLabel: bucket.label,
       projectName: proj.title,
     };
-  }, [projectsByEnv, envFilter]);
+  }, [projectsByEnv, activeFilters.environmentIds]);
 
   const threadByKey = useMemo(
     () => new Map(allThreads.map((t) => [t.key, t])),
@@ -237,99 +343,118 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
   const activePinnedSpots = persisted.pinnedSpots[persisted.mode];
 
-  // Auto-switch from "live" to "24h" on first open if nothing is live/pinned
-  const hasAutoScopedRef = useRef(false);
-  useEffect(() => {
-    if (hasAutoScopedRef.current) return;
-    if (allThreads.length === 0) return;
-    hasAutoScopedRef.current = true;
-    if (persisted.scope === "live") {
-      const anyLive = allThreads.some(
-        (t) =>
-          t.status !== "archived" &&
-          (t.status === "working" || t.hasPendingApproval || t.pinned || Boolean(activePinnedSpots[t.key])),
-      );
-      if (!anyLive) {
-        updatePersisted((prev) => ({ ...prev, scope: "24h" }));
-      }
-    }
-  }, [allThreads, persisted.scope, activePinnedSpots, updatePersisted]);
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (activeFilters.environmentIds.length > 0) count++;
+    if (activeFilters.projectIds.length > 0) count++;
+    if (activeFilters.groupIds.length > 0) count++;
+    if (activeFilters.labelIds.length > 0) count++;
+    if (activeFilters.statuses.length > 0) count++;
+    if (activeFilters.timeWindow !== "all") count++;
+    if (activeFilters.query.trim()) count++;
+    return count;
+  }, [activeFilters]);
 
-  // Compute visible threads for current scope + machine + search (retaining linked parents/spokes!)
+  // Compute visible threads with FULL sidebar filter parity (retaining linked parents/spokes!)
   const { visibleThreads, shelfThreads } = useMemo(() => {
     const now = Date.now();
-    const q = searchQuery.trim().toLowerCase();
-    const unarchived = allThreads.filter((t) => {
-      if (t.status === "archived") return false;
-      if (envFilter !== "all" && t.environmentId !== envFilter) return false;
+    const q = activeFilters.query.trim().toLowerCase();
+    const includeArchived = activeFilters.statuses.includes("archived");
+    const expandedGroupIds = expandGroupFilterIds(activeFilters.groupIds, groups);
+    const groupNameById = new Map(groups.map((g) => [g.id, g.name.toLowerCase()]));
+
+    const basePool = allThreads.filter((t) => includeArchived || t.status !== "archived");
+
+    const matchesAllFilters = (t: CustomThreadItem): boolean => {
+      if (activePinnedSpots[t.key] && !q) return true;
+      if (
+        activeFilters.environmentIds.length > 0 &&
+        !activeFilters.environmentIds.includes(t.environmentId)
+      ) {
+        return false;
+      }
+      if (activeFilters.projectIds.length > 0 && !activeFilters.projectIds.includes(t.projectId)) {
+        return false;
+      }
+      if (activeFilters.groupIds.length > 0) {
+        const gid = groupOfThread.get(t.key);
+        const matchUngrouped = !gid && expandedGroupIds.has("ungrouped");
+        const matchGroup = Boolean(gid && expandedGroupIds.has(gid));
+        if (!matchUngrouped && !matchGroup) return false;
+      }
+      if (activeFilters.labelIds.length > 0) {
+        const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
+        if (!activeFilters.labelIds.some((lid) => tLabels.includes(lid))) return false;
+      }
+      if (!matchesStatusFilter(t.status, activeFilters.statuses)) {
+        return false;
+      }
+      if (liveOnly) {
+        if (!(t.status === "working" || t.hasPendingApproval || t.pinned || activePinnedSpots[t.key])) {
+          return false;
+        }
+      } else if (
+        !matchesTimeWindow(
+          t.updatedAtMs,
+          activeFilters.timeWindow,
+          activeFilters.customHours,
+          activeFilters.timeDirection,
+          now,
+        )
+      ) {
+        return false;
+      }
+      if (q) {
+        const gid = groupOfThread.get(t.key);
+        const gName = gid ? groupNameById.get(gid) ?? "" : "";
+        const hit =
+          t.title.toLowerCase().includes(q) ||
+          t.projectName.toLowerCase().includes(q) ||
+          t.environmentLabel.toLowerCase().includes(q) ||
+          (t.branch?.toLowerCase().includes(q) ?? false) ||
+          gName.includes(q);
+        if (!hit) return false;
+      }
       return true;
-    });
-
-    const matchesScope = (t: CustomThreadItem): boolean => {
-      if (activePinnedSpots[t.key]) return true;
-      if (persisted.scope === "all") return true;
-      if (persisted.scope === "live") {
-        return t.status === "working" || t.hasPendingApproval || t.pinned;
-      }
-      if (persisted.scope === "24h") {
-        return t.status === "working" || t.hasPendingApproval || now - t.updatedAtMs <= 24 * 3600 * 1000;
-      }
-      return t.status === "working" || t.hasPendingApproval || now - t.updatedAtMs <= 7 * 24 * 3600 * 1000;
-    };
-
-    const matchesSearch = (t: CustomThreadItem): boolean => {
-      if (!q) return true;
-      const gName = groupOfThread.get(t.key)
-        ? groups.find((g) => g.id === groupOfThread.get(t.key))?.name ?? ""
-        : "";
-      return (
-        t.title.toLowerCase().includes(q) ||
-        t.projectName.toLowerCase().includes(q) ||
-        t.environmentLabel.toLowerCase().includes(q) ||
-        (t.branch?.toLowerCase().includes(q) ?? false) ||
-        gName.toLowerCase().includes(q)
-      );
     };
 
     const seedSet = new Set<string>();
-    for (const t of unarchived) {
-      if (matchesScope(t) && matchesSearch(t)) {
-        seedSet.add(t.key);
-      }
+    for (const t of basePool) {
+      if (matchesAllFilters(t)) seedSet.add(t.key);
     }
 
-    // Pull in directly linked parents/hubs so context edges never dangle
+    // Pull in directly linked hubs/parents so conceptual & delegation edges stay connected
     const expanded = new Set<string>(seedSet);
-    const unarchivedMap = new Map(unarchived.map((t) => [t.key, t]));
+    const poolMap = new Map(basePool.map((t) => [t.key, t]));
     for (const key of seedSet) {
-      const t = unarchivedMap.get(key);
+      const t = poolMap.get(key);
       if (!t) continue;
-      if (t.nativeParentKey && unarchivedMap.has(t.nativeParentKey)) {
-        expanded.add(t.nativeParentKey);
-      }
+      if (t.nativeParentKey && poolMap.has(t.nativeParentKey)) expanded.add(t.nativeParentKey);
       const mp = parentByThreadKey[key];
-      if (mp && unarchivedMap.has(mp)) expanded.add(mp);
+      if (mp && poolMap.has(mp)) expanded.add(mp);
     }
     for (const link of threadLinks) {
-      if (seedSet.has(link.fromKey) && unarchivedMap.has(link.toKey)) expanded.add(link.toKey);
-      if (seedSet.has(link.toKey) && unarchivedMap.has(link.fromKey)) expanded.add(link.fromKey);
+      if (seedSet.has(link.fromKey) && poolMap.has(link.toKey)) expanded.add(link.toKey);
+      if (seedSet.has(link.toKey) && poolMap.has(link.fromKey)) expanded.add(link.fromKey);
     }
 
-    const visible = unarchived.filter((t) => expanded.has(t.key));
-    const shelf = unarchived.filter(
+    const visible = basePool.filter((t) => expanded.has(t.key));
+    const shelf = basePool.filter(
       (t) =>
         !expanded.has(t.key) &&
         t.status !== "settled" &&
-        matchesSearch(t),
+        t.status !== "archived" &&
+        (activeFilters.environmentIds.length === 0 ||
+          activeFilters.environmentIds.includes(t.environmentId)),
     );
     return { visibleThreads: visible, shelfThreads: shelf };
   }, [
     allThreads,
-    envFilter,
-    searchQuery,
-    persisted.scope,
+    activeFilters,
+    liveOnly,
     activePinnedSpots,
     groupOfThread,
+    effectiveLabelsOfThread,
     groups,
     parentByThreadKey,
     threadLinks,
@@ -425,7 +550,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     const liveKey = parseLiveThreadKey(location.pathname);
     if (!liveKey) return;
 
-    // A draft launched inside Quick View just got sent and promoted!
     if (quickView.groupId) {
       assignThreadToGroup(liveKey, quickView.groupId);
     }
@@ -771,7 +895,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
-    // Pinch or normal wheel zooms toward cursor; Shift+wheel pans
     if (e.shiftKey && !e.ctrlKey) {
       setCamera((prev) => ({ ...prev, x: prev.x - e.deltaX - e.deltaY, y: prev.y }));
       return;
@@ -789,7 +912,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     });
   };
 
-  // Keyboard-first navigation!
+  // Keyboard-first navigation + airtight Escape guard so thread.stop NEVER fires from Canvas!
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -801,22 +924,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           target.isContentEditable);
 
       if (e.key === "Escape") {
+        // ALWAYS stop immediate propagation on Canvas so Escape never leaks to T3's global `thread.stop` interrupt keybinding!
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (renameModal) {
+          setRenameModal(null);
+          return;
+        }
         if (connectFromKey) {
-          e.preventDefault();
-          e.stopPropagation();
           setConnectFromKey(null);
           setConnectLabel("");
+          setHintMode(false);
           return;
         }
         if (hintMode) {
-          e.preventDefault();
-          e.stopPropagation();
           setHintMode(false);
           return;
         }
         if (plusMenu || contextMenu || newThreadMenuOpen || machinesOpen || kbdHelpOpen) {
-          e.preventDefault();
-          e.stopPropagation();
           setPlusMenu(null);
           setContextMenu(null);
           setNewThreadMenuOpen(false);
@@ -824,17 +950,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           setKbdHelpOpen(false);
           return;
         }
-        if (quickView && !isTyping) {
-          e.preventDefault();
-          e.stopPropagation();
+        if (quickView) {
           setQuickView(null);
           return;
         }
+        if (filtersOpen) {
+          setFiltersOpen(false);
+          return;
+        }
+        closeSurface();
         return;
       }
 
-      // While Quick View is open or user is typing, never intercept canvas hotkeys
-      if (quickView || isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (quickView || renameModal || isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
 
@@ -993,6 +1121,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    renameModal,
     connectFromKey,
     hintMode,
     plusMenu,
@@ -1001,6 +1130,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     machinesOpen,
     kbdHelpOpen,
     quickView,
+    filtersOpen,
+    closeSurface,
     hintToKey,
     completeConnection,
     centerOnNode,
@@ -1113,6 +1244,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const plusThread = plusMenu ? threadByKey.get(plusMenu.threadKey) ?? null : null;
   const connectSourceThread = connectFromKey ? threadByKey.get(connectFromKey) ?? null : null;
 
+  const timeChipLabel =
+    !liveOnly && activeFilters.timeWindow !== "all"
+      ? formatTimeFilterChip(
+          activeFilters.timeWindow,
+          activeFilters.customHours,
+          activeFilters.timeDirection,
+        )
+      : null;
+
+  // Helpers that automatically switch out of synced-sidebar mode when user edits canvas filters
+  const editCanvasFilter = <K extends keyof typeof canvasFilters>(
+    key: K,
+    value: (typeof canvasFilters)[K],
+  ) => {
+    if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+    setLiveOnly(false);
+    setCanvasFilter(key, value);
+  };
+
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground select-none">
       {/* Top Floating Toolbar */}
@@ -1127,40 +1277,44 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           <span>Canvas</span>
         </button>
 
-        {/* Scope selector */}
+        {/* Live vs Time presets */}
         <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
-          {(
-            [
-              ["live", "Live"],
-              ["24h", "24h"],
-              ["7d", "7d"],
-              ["all", "All"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => updatePersisted((prev) => ({ ...prev, scope: id }))}
+          <button
+            type="button"
+            onClick={() => setLiveOnly((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition-colors",
+              liveOnly
+                ? "bg-foreground/12 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            title="Show only active / needs-input / pinned threads"
+          >
+            <span
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium transition-colors",
-                persisted.scope === id
+                "size-1.5 rounded-full",
+                workingCount > 0 ? "bg-emerald-400" : "bg-muted-foreground/50",
+              )}
+            />
+            Live
+          </button>
+          {(["24h", "7d", "all"] as const).map((tw) => (
+            <button
+              key={tw}
+              type="button"
+              onClick={() => {
+                setLiveOnly(false);
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                setCanvasFilter("timeWindow", tw);
+              }}
+              className={cn(
+                "rounded-full px-2 py-0.5 font-medium transition-colors",
+                !liveOnly && activeFilters.timeWindow === tw
                   ? "bg-foreground/12 text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {id === "live" ? (
-                <span className="inline-flex items-center gap-1">
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      workingCount > 0 ? "bg-emerald-400" : "bg-muted-foreground/50",
-                    )}
-                  />
-                  {label}
-                </span>
-              ) : (
-                label
-              )}
+              {tw === "all" ? "All" : tw}
             </button>
           ))}
         </div>
@@ -1193,21 +1347,49 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ))}
         </div>
 
-        {/* Machine filter */}
-        <select
-          value={envFilter}
-          onChange={(e) => setEnvFilter(e.target.value)}
-          className="h-7 rounded-full border border-border/60 bg-background/70 px-2.5 text-[11px] text-foreground outline-none hover:border-border"
-          aria-label="Filter by machine"
+        {/* Filters Drawer Toggle (Full Sidebar Filter Parity!) */}
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((v) => !v)}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+            filtersOpen || activeFilterCount > 0
+              ? "border-primary/60 bg-primary/15 text-foreground"
+              : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+          )}
+          title="Open full filter bar (machines, projects, groups, labels, statuses, custom time, lenses)"
         >
-          <option value="all">All machines ({environments.length})</option>
-          {environments.map((env) => (
-            <option key={env.id} value={env.id}>
-              {env.connected ? "● " : "○ "}
-              {env.label}
-            </option>
-          ))}
-        </select>
+          <FilterIcon className="size-3" />
+          <span>Filters</span>
+          {activeFilterCount > 0 ? (
+            <span className="rounded-full bg-primary/25 px-1.5 py-0 text-[9.5px] font-semibold text-primary">
+              {activeFilterCount}
+            </span>
+          ) : null}
+          {timeChipLabel ? (
+            <span className="hidden rounded bg-background/70 px-1 py-0 font-mono text-[9.5px] text-muted-foreground xl:inline">
+              {timeChipLabel}
+            </span>
+          ) : null}
+        </button>
+
+        {/* 1-click Sync with Sidebar Filters toggle */}
+        <button
+          type="button"
+          onClick={() => setCanvasSyncSidebarFilters(!canvasSyncSidebarFilters)}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors",
+            canvasSyncSidebarFilters
+              ? "border-sky-400/60 bg-sky-500/15 text-sky-400"
+              : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+          )}
+          title="Mirror your current Sidebar filters onto the Canvas live"
+        >
+          <Link2Icon className="size-3" />
+          <span className="hidden lg:inline">
+            {canvasSyncSidebarFilters ? "Sidebar synced" : "Sync sidebar"}
+          </span>
+        </button>
 
         {/* + New thread primary button */}
         <div className="relative">
@@ -1249,9 +1431,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-[11px] text-foreground outline-none"
                 >
                   <option value="">No group (assign later)</option>
-                  {groups.map((g) => (
+                  {hierarchicalGroupOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      Group: {g.name}
+                      Group: {g.label}
                     </option>
                   ))}
                 </select>
@@ -1313,15 +1495,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ) : null}
         </div>
 
-        {/* Canvas utilities */}
+        {/* Sticky Note & Machines & Jump Hints */}
         <button
           type="button"
           onClick={() => addStickyNote()}
-          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Add sticky note to canvas"
         >
           <StickyNoteIcon className="size-3" />
-          <span className="hidden md:inline">Note</span>
+          <span className="hidden xl:inline">Note</span>
         </button>
 
         <div className="relative">
@@ -1332,7 +1514,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               setNewThreadMenuOpen(false);
             }}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
               machinesOpen
                 ? "bg-foreground/12 text-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1340,8 +1522,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             title="Compare connected machines"
           >
             <MonitorIcon className="size-3" />
-            <span className="hidden md:inline">Machines</span>
-            <span className="text-[10px] opacity-75">
+            <span className="text-[10px] opacity-80">
               {onlineCount}/{environments.length}
             </span>
           </button>
@@ -1366,17 +1547,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     (t) => t.environmentId === env.id && t.status !== "archived",
                   );
                   const envWorking = envThreads.filter((t) => t.status === "working").length;
+                  const isFiltered = activeFilters.environmentIds.includes(env.id);
                   return (
                     <button
                       key={env.id}
                       type="button"
                       onClick={() => {
-                        setEnvFilter(envFilter === env.id ? "all" : env.id);
-                        setMachinesOpen(false);
+                        if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                        toggleCanvasArrayFilter("environmentIds", env.id);
                       }}
                       className={cn(
                         "flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors",
-                        envFilter === env.id
+                        isFiltered
                           ? "border-primary/50 bg-primary/10"
                           : "border-border/50 hover:bg-accent",
                       )}
@@ -1401,7 +1583,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         </div>
                       </div>
                       <span className="text-[10px] text-muted-foreground">
-                        {envFilter === env.id ? "Filtered" : "Filter"}
+                        {isFiltered ? "Selected" : "Toggle"}
                       </span>
                     </button>
                   );
@@ -1415,7 +1597,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           type="button"
           onClick={() => setHintMode((v) => !v)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] font-medium transition-colors",
+            "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
             hintMode
               ? "border-primary/60 bg-primary/15 text-primary"
               : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1423,7 +1605,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           title="Toggle keyboard jump hints (g)"
         >
           <KeyboardIcon className="size-3" />
-          <span className="hidden lg:inline">Jump (g)</span>
+          <span className="hidden xl:inline">Jump (g)</span>
         </button>
 
         {/* Search input */}
@@ -1432,8 +1614,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           <input
             ref={searchInputRef}
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={activeFilters.query}
+            onChange={(e) => editCanvasFilter("query", e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && layout.nodes[0]) {
                 e.preventDefault();
@@ -1441,17 +1623,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 centerOnNode(layout.nodes[0].thread.key);
                 e.currentTarget.blur();
               } else if (e.key === "Escape") {
-                setSearchQuery("");
+                e.stopPropagation();
+                editCanvasFilter("query", "");
                 e.currentTarget.blur();
               }
             }}
             placeholder="Find thread… (/)"
-            className="h-7 w-40 sm:w-52 rounded-full border border-border/60 bg-background/70 pl-7 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
+            className="h-7 w-36 sm:w-48 rounded-full border border-border/60 bg-background/70 pl-7 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
           />
-          {searchQuery ? (
+          {activeFilters.query ? (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
+              onClick={() => editCanvasFilter("query", "")}
               className="absolute right-2 text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-3" />
@@ -1459,6 +1642,234 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ) : null}
         </div>
       </header>
+
+      {/* Collapsible Full Sidebar-Parity Filter Drawer */}
+      {filtersOpen ? (
+        <div
+          data-canvas-interactive
+          className="z-20 shrink-0 space-y-2 border-b border-border bg-secondary/35 px-3.5 py-2.5 text-[11px] backdrop-blur"
+        >
+          {canvasSyncSidebarFilters ? (
+            <div className="flex items-center justify-between rounded-md border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[10.5px] text-sky-300">
+              <span>
+                Mirroring live <strong>Sidebar</strong> filters (editing any filter below switches
+                to independent Canvas filters).
+              </span>
+              <button
+                type="button"
+                onClick={() => setCanvasSyncSidebarFilters(false)}
+                className="rounded px-1.5 py-0.5 font-medium hover:bg-sky-500/20"
+              >
+                Detach
+              </button>
+            </div>
+          ) : null}
+
+          {/* Row 1: Multi-select dropdowns */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <MultiSelectDropdown
+              placeholder="All envs"
+              pluralNoun="envs"
+              options={environments.map((e) => ({ id: e.id, label: e.label }))}
+              selectedIds={activeFilters.environmentIds}
+              onToggle={(id) => {
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                toggleCanvasArrayFilter("environmentIds", id);
+              }}
+              onClear={() => editCanvasFilter("environmentIds", [])}
+            />
+            <MultiSelectDropdown
+              placeholder="All projects"
+              pluralNoun="projects"
+              options={projectFilterOptions}
+              selectedIds={activeFilters.projectIds}
+              onToggle={(id) => {
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                toggleCanvasArrayFilter("projectIds", id);
+              }}
+              onClear={() => editCanvasFilter("projectIds", [])}
+            />
+            <MultiSelectDropdown
+              placeholder="All groups"
+              pluralNoun="groups"
+              options={[
+                ...hierarchicalGroupOptions.map((g) => ({
+                  id: g.id,
+                  label: g.label,
+                  dotColor: g.dotColor,
+                })),
+                { id: "ungrouped", label: "Ungrouped" },
+              ]}
+              selectedIds={activeFilters.groupIds}
+              onToggle={(id) => {
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                toggleCanvasArrayFilter("groupIds", id);
+              }}
+              onClear={() => editCanvasFilter("groupIds", [])}
+            />
+            {labels.length > 0 ? (
+              <MultiSelectDropdown
+                placeholder="All labels"
+                pluralNoun="labels"
+                options={labels.map((l) => ({ id: l.id, label: l.name, dotColor: l.color }))}
+                selectedIds={activeFilters.labelIds}
+                onToggle={(id) => {
+                  if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                  toggleCanvasArrayFilter("labelIds", id);
+                }}
+                onClear={() => editCanvasFilter("labelIds", [])}
+              />
+            ) : null}
+
+            {/* Saved Canvas Lenses inline */}
+            {canvasSavedLenses.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1 pl-1">
+                {canvasSavedLenses.map((lens) => (
+                  <span
+                    key={lens.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] font-medium text-foreground"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveOnly(false);
+                        applyCanvasLens(lens.id);
+                      }}
+                      className="hover:text-primary"
+                    >
+                      {lens.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteCanvasLens(lens.id)}
+                      className="text-muted-foreground hover:text-destructive"
+                      title="Delete lens"
+                    >
+                      <XIcon className="size-2.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Row 2: Statuses + Flexible Custom Time Filter */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["working", "idle", "settled", "archived"] as CustomThreadStatus[]).map((st) => {
+              const active = activeFilters.statuses.includes(st);
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => {
+                    if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                    toggleCanvasStatusFilter(st);
+                  }}
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[10.5px] capitalize",
+                    active
+                      ? "border-primary/60 bg-primary/15 text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {st}
+                </button>
+              );
+            })}
+
+            <span className="h-3.5 w-px bg-border" />
+
+            {/* Last vs Older than + presets + Custom Duration box */}
+            <button
+              type="button"
+              onClick={() =>
+                editCanvasFilter(
+                  "timeDirection",
+                  activeFilters.timeDirection === "within" ? "older" : "within",
+                )
+              }
+              className="rounded border border-border bg-card px-1.5 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+              title="Toggle between Last (within) and Older than"
+            >
+              {activeFilters.timeDirection === "within" ? "Last" : "Older than"}
+            </button>
+            {TIME_PRESETS.map((p) => (
+              <button
+                key={p.value}
+                type="button"
+                onClick={() => editCanvasFilter("timeWindow", p.value)}
+                className={cn(
+                  "rounded border px-1.5 py-0.5 text-[10.5px]",
+                  !liveOnly && activeFilters.timeWindow === p.value
+                    ? "border-primary/60 bg-primary/15 text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+            <input
+              type="text"
+              value={activeFilters.customHours}
+              onChange={(e) => {
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                setLiveOnly(false);
+                setCanvasCustomHours(e.target.value);
+              }}
+              placeholder="hrs… (e.g. 3, 30m, 3d)"
+              className={cn(
+                "h-6 w-32 rounded border bg-background px-2 text-[10.5px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring",
+                !liveOnly && activeFilters.timeWindow === "custom"
+                  ? "border-primary/70"
+                  : "border-border",
+              )}
+              title="Custom duration: bare hours (3, 72) or with units (30m, 12h, 3d)"
+            />
+
+            <span className="ml-auto" />
+
+            {/* Save lens + Reset */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newLensName.trim()) return;
+                saveCurrentAsCanvasLens(newLensName);
+                setNewLensName("");
+                flash("Saved canvas lens");
+              }}
+              className="flex items-center gap-1"
+            >
+              <input
+                type="text"
+                value={newLensName}
+                onChange={(e) => setNewLensName(e.target.value)}
+                placeholder="Save lens…"
+                className="h-6 w-28 rounded-md border border-border bg-background px-2 text-[10.5px] text-foreground outline-none focus:border-ring"
+              />
+              <button
+                type="submit"
+                disabled={!newLensName.trim()}
+                className="h-6 rounded-md border border-border bg-card px-2 text-[10.5px] font-medium hover:bg-accent disabled:opacity-40"
+              >
+                Save
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => {
+                setLiveOnly(false);
+                setCanvasSyncSidebarFilters(false);
+                resetCanvasFilters();
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-2 text-[10.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Reset canvas filters"
+            >
+              <RotateCcwIcon className="size-3" />
+              Reset
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Connect Mode Banner */}
       {connectFromKey && connectSourceThread ? (
@@ -1490,6 +1901,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               Cancel (Esc)
             </button>
           </div>
+        </div>
+      ) : null}
+
+      {/* Status Toast */}
+      {statusNotice ? (
+        <div className="pointer-events-none fixed right-4 top-14 z-50 rounded-full border border-border bg-popover/95 px-3 py-1 text-[11px] font-medium text-foreground shadow-lg">
+          {statusNotice}
         </div>
       ) : null}
 
@@ -1608,7 +2026,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     : undefined;
               return (
                 <g key={edge.id}>
-                  {/* Invisible wider hit target for clickable removable edges */}
                   {edge.removableLinkId ? (
                     <path
                       d={path}
@@ -1674,6 +2091,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             const isConnectSource = connectFromKey === thread.key;
             const grpId = groupOfThread.get(thread.key);
             const grp = grpId ? groups.find((g) => g.id === grpId) : null;
+            const cardLabelIds = effectiveLabelsOfThread.get(thread.key) ?? [];
+            const cardLabels = cardLabelIds
+              .map((lid) => labels.find((l) => l.id === lid))
+              .filter((l): l is NonNullable<typeof l> => Boolean(l));
             const linkCount = linkedCountByKey.get(thread.key) ?? 0;
             const hint = keyToHint.get(thread.key);
             const providerEntry =
@@ -1750,11 +2171,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                             ? "bg-muted-foreground/35"
                             : "bg-muted-foreground/70",
                     )}
-                    title={
-                      thread.hasPendingApproval
-                        ? "Needs input / approval"
-                        : thread.status
-                    }
+                    title={thread.hasPendingApproval ? "Needs input / approval" : thread.status}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-foreground">
@@ -1770,7 +2187,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           unpinThreadSpot(thread.key);
                         }}
                         className="rounded p-0.5 text-primary hover:bg-accent"
-                        title="Unpin position"
+                        title="Reset canvas position"
                       >
                         <PinOffIcon className="size-3" />
                       </button>
@@ -1789,9 +2206,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   </div>
                 </div>
 
-                {/* Bottom metadata row */}
+                {/* Bottom metadata row (with optional label badges & T3 pin indicator) */}
                 <div className="flex items-center justify-between gap-1.5 text-[10px] text-muted-foreground">
-                  <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1">
                     {providerEntry ? (
                       <span className="inline-flex size-4 shrink-0 items-center justify-center">
                         <ProviderInstanceIcon
@@ -1810,8 +2227,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       {thread.environmentLabel}
                     </span>
                     <span className="truncate">{thread.projectName}</span>
+                    {cardLabels.slice(0, 1).map((lbl) => (
+                      <span
+                        key={lbl.id}
+                        className="shrink-0 rounded-full border px-1.5 py-0 text-[8.5px] font-medium"
+                        style={getLabelBadgeStyle(lbl.color)}
+                      >
+                        {lbl.name}
+                      </span>
+                    ))}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
+                    {thread.pinned ? (
+                      <PinIcon className="size-2.5 text-amber-400" />
+                    ) : null}
                     {grp ? (
                       <span
                         className="size-2 rounded-full"
@@ -1828,9 +2257,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         {linkCount}
                       </span>
                     ) : null}
-                    {thread.branch ? (
-                      <GitBranchIcon className="size-2.5 opacity-60" />
-                    ) : null}
+                    {thread.branch ? <GitBranchIcon className="size-2.5 opacity-60" /> : null}
                     <span className="font-mono text-[9.5px] opacity-75">
                       {formatRelativeShort(thread.updatedAtMs)}
                     </span>
@@ -1995,20 +2422,32 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         {layout.nodes.length === 0 ? (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
             <p className="text-sm font-medium text-muted-foreground">
-              {persisted.scope === "live"
-                ? "No active threads right now"
-                : "No matching threads on canvas"}
+              {liveOnly
+                ? "No live threads right now"
+                : "No threads match the active canvas filters"}
             </p>
             <div className="pointer-events-auto flex items-center gap-2">
-              {persisted.scope === "live" ? (
+              {liveOnly ? (
                 <button
                   type="button"
-                  onClick={() => updatePersisted((prev) => ({ ...prev, scope: "24h" }))}
+                  onClick={() => setLiveOnly(false)}
                   className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
                 >
-                  Show last 24 hours
+                  Show filtered threads
                 </button>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCanvasSyncSidebarFilters(false);
+                    resetCanvasFilters();
+                    setCanvasFilter("timeWindow", "all");
+                  }}
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                >
+                  Show all threads
+                </button>
+              )}
               {defaultProjectTarget ? (
                 <button
                   type="button"
@@ -2301,176 +2740,559 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      {/* Floating Right-Click Context Menu */}
-      {contextMenu ? (
-        <div
-          data-canvas-interactive
-          className="fixed z-50 w-64 rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
-          style={{
-            left: Math.min(window.innerWidth - 270, contextMenu.clientX),
-            top: Math.min(window.innerHeight - 320, contextMenu.clientY),
-          }}
-        >
-          {contextMenu.kind === "card" && contextThread ? (
-            <>
-              <div className="truncate px-2 py-1 text-[10px] font-semibold text-muted-foreground">
-                {contextThread.title}
-              </div>
-              <button
-                type="button"
-                onClick={() => openThreadInQuickView(contextThread)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <Maximize2Icon className="size-3.5 text-muted-foreground" />
-                Open Quick View (Enter)
-              </button>
-              <button
-                type="button"
-                onClick={() => openThreadFull(contextThread)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <ArrowUpRightIcon className="size-3.5 text-muted-foreground" />
-                Open Full Thread (o)
-              </button>
-              <div className="my-1 h-px bg-border/60" />
-              <button
-                type="button"
-                onClick={() => branchFromThread(contextThread, true)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <PlusIcon className="size-3.5 text-sky-400" />
-                New linked thread (w/ context)
-              </button>
-              <button
-                type="button"
-                onClick={() => branchFromThread(contextThread, false)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <PlusIcon className="size-3.5 text-muted-foreground" />
-                New linked thread (fresh)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setContextMenu(null);
-                  setConnectFromKey(contextThread.key);
-                  setHintMode(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <Link2Icon className="size-3.5 text-violet-400" />
-                Link to existing thread… (c)
-              </button>
-              {activePinnedSpots[contextThread.key] ? (
+      {/* Floating Right-Click Context Menu (Canvas actions on TOP + full Sidebar parity below!) */}
+      {contextMenu ? (() => {
+        const menuLeft = Math.min(window.innerWidth - 276, Math.max(8, contextMenu.clientX));
+        const menuTop = Math.min(window.innerHeight - 260, Math.max(8, contextMenu.clientY));
+        const maxHeight = Math.max(220, window.innerHeight - menuTop - 12);
+        const ct = contextThread;
+        const realRef =
+          ct && !ct.isDemo
+            ? scopeThreadRef(ct.environmentId as EnvironmentId, ct.id as ThreadId)
+            : null;
+        const ctGroupId = ct ? groupOfThread.get(ct.key) ?? null : null;
+        const ctLabels = ct ? threadLabels[ct.key] ?? [] : [];
+
+        return (
+          <div
+            data-canvas-interactive
+            className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
+            style={{ left: menuLeft, top: menuTop, maxHeight }}
+          >
+            {contextMenu.kind === "card" && ct ? (
+              <>
+                <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+                  {ct.title}
+                </div>
+
+                {/* Top Section: Canvas & Hub-and-Spoke Linking (kept right at top!) */}
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => openThreadInQuickView(ct)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                    Open Quick View (Enter)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openThreadFull(ct)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ArrowUpRightIcon className="size-3.5 text-muted-foreground" />
+                    Open Full Thread (o)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => branchFromThread(ct, true)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PlusIcon className="size-3.5 text-sky-400" />
+                    New linked thread (w/ context)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => branchFromThread(ct, false)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PlusIcon className="size-3.5 text-muted-foreground" />
+                    New linked thread (fresh)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setConnectFromKey(ct.key);
+                      setHintMode(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <Link2Icon className="size-3.5 text-violet-400" />
+                    Link to existing thread… (c)
+                  </button>
+                  {activePinnedSpots[ct.key] ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unpinThreadSpot(ct.key);
+                        setContextMenu(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                    >
+                      <PinOffIcon className="size-3.5 text-muted-foreground" />
+                      Reset canvas position
+                    </button>
+                  ) : null}
+                </div>
+
+                {/* Section 2: Window & Triage (full sidebar parity) */}
+                <div className="border-t border-border/60 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openThreadFull(ct, true);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PanelTopIcon className="size-3.5 text-muted-foreground" />
+                    Open in Tab
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) void openThreadPopout(realRef);
+                      else flash("Pop out window (real threads on desktop)");
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ExternalLinkIcon className="size-3.5 text-muted-foreground" />
+                    Pop out into window
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) {
+                        void (ct.pinned ? unpinThread(realRef) : pinThread(realRef));
+                      }
+                      togglePinOverride(ct.key, ct.pinned);
+                      flash(ct.pinned ? "Unpinned thread" : "Pinned thread");
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PinIcon className="size-3.5 text-muted-foreground" />
+                    {ct.pinned ? "Unpin thread" : "Pin thread"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) {
+                        void (
+                          ct.status === "settled"
+                            ? unsettleThread(realRef)
+                            : settleThread(realRef)
+                        );
+                      } else {
+                        cycleDemoThreadStatus(ct.key);
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <CheckCircle2Icon className="size-3.5 text-muted-foreground" />
+                    {ct.status === "settled" ? "Unsettle thread" : "Settle thread"}
+                  </button>
+                  <div className="flex items-center gap-1 px-2 py-1">
+                    <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="text-muted-foreground">Snooze:</span>
+                    {(
+                      [
+                        ["1h", 60 * 60_000],
+                        ["3h", 3 * 60 * 60_000],
+                        ["1d", 24 * 60 * 60_000],
+                      ] as const
+                    ).map(([lbl, ms]) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() => {
+                          if (realRef) {
+                            void snoozeThread(realRef, new Date(Date.now() + ms).toISOString());
+                            flash(`Snoozed for ${lbl}`);
+                          }
+                          setContextMenu(null);
+                        }}
+                        className="rounded bg-muted/70 px-1.5 py-0.5 text-[10px] hover:bg-accent"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Section 3: Move to Group & Labels */}
+                <div className="border-t border-border/60 py-1">
+                  <div className="px-2 pt-1 pb-1">
+                    <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Move to group
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {hierarchicalGroupOptions.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            assignThreadToGroup(ct.key, g.id);
+                            setContextMenu(null);
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]",
+                            ctGroupId === g.id
+                              ? "bg-primary/20 text-primary ring-1 ring-primary/50"
+                              : "bg-muted/70 text-foreground/80 hover:bg-accent",
+                          )}
+                        >
+                          <span
+                            className="size-1.5 rounded-full"
+                            style={{ backgroundColor: g.dotColor }}
+                          />
+                          {g.label}
+                        </button>
+                      ))}
+                      {ctGroupId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            assignThreadToGroup(ct.key, null);
+                            setContextMenu(null);
+                          }}
+                          className="rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent"
+                        >
+                          Ungroup
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {labels.length > 0 ? (
+                    <div className="px-2 pt-1 pb-1">
+                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Labels
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {labels.map((lbl) => {
+                          const active = ctLabels.includes(lbl.id);
+                          return (
+                            <button
+                              key={lbl.id}
+                              type="button"
+                              onClick={() => toggleThreadLabel(ct.key, lbl.id)}
+                              className={cn(
+                                "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                                active
+                                  ? "ring-1 ring-foreground/50"
+                                  : "opacity-55 hover:opacity-90",
+                              )}
+                              style={{ backgroundColor: `${lbl.color}25`, color: lbl.color }}
+                            >
+                              {lbl.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Section 4: Thread Management */}
+                <div className="border-t border-border/60 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenameModal({
+                        threadKey: ct.key,
+                        environmentId: ct.environmentId,
+                        threadId: ct.id,
+                        isDemo: Boolean(ct.isDemo),
+                        value: ct.title,
+                      });
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PencilIcon className="size-3.5 text-muted-foreground" />
+                    Rename thread
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) {
+                        void regenerateThreadTitle({
+                          environmentId: realRef.environmentId,
+                          input: { threadId: realRef.threadId },
+                        });
+                        flash("Regenerating title…");
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <RefreshCwIcon className="size-3.5 text-muted-foreground" />
+                    Regenerate title
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) {
+                        void markThreadUnread(realRef);
+                        flash("Marked unread");
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <MailOpenIcon className="size-3.5 text-muted-foreground" />
+                    Mark unread
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) openThreadWorkspaceDialog(realRef, "project-directory");
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <FolderInputIcon className="size-3.5 text-muted-foreground" />
+                    Move to project…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) openThreadHandoffDialog(realRef);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ArrowRightLeftIcon className="size-3.5 text-muted-foreground" />
+                    Continue on another machine…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      editCanvasFilter("environmentIds", [ct.environmentId]);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <FilterIcon className="size-3.5 text-muted-foreground" />
+                    Filter by {ct.environmentLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) {
+                        void setThreadAutoSettle(realRef, false);
+                        flash("Disabled auto-settle");
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ClockIcon className="size-3.5 text-muted-foreground" />
+                    Disable auto-settle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(ct.id);
+                      flash("Copied thread ID");
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <CopyIcon className="size-3.5 text-muted-foreground" />
+                    Copy thread ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const link = `${window.location.origin}/#/${ct.environmentId}/${ct.id}`;
+                      void navigator.clipboard?.writeText(link);
+                      flash("Copied thread link");
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ExternalLinkIcon className="size-3.5 text-muted-foreground" />
+                    Copy thread link
+                  </button>
+                </div>
+
+                {/* Section 5: Archive & Delete */}
+                <div className="border-t border-border/60 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef) void archiveThread(realRef);
+                      else cycleDemoThreadStatus(ct.key);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ArchiveIcon className="size-3.5 text-muted-foreground" />
+                    Archive thread
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (realRef && window.confirm(`Delete "${ct.title}"?`)) {
+                        void deleteThread(realRef);
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-destructive hover:bg-destructive/15"
+                  >
+                    <Trash2Icon className="size-3.5" />
+                    Delete
+                  </button>
+                </div>
+              </>
+            ) : contextMenu.kind === "frame" && contextFrame ? (
+              <>
+                <div className="truncate px-2 py-1 text-[10px] font-semibold text-muted-foreground">
+                  {contextFrame.title}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    unpinThreadSpot(contextThread.key);
+                    setContextMenu(null);
+                    launchFromFrame(contextFrame);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <PlusIcon className="size-3.5 text-primary" />
+                  New thread in {contextFrame.title}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleFrameCollapsed(contextFrame.id);
                     setContextMenu(null);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
-                  <PinOffIcon className="size-3.5 text-muted-foreground" />
-                  Reset pinned position
+                  <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+                  {contextFrame.collapsed ? "Expand frame" : "Collapse frame"}
                 </button>
-              ) : null}
-            </>
-          ) : contextMenu.kind === "frame" && contextFrame ? (
-            <>
-              <div className="truncate px-2 py-1 text-[10px] font-semibold text-muted-foreground">
-                {contextFrame.title}
-              </div>
+              </>
+            ) : (
+              <>
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  New thread here
+                </div>
+                <input
+                  type="text"
+                  value={ctxProjectFilter}
+                  onChange={(e) => setCtxProjectFilter(e.target.value)}
+                  placeholder="Filter machine / project…"
+                  autoFocus
+                  className="mb-1.5 h-7 w-full rounded-md border border-border bg-background px-2 text-[11px] outline-none focus:border-ring"
+                />
+                <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                  {filteredProjectsByEnv.map((env) =>
+                    env.projects.map((p) => (
+                      <button
+                        key={`${env.environmentId}:${p.id}`}
+                        type="button"
+                        onClick={() =>
+                          void launchDraftInQuickView({
+                            environmentId: env.environmentId,
+                            projectId: p.id,
+                            environmentLabel: env.label,
+                            projectName: p.title,
+                            spawnPoint: contextMenu.worldPoint,
+                          })
+                        }
+                        className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent"
+                      >
+                        <span className="truncate font-medium">{p.title}</span>
+                        <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
+                          {env.label}
+                        </span>
+                      </button>
+                    )),
+                  )}
+                </div>
+                <div className="my-1.5 h-px bg-border/60" />
+                <button
+                  type="button"
+                  onClick={() => addStickyNote(contextMenu.worldPoint)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <StickyNoteIcon className="size-3.5 text-amber-400" />
+                  Add sticky note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addWebPreview(contextMenu.worldPoint)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <GlobeIcon className="size-3.5 text-sky-400" />
+                  Add web preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    fitView();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                  Fit canvas (F)
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })() : null}
+
+      {/* Inline Rename Thread Modal */}
+      {renameModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setRenameModal(null);
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = renameModal.value.trim();
+              if (!trimmed) return;
+              if (!renameModal.isDemo) {
+                void updateThreadMetadata({
+                  environmentId: renameModal.environmentId as EnvironmentId,
+                  input: {
+                    threadId: renameModal.threadId as ThreadId,
+                    title: trimmed,
+                  },
+                });
+                flash(`Renamed to "${trimmed}"`);
+              }
+              setRenameModal(null);
+            }}
+            className="w-full max-w-sm rounded-xl border border-border bg-popover p-4 shadow-2xl"
+          >
+            <div className="mb-2 text-xs font-semibold text-foreground">Rename thread</div>
+            <input
+              type="text"
+              value={renameModal.value}
+              onChange={(e) =>
+                setRenameModal((prev) => (prev ? { ...prev, value: e.target.value } : prev))
+              }
+              autoFocus
+              className="mb-3 h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-ring"
+            />
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setContextMenu(null);
-                  launchFromFrame(contextFrame);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                onClick={() => setRenameModal(null)}
+                className="rounded-md border border-border px-3 py-1 text-xs hover:bg-accent"
               >
-                <PlusIcon className="size-3.5 text-primary" />
-                New thread in {contextFrame.title}
+                Cancel
               </button>
               <button
-                type="button"
-                onClick={() => {
-                  toggleFrameCollapsed(contextFrame.id);
-                  setContextMenu(null);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                type="submit"
+                className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:opacity-92"
               >
-                <ChevronDownIcon className="size-3.5 text-muted-foreground" />
-                {contextFrame.collapsed ? "Expand frame" : "Collapse frame"}
+                Save
               </button>
-            </>
-          ) : (
-            <>
-              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                New thread here
-              </div>
-              <input
-                type="text"
-                value={ctxProjectFilter}
-                onChange={(e) => setCtxProjectFilter(e.target.value)}
-                placeholder="Filter machine / project…"
-                autoFocus
-                className="mb-1.5 h-7 w-full rounded-md border border-border bg-background px-2 text-[11px] outline-none focus:border-ring"
-              />
-              <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                {filteredProjectsByEnv.map((env) =>
-                  env.projects.map((p) => (
-                    <button
-                      key={`${env.environmentId}:${p.id}`}
-                      type="button"
-                      onClick={() =>
-                        void launchDraftInQuickView({
-                          environmentId: env.environmentId,
-                          projectId: p.id,
-                          environmentLabel: env.label,
-                          projectName: p.title,
-                          spawnPoint: contextMenu.worldPoint,
-                        })
-                      }
-                      className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent"
-                    >
-                      <span className="truncate font-medium">{p.title}</span>
-                      <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
-                        {env.label}
-                      </span>
-                    </button>
-                  )),
-                )}
-              </div>
-              <div className="my-1.5 h-px bg-border/60" />
-              <button
-                type="button"
-                onClick={() => addStickyNote(contextMenu.worldPoint)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <StickyNoteIcon className="size-3.5 text-amber-400" />
-                Add sticky note
-              </button>
-              <button
-                type="button"
-                onClick={() => addWebPreview(contextMenu.worldPoint)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <GlobeIcon className="size-3.5 text-sky-400" />
-                Add web preview
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setContextMenu(null);
-                  fitView();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-              >
-                <Maximize2Icon className="size-3.5 text-muted-foreground" />
-                Fit canvas (F)
-              </button>
-            </>
-          )}
+            </div>
+          </form>
         </div>
       ) : null}
 
@@ -2519,9 +3341,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   title="Assign thread to Group"
                 >
                   <option value="">Group: None</option>
-                  {groups.map((g) => (
+                  {hierarchicalGroupOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      Group: {g.name}
+                      Group: {g.label}
                     </option>
                   ))}
                 </select>
@@ -2542,7 +3364,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => setQuickView(null)}
                   className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title="Close Quick View"
+                  title="Close Quick View (Esc)"
                 >
                   <XIcon className="size-4" />
                 </button>
