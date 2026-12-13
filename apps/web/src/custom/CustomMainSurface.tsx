@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 
+import { CustomCanvasView } from "./CustomCanvasView";
 import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
 import { CustomSpaceView } from "./CustomSpaceView";
@@ -27,6 +28,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "feed") {
     return <CustomFeedView />;
+  }
+
+  if (activeSurface.kind === "canvas") {
+    return <CustomCanvasView>{children}</CustomCanvasView>;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

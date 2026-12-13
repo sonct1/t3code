@@ -10,6 +10,7 @@ import {
   Maximize2Icon,
   Minimize2Icon,
   MonitorIcon,
+  NetworkIcon,
   Rows3Icon,
 } from "lucide-react";
 
@@ -65,6 +66,7 @@ export function CustomOuterShell() {
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
   const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
+  const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
@@ -167,6 +169,10 @@ export function CustomOuterShell() {
           return;
         }
         if (activeSurface.kind !== "chat") {
+          const targetEl = e.target as HTMLElement | null;
+          if (targetEl?.closest('[aria-label="Quick view"]')) {
+            return;
+          }
           e.preventDefault();
           closeSurface();
           return;
@@ -198,6 +204,10 @@ export function CustomOuterShell() {
         e.preventDefault();
         if (activeSurface.kind === "feed") closeSurface();
         else openFeed();
+      } else if (lower === "c") {
+        e.preventDefault();
+        if (activeSurface.kind === "canvas") closeSurface();
+        else openCanvas();
       } else if (lower === "b") {
         e.preventDefault();
         setMissionControlOpen(!missionControlOpen);
@@ -263,6 +273,7 @@ export function CustomOuterShell() {
     setMissionControlOpen,
     openHome,
     openFeed,
+    openCanvas,
     closeSurface,
     openGroupContextPicker,
     closeGroupContextPicker,
@@ -414,6 +425,22 @@ export function CustomOuterShell() {
             >
               <Rows3Icon className="size-3.5 sm:size-3" />
               Feed
+            </button>
+
+            {/* Canvas button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
+                activeSurface.kind === "canvas"
+                  ? "bg-foreground/12 text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              title="Fleet Canvas (Alt+C)"
+            >
+              <NetworkIcon className="size-3.5 sm:size-3" />
+              Canvas
             </button>
 
             {/* Attach Group Context button */}

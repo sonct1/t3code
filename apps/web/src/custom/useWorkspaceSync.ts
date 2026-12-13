@@ -131,6 +131,7 @@ export function useWorkspaceSync(): void {
         state.labels !== prev.labels ||
         state.threadLabels !== prev.threadLabels ||
         state.parentByThreadKey !== prev.parentByThreadKey ||
+        state.threadLinks !== prev.threadLinks ||
         state.groupNotes !== prev.groupNotes ||
         state.savedLenses !== prev.savedLenses ||
         state.feedSavedLenses !== prev.feedSavedLenses ||

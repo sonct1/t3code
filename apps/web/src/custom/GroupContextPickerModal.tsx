@@ -73,7 +73,8 @@ export function GroupContextPickerModal() {
   const [copied, setCopied] = useState(false);
 
   const activeTarget = useMemo(() => parseComposerTarget(location.pathname), [location.pathname]);
-  const hasLiveComposer = activeSurface.kind === "chat" && activeTarget !== null;
+  const hasLiveComposer =
+    (activeSurface.kind === "chat" || activeSurface.kind === "canvas") && activeTarget !== null;
 
   useEffect(() => {
     if (!isOpen) return;

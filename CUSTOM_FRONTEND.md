@@ -31,6 +31,7 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 ### Deliberate Tab Bar, Home, Agent Feed, Spaces, Group Context, Board & Zen Mode
 - **Home Surface (`Alt+H`)**: High-signal landing view with a configurable window (default `24h`), inline **Needs you** cards (live Approve/Decline and Question option chips via T3 session commands), **Moving now**, **Ready for review** (with 1-click `✓ Settle` / `Archive`), **Active Spaces**, and a bottom **Stale-idle sweep** strip.
 - **Agent Feed (`Alt+F`)**: Mobile-first & desktop swipeable card feed (**horizontal `←`/`→` swipe** for cards, free vertical scroll inside each card, **`Show more`** full-thread expansion, real provider icons on **`Open ↗`**, top-right **`⋮`** thread actions menu, **`+ New`** button, collapsible full multi-select filters + **custom saved Feed lenses**, and inline reply bar).
+- **Fleet Canvas (`Alt+C`)**: Infinite pan/zoom workspace canvas with **Groups**, **Projects**, and **Machines** frame modes, **Quick View** inline native thread & draft composer (full agent, model, machine, project, worktree, and Group picker), **`+ New thread` (`n`)** & right-click creation, **`+` spoke branching** (with optional `<t3_context>` carry-over), synced **conceptual links** (`c`), sticky notes, sandboxed web previews, off-canvas shelf, and full keyboard navigation (`←↑↓→`/`hjkl` spatial jump, `Tab` linked neighbors, `g` jump hints).
 - **Group → Space Overview**: Click any Group's grid icon (or Home Space tile) for a dedicated canvas with editable scratchpad, subgroup tabs, group-scoped **Needs you** cards, parent/child thread tree, **`+ New in Group`**, **`+ New w/ Context`**, and **`Copy Ref`**.
 - **Attach Group Context (`Alt+G`)**: From any thread or draft composer, inject a Group's active threads (and optional scratchpad note) as native `<t3_context kind="thread">` chips in one click.
 - **Deliberate Tab Bar (`CustomTabBar`)**: Regular sidebar clicks navigate normally without cluttering the bar. Open tabs deliberately via **`+ Pin tab`**, `Ctrl+Click` / middle-click on a thread, hover tab icon, or right-click **Open in Tab**.
@@ -43,7 +44,8 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 |---|---|
 | `Alt+H` | Toggle Home surface |
 | `Alt+F` | Toggle Agent Feed (`←`/`→` or `k`/`j` cards, `e` Settle, `a` Archive, `o` Open, `r` Reply) |
-| `Alt+G` | Open Attach Group Context picker (works inside composer) |
+| `Alt+C` | Toggle Fleet Canvas (`←↑↓→`/`hjkl` spatial jump, `Tab` linked threads, `g` jump hints, `Enter` Quick View, `n` new, `+`/`b` branch, `c` link) |
+| `Alt+G` | Open Attach Group Context picker (works inside composer & Canvas Quick View) |
 | `Alt+B` | Toggle Mission Control / Kanban Board |
 | `Alt+Z` | Toggle True Zen Mode |
 | `Alt+N` | Jump to next thread waiting for approval/input |

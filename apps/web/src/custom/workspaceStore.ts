@@ -15,6 +15,8 @@ import type {
   CustomSidebarMode,
   CustomSurface,
   CustomThreadItem,
+  CustomThreadLink,
+  CustomThreadLinkKind,
   CustomThreadStatus,
   FeedPresetTab,
   HomeWindow,
@@ -81,6 +83,7 @@ interface CustomWorkspaceState {
   labels: CustomLabel[];
   threadLabels: Record<string, string[]>;
   parentByThreadKey: Record<string, string>;
+  threadLinks: CustomThreadLink[];
   collapsedParents: Record<string, boolean>;
   collapsedSections: Record<string, boolean>;
   pinnedOverrides: Record<string, boolean>;
@@ -94,6 +97,7 @@ interface CustomWorkspaceState {
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
   openFeed: () => void;
+  openCanvas: () => void;
   openSpace: (groupId: string) => void;
   closeSurface: () => void;
   setHomeWindow: (window: HomeWindow) => void;
@@ -151,6 +155,14 @@ interface CustomWorkspaceState {
   toggleThreadLabel: (threadKey: string, labelId: string) => void;
 
   setThreadParent: (childKey: string, parentKey: string | null) => void;
+  addThreadLink: (
+    fromKey: string,
+    toKey: string,
+    kind: CustomThreadLinkKind,
+    label?: string,
+  ) => void;
+  removeThreadLink: (linkId: string) => void;
+  removeThreadLinksBetween: (keyA: string, keyB: string) => void;
   toggleParentCollapsed: (parentKey: string) => void;
   toggleSectionCollapsed: (sectionKey: string) => void;
   setAllSectionsCollapsed: (keys: string[], collapsed: boolean) => void;
@@ -198,6 +210,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       labels: INITIAL_CUSTOM_LABELS,
       threadLabels: INITIAL_THREAD_LABELS,
       parentByThreadKey: {},
+      threadLinks: [],
       collapsedParents: {},
       collapsedSections: {},
       pinnedOverrides: {},
@@ -283,6 +296,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setActiveSurface: (activeSurface) => set({ activeSurface }),
       openHome: () => set({ activeSurface: { kind: "home" }, missionControlOpen: false }),
       openFeed: () => set({ activeSurface: { kind: "feed" }, missionControlOpen: false }),
+      openCanvas: () => set({ activeSurface: { kind: "canvas" }, missionControlOpen: false }),
       openSpace: (groupId) =>
         set({ activeSurface: { kind: "space", groupId }, missionControlOpen: false }),
       closeSurface: () => set({ activeSurface: { kind: "chat" } }),
@@ -532,6 +546,44 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           return { parentByThreadKey: next };
         }),
 
+      addThreadLink: (fromKey, toKey, kind, label) =>
+        set((state) => {
+          if (!fromKey || !toKey || fromKey === toKey) return state;
+          const exists = state.threadLinks.some((l) =>
+            kind === "related"
+              ? (l.fromKey === fromKey && l.toKey === toKey) ||
+                (l.fromKey === toKey && l.toKey === fromKey)
+              : l.fromKey === fromKey && l.toKey === toKey && l.kind === kind,
+          );
+          if (exists) return state;
+          const trimmed = label?.trim();
+          const link: CustomThreadLink = {
+            id: `lnk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            fromKey,
+            toKey,
+            kind,
+            ...(trimmed ? { label: trimmed } : {}),
+            createdAtMs: Date.now(),
+          };
+          return { threadLinks: [...state.threadLinks, link] };
+        }),
+
+      removeThreadLink: (linkId) =>
+        set((state) => ({
+          threadLinks: state.threadLinks.filter((l) => l.id !== linkId),
+        })),
+
+      removeThreadLinksBetween: (keyA, keyB) =>
+        set((state) => ({
+          threadLinks: state.threadLinks.filter(
+            (l) =>
+              !(
+                (l.fromKey === keyA && l.toKey === keyB) ||
+                (l.fromKey === keyB && l.toKey === keyA)
+              ),
+          ),
+        })),
+
       toggleParentCollapsed: (parentKey) =>
         set((state) => ({
           collapsedParents: {
@@ -645,6 +697,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             labels: s.labels,
             threadLabels: s.threadLabels,
             parentByThreadKey: s.parentByThreadKey,
+            threadLinks: s.threadLinks,
             pinnedOverrides: s.pinnedOverrides,
           },
           null,
@@ -660,6 +713,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             labels: Array.isArray(parsed.labels) ? parsed.labels : state.labels,
             threadLabels: parsed.threadLabels ?? state.threadLabels,
             parentByThreadKey: parsed.parentByThreadKey ?? state.parentByThreadKey,
+            threadLinks: Array.isArray(parsed.threadLinks) ? parsed.threadLinks : state.threadLinks,
             pinnedOverrides: parsed.pinnedOverrides ?? state.pinnedOverrides,
           }));
           return true;
@@ -716,6 +770,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           ...persisted,
           filters: normalizeFilters(persisted.filters ?? currentState.filters),
           savedLenses: mergedLenses,
+          threadLinks: Array.isArray(persisted.threadLinks) ? persisted.threadLinks : [],
         };
       },
       partialize: (state) => ({
@@ -725,6 +780,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         labels: state.labels,
         threadLabels: state.threadLabels,
         parentByThreadKey: state.parentByThreadKey,
+        threadLinks: state.threadLinks,
         collapsedParents: state.collapsedParents,
         collapsedSections: state.collapsedSections,
         openTabKeys: state.openTabKeys,

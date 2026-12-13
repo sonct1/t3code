@@ -35,6 +35,7 @@ import {
   LayoutGridIcon,
   MonitorIcon,
   MoreHorizontalIcon,
+  NetworkIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
@@ -206,6 +207,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     activeSurface,
     openHome,
     openFeed,
+    openCanvas,
     openSpace,
     closeSurface,
     openGroupContextPicker,
@@ -1226,6 +1228,24 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           >
             <Rows3Icon className="size-3" />
             Feed
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeSurface.kind === "canvas") closeSurface();
+              else openCanvas();
+              closeMobileIfOpen();
+            }}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors",
+              activeSurface.kind === "canvas"
+                ? "border-border bg-foreground/10 text-foreground"
+                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
+            )}
+            title="Fleet Canvas (Alt+C)"
+          >
+            <NetworkIcon className="size-3" />
+            Canvas
           </button>
           <button
             type="button"

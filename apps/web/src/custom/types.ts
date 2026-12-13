@@ -8,7 +8,19 @@ export type CustomSurface =
   | { kind: "chat" }
   | { kind: "home" }
   | { kind: "feed" }
+  | { kind: "canvas" }
   | { kind: "space"; groupId: string };
+
+export type CustomThreadLinkKind = "branch" | "related";
+
+export interface CustomThreadLink {
+  id: string;
+  fromKey: string; // `${environmentId}:${threadId}`
+  toKey: string; // `${environmentId}:${threadId}`
+  kind: CustomThreadLinkKind;
+  label?: string;
+  createdAtMs: number;
+}
 
 export interface CustomEnvironmentItem {
   id: string;
