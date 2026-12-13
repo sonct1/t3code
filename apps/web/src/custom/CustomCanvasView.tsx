@@ -10,7 +10,9 @@ import {
   ArrowUpRightIcon,
   BellOffIcon,
   BotIcon,
+  BoxSelectIcon,
   CheckCircle2Icon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -21,6 +23,7 @@ import {
   FolderInputIcon,
   GitBranchIcon,
   GlobeIcon,
+  HandIcon,
   KeyboardIcon,
   LayersIcon,
   Link2Icon,
@@ -28,6 +31,7 @@ import {
   Maximize2Icon,
   MinusIcon,
   MonitorIcon,
+  PaletteIcon,
   PanelTopIcon,
   PencilIcon,
   PinIcon,
@@ -36,6 +40,7 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SparklesIcon,
   StickyNoteIcon,
   Trash2Icon,
   Unlink2Icon,
@@ -64,6 +69,7 @@ import {
   CARD_H,
   CARD_W,
   type Point,
+  type Rect,
   type SpatialDirection,
   buildJumpHintMap,
   computeCanvasLayout,
@@ -71,8 +77,11 @@ import {
   findSpatialNeighbor,
   getLinkedNeighbors,
   loadCanvasState,
+  pointInRect,
+  rectsIntersect,
   saveCanvasState,
 } from "./canvasLayout";
+import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
   expandGroupFilterIds,
@@ -179,7 +188,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const threadLinks = useCustomWorkspaceStore((s) => s.threadLinks);
   const addThreadLink = useCustomWorkspaceStore((s) => s.addThreadLink);
   const removeThreadLink = useCustomWorkspaceStore((s) => s.removeThreadLink);
+  const createGroup = useCustomWorkspaceStore((s) => s.createGroup);
+  const updateGroupAppearance = useCustomWorkspaceStore((s) => s.updateGroupAppearance);
   const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
+  const assignThreadsToGroup = useCustomWorkspaceStore((s) => s.assignThreadsToGroup);
   const toggleThreadLabel = useCustomWorkspaceStore((s) => s.toggleThreadLabel);
   const togglePinOverride = useCustomWorkspaceStore((s) => s.togglePinOverride);
   const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
@@ -223,6 +235,26 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     isDemo: boolean;
     value: string;
   } | null>(null);
+
+  // Spatial multi-select, marquee lasso, cross-frame drag-and-drop, and Assemble Group modal
+  const [pointerTool, setPointerTool] = useState<"pan" | "select">("pan");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [marqueeWorldRect, setMarqueeWorldRect] = useState<Rect | null>(null);
+  const [draggingThreadKeys, setDraggingThreadKeys] = useState<string[]>([]);
+  const [hoverDropFrameId, setHoverDropFrameId] = useState<string | null>(null);
+  const [hoverNewGroupDrop, setHoverNewGroupDrop] = useState(false);
+  const [moveSelectionDropdownOpen, setMoveSelectionDropdownOpen] = useState(false);
+  const [groupModal, setGroupModal] = useState<{
+    mode: "create" | "edit";
+    editGroupId?: string;
+    threadKeys: string[];
+    name: string;
+    color: string;
+    icon: string;
+    parentGroupId: string;
+  } | null>(null);
+  const newGroupDropRef = useRef<HTMLDivElement | null>(null);
+  const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
   const flash = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -790,11 +822,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [updatePersisted],
   );
 
-  const unpinThreadSpot = useCallback(
-    (threadKey: string) => {
+  const pinThreadsToSpots = useCallback(
+    (updates: Record<string, Point>) => {
+      updatePersisted((prev) => ({
+        ...prev,
+        pinnedSpots: {
+          ...prev.pinnedSpots,
+          [prev.mode]: {
+            ...prev.pinnedSpots[prev.mode],
+            ...updates,
+          },
+        },
+      }));
+    },
+    [updatePersisted],
+  );
+
+  const unpinThreadSpots = useCallback(
+    (threadKeys: readonly string[]) => {
       updatePersisted((prev) => {
         const nextModeSpots = { ...prev.pinnedSpots[prev.mode] };
-        delete nextModeSpots[threadKey];
+        for (const k of threadKeys) delete nextModeSpots[k];
         return {
           ...prev,
           pinnedSpots: {
@@ -807,22 +855,128 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [updatePersisted],
   );
 
-  // Panning & wheel zooming
+  const unpinThreadSpot = useCallback(
+    (threadKey: string) => unpinThreadSpots([threadKey]),
+    [unpinThreadSpots],
+  );
+
+  const openAssembleGroupModal = useCallback(
+    (keys: readonly string[]) => {
+      const unique = [...new Set(keys)];
+      const nextColor =
+        GROUP_COLOR_SWATCHES[groups.length % GROUP_COLOR_SWATCHES.length] ?? "#0284c7";
+      setContextMenu(null);
+      setPlusMenu(null);
+      setMoveSelectionDropdownOpen(false);
+      setGroupModal({
+        mode: "create",
+        threadKeys: unique,
+        name: "",
+        color: nextColor,
+        icon: "layers",
+        parentGroupId: "",
+      });
+    },
+    [groups.length],
+  );
+
+  const openEditGroupModal = useCallback(
+    (groupId: string) => {
+      const grp = groups.find((g) => g.id === groupId);
+      if (!grp) return;
+      setContextMenu(null);
+      setGroupModal({
+        mode: "edit",
+        editGroupId: grp.id,
+        threadKeys: grp.memberThreadKeys,
+        name: grp.name,
+        color: grp.color,
+        icon: grp.icon ?? "layers",
+        parentGroupId: grp.parentGroupId ?? "",
+      });
+    },
+    [groups],
+  );
+
+  const moveThreadsToGroupAndSnap = useCallback(
+    (keys: readonly string[], targetGroupId: string | null, label?: string) => {
+      const unique = [...new Set(keys)];
+      if (unique.length === 0) return;
+      assignThreadsToGroup(unique, targetGroupId);
+      // Clear loose pins in groups mode so moved cards arrange cleanly inside their target Group frame
+      updatePersisted((prev) => {
+        const nextGroupSpots = { ...prev.pinnedSpots.groups };
+        for (const k of unique) delete nextGroupSpots[k];
+        return {
+          ...prev,
+          pinnedSpots: { ...prev.pinnedSpots, groups: nextGroupSpots },
+        };
+      });
+      setSelectedKeys([]);
+      setMoveSelectionDropdownOpen(false);
+      setContextMenu(null);
+      const targetName =
+        label ??
+        (targetGroupId
+          ? groups.find((g) => g.id === targetGroupId)?.name ?? "Group"
+          : "Ungrouped");
+      flash(`Moved ${unique.length} ${unique.length === 1 ? "thread" : "threads"} → ${targetName}`);
+    },
+    [assignThreadsToGroup, updatePersisted, groups, flash],
+  );
+
+  const interlinkThreadsHubSpoke = useCallback(
+    (keys: readonly string[]) => {
+      const unique = [...new Set(keys)];
+      if (unique.length < 2) return;
+      const hub = unique[0]!;
+      for (let i = 1; i < unique.length; i++) {
+        addThreadLink(hub, unique[i]!, "related");
+      }
+      setContextMenu(null);
+      flash(`Linked ${unique.length} threads in hub-and-spoke`);
+    },
+    [addThreadLink, flash],
+  );
+
+  // Panning, marquee box selection, multi-card drag-and-drop across frames, & wheel zooming
   const dragRef = useRef<
     | { kind: "pan"; startX: number; startY: number; origX: number; origY: number }
     | {
+        kind: "marquee";
+        startWorldX: number;
+        startWorldY: number;
+        additive: boolean;
+        baseSelection: string[];
+      }
+    | {
         kind: "node";
         threadKey: string;
+        dragKeys: string[];
+        originFrameId: string;
+        origPositions: Record<string, Point>;
+        wasPinned: Record<string, boolean>;
         startX: number;
         startY: number;
-        origX: number;
-        origY: number;
         moved: boolean;
       }
     | { kind: "note"; id: string; startX: number; startY: number; origX: number; origY: number }
     | { kind: "preview"; id: string; startX: number; startY: number; origX: number; origY: number }
     | null
   >(null);
+
+  const clientToWorld = useCallback(
+    (clientX: number, clientY: number): Point => {
+      const el = stageRef.current;
+      if (!el) return { x: 0, y: 0 };
+      const rect = el.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left - camera.x) / camera.zoom,
+        y: (clientY - rect.top - camera.y) / camera.zoom,
+      };
+    },
+    [camera],
+  );
 
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -833,6 +987,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     setSelectedEdgeId(null);
     setMachinesOpen(false);
     setNewThreadMenuOpen(false);
+    setMoveSelectionDropdownOpen(false);
+
+    // Marquee box selection when Select tool is active OR holding Shift on empty canvas
+    const startMarquee = pointerTool === "select" || e.shiftKey;
+    if (startMarquee) {
+      const pt = clientToWorld(e.clientX, e.clientY);
+      const additive = e.shiftKey && pointerTool === "select";
+      if (!additive) setSelectedKeys([]);
+      dragRef.current = {
+        kind: "marquee",
+        startWorldX: pt.x,
+        startWorldY: pt.y,
+        additive,
+        baseSelection: additive ? selectedKeys : [],
+      };
+      setMarqueeWorldRect({ x: pt.x, y: pt.y, w: 0, h: 0 });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    setSelectedKeys([]);
     dragRef.current = {
       kind: "pan",
       startX: e.clientX,
@@ -854,14 +1029,63 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       }));
       return;
     }
+    if (drag.kind === "marquee") {
+      const cur = clientToWorld(e.clientX, e.clientY);
+      const rect: Rect = {
+        x: Math.min(drag.startWorldX, cur.x),
+        y: Math.min(drag.startWorldY, cur.y),
+        w: Math.abs(cur.x - drag.startWorldX),
+        h: Math.abs(cur.y - drag.startWorldY),
+      };
+      setMarqueeWorldRect(rect);
+      const hits = layout.nodes
+        .filter((n) => rectsIntersect(rect, n.rect))
+        .map((n) => n.thread.key);
+      const next = drag.additive ? [...new Set([...drag.baseSelection, ...hits])] : hits;
+      setSelectedKeys(next);
+      return;
+    }
     const dx = (e.clientX - drag.startX) / camera.zoom;
     const dy = (e.clientY - drag.startY) / camera.zoom;
     if (drag.kind === "node") {
-      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 5) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6) {
         return;
       }
-      drag.moved = true;
-      pinThreadToSpot(drag.threadKey, { x: drag.origX + dx, y: drag.origY + dy });
+      if (!drag.moved) {
+        drag.moved = true;
+        setDraggingThreadKeys(drag.dragKeys);
+      }
+      const updates: Record<string, Point> = {};
+      for (const k of drag.dragKeys) {
+        const orig = drag.origPositions[k];
+        if (orig) updates[k] = { x: orig.x + dx, y: orig.y + dy };
+      }
+      pinThreadsToSpots(updates);
+
+      // Detect hover over "+ Drop here to create new Group" zone
+      const dropEl = newGroupDropRef.current;
+      if (dropEl) {
+        const dr = dropEl.getBoundingClientRect();
+        const overNew =
+          e.clientX >= dr.left &&
+          e.clientX <= dr.right &&
+          e.clientY >= dr.top &&
+          e.clientY <= dr.bottom;
+        setHoverNewGroupDrop(overNew);
+        if (overNew) {
+          setHoverDropFrameId(null);
+          return;
+        }
+      } else {
+        setHoverNewGroupDrop(false);
+      }
+
+      // Detect hover over a different category frame
+      const worldPt = clientToWorld(e.clientX, e.clientY);
+      const hitFrame = layout.frames.find(
+        (f) => f.id !== drag.originFrameId && pointInRect(worldPt, f.rect),
+      );
+      setHoverDropFrameId(hitFrame ? hitFrame.id : null);
     } else if (drag.kind === "note") {
       updatePersisted((prev) => ({
         ...prev,
@@ -885,6 +1109,80 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     if (drag && e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+
+    if (drag?.kind === "marquee") {
+      setMarqueeWorldRect(null);
+      return;
+    }
+
+    if (drag?.kind === "node" && drag.moved) {
+      const droppedOnNewGroup = hoverNewGroupDrop;
+      const droppedFrameId = hoverDropFrameId;
+      setDraggingThreadKeys([]);
+      setHoverDropFrameId(null);
+      setHoverNewGroupDrop(false);
+
+      const restorePreDragSpots = () => {
+        updatePersisted((prev) => {
+          const nextSpots = { ...prev.pinnedSpots[prev.mode] };
+          for (const k of drag.dragKeys) {
+            if (drag.wasPinned[k] && drag.origPositions[k]) {
+              nextSpots[k] = drag.origPositions[k]!;
+            } else {
+              delete nextSpots[k];
+            }
+          }
+          return {
+            ...prev,
+            pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: nextSpots },
+          };
+        });
+      };
+
+      if (droppedOnNewGroup) {
+        restorePreDragSpots();
+        openAssembleGroupModal(drag.dragKeys);
+        return;
+      }
+
+      if (droppedFrameId) {
+        const targetFrame = layout.frames.find((f) => f.id === droppedFrameId);
+        if (targetFrame) {
+          if (targetFrame.kind === "group") {
+            moveThreadsToGroupAndSnap(drag.dragKeys, targetFrame.groupId ?? null, targetFrame.title);
+            return;
+          }
+          if (targetFrame.kind === "project") {
+            restorePreDragSpots();
+            const first = threadByKey.get(drag.threadKey);
+            if (first && !first.isDemo) {
+              openThreadWorkspaceDialog(
+                scopeThreadRef(first.environmentId as EnvironmentId, first.id as ThreadId),
+                "project-directory",
+              );
+              flash(`Choose project folder to move "${first.title}"`);
+            }
+            return;
+          }
+          if (targetFrame.kind === "machine") {
+            restorePreDragSpots();
+            const first = threadByKey.get(drag.threadKey);
+            if (first && !first.isDemo) {
+              openThreadHandoffDialog(
+                scopeThreadRef(first.environmentId as EnvironmentId, first.id as ThreadId),
+              );
+              flash(`Hand off "${first.title}" to ${targetFrame.title}`);
+            }
+            return;
+          }
+        }
+      }
+      return;
+    }
+
+    setDraggingThreadKeys([]);
+    setHoverDropFrameId(null);
+    setHoverNewGroupDrop(false);
   };
 
   const onStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -928,6 +1226,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         e.preventDefault();
         e.stopImmediatePropagation();
 
+        if (groupModal) {
+          setGroupModal(null);
+          return;
+        }
         if (renameModal) {
           setRenameModal(null);
           return;
@@ -942,16 +1244,28 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           setHintMode(false);
           return;
         }
-        if (plusMenu || contextMenu || newThreadMenuOpen || machinesOpen || kbdHelpOpen) {
+        if (
+          plusMenu ||
+          contextMenu ||
+          newThreadMenuOpen ||
+          machinesOpen ||
+          kbdHelpOpen ||
+          moveSelectionDropdownOpen
+        ) {
           setPlusMenu(null);
           setContextMenu(null);
           setNewThreadMenuOpen(false);
           setMachinesOpen(false);
           setKbdHelpOpen(false);
+          setMoveSelectionDropdownOpen(false);
           return;
         }
         if (quickView) {
           setQuickView(null);
+          return;
+        }
+        if (selectedKeys.length > 0) {
+          setSelectedKeys([]);
           return;
         }
         if (filtersOpen) {
@@ -962,9 +1276,33 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (quickView || renameModal || isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Ctrl+G / Cmd+G: Assemble selected cards into a new Group (Keynote/Figma style!)
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === "g" &&
+        !isTyping &&
+        !quickView &&
+        !groupModal &&
+        !renameModal &&
+        selectedKeys.length > 0
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openAssembleGroupModal(selectedKeys);
+        return;
+      }
+
+      if (quickView || renameModal || groupModal || isTyping || e.metaKey || e.ctrlKey || e.altKey)
+        return;
 
       const lower = e.key.toLowerCase();
+
+      if (lower === "s" && !hintMode && !connectFromKey) {
+        e.preventDefault();
+        setPointerTool((t) => (t === "pan" ? "select" : "pan"));
+        return;
+      }
 
       // Jump-hint key resolution (when g hint mode OR connect mode is active)
       if ((hintMode || connectFromKey) && lower.length === 1 && hintToKey.has(lower)) {
@@ -1121,6 +1459,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    groupModal,
     renameModal,
     connectFromKey,
     hintMode,
@@ -1129,9 +1468,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     newThreadMenuOpen,
     machinesOpen,
     kbdHelpOpen,
+    moveSelectionDropdownOpen,
     quickView,
+    selectedKeys,
     filtersOpen,
     closeSurface,
+    openAssembleGroupModal,
     hintToKey,
     completeConnection,
     centerOnNode,
@@ -1345,6 +1687,37 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               {label}
             </button>
           ))}
+        </div>
+
+        {/* Pan vs Marquee Select tool toggle (Figma / Keynote style) */}
+        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setPointerTool("pan")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors",
+              pointerTool === "pan"
+                ? "bg-foreground/12 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            title="Pan canvas (Shift+drag still marquee-selects)"
+          >
+            <HandIcon className="size-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPointerTool("select")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors",
+              pointerTool === "select"
+                ? "bg-sky-500/20 text-sky-400"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            title="Box-select multiple threads with mouse (s)"
+          >
+            <BoxSelectIcon className="size-3" />
+            <span className="hidden lg:inline">Select</span>
+          </button>
         </div>
 
         {/* Filters Drawer Toggle (Full Sidebar Filter Parity!) */}
@@ -1925,7 +2298,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           }
           stageContextMenu(e, "canvas");
         }}
-        className="relative flex-1 cursor-grab overflow-hidden active:cursor-grabbing"
+        className={cn(
+          "relative flex-1 overflow-hidden",
+          pointerTool === "select"
+            ? "cursor-crosshair"
+            : "cursor-grab active:cursor-grabbing",
+        )}
         style={{
           backgroundImage:
             "radial-gradient(color-mix(in srgb, var(--foreground) 11%, transparent) 1px, transparent 1px)",
@@ -1933,6 +2311,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           backgroundPosition: `${camera.x}px ${camera.y}px`,
         }}
       >
+        {/* Floating "+ Drop here to create new Group" target while dragging thread cards */}
+        {draggingThreadKeys.length > 0 ? (
+          <div
+            ref={newGroupDropRef}
+            className={cn(
+              "pointer-events-none absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-dashed px-4 py-1.5 text-[11.5px] font-semibold shadow-xl backdrop-blur transition-all",
+              hoverNewGroupDrop
+                ? "scale-105 border-primary bg-primary/25 text-foreground"
+                : "border-primary/55 bg-popover/92 text-foreground/90",
+            )}
+          >
+            <SparklesIcon className="size-3.5 text-primary" />
+            <span>
+              Drop {draggingThreadKeys.length}{" "}
+              {draggingThreadKeys.length === 1 ? "thread" : "threads"} here to assemble a new Group
+            </span>
+          </div>
+        ) : null}
+
         {/* Transformed World Container */}
         <div
           className="absolute left-0 top-0 origin-top-left"
@@ -1940,60 +2337,94 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.zoom})`,
           }}
         >
-          {/* Frames Layer */}
-          {layout.frames.map((frame) => (
-            <div
-              key={frame.id}
-              data-canvas-frame={frame.id}
-              onContextMenu={(e) => stageContextMenu(e, "frame", { frameId: frame.id })}
-              className="absolute rounded-2xl border border-dashed transition-colors"
-              style={{
-                left: frame.rect.x,
-                top: frame.rect.y,
-                width: frame.rect.w,
-                height: frame.rect.h,
-                borderColor: `color-mix(in srgb, ${frame.color} 42%, transparent)`,
-                backgroundColor: `color-mix(in srgb, ${frame.color} 5%, transparent)`,
-              }}
-            >
+          {/* Frames Layer (supports cross-frame drop targets + custom group icons!) */}
+          {layout.frames.map((frame) => {
+            const isDropHover = hoverDropFrameId === frame.id;
+            return (
               <div
-                data-canvas-interactive
-                className="flex h-11 items-center justify-between gap-2 px-3.5"
+                key={frame.id}
+                data-canvas-frame={frame.id}
+                onContextMenu={(e) => stageContextMenu(e, "frame", { frameId: frame.id })}
+                className={cn(
+                  "absolute rounded-2xl border transition-all",
+                  isDropHover ? "border-2 border-solid shadow-2xl" : "border-dashed",
+                )}
+                style={{
+                  left: frame.rect.x,
+                  top: frame.rect.y,
+                  width: frame.rect.w,
+                  height: frame.rect.h,
+                  borderColor: isDropHover
+                    ? frame.color
+                    : `color-mix(in srgb, ${frame.color} 42%, transparent)`,
+                  backgroundColor: isDropHover
+                    ? `color-mix(in srgb, ${frame.color} 15%, transparent)`
+                    : `color-mix(in srgb, ${frame.color} 5%, transparent)`,
+                }}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleFrameCollapsed(frame.id)}
-                  className="inline-flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold"
-                  style={{ color: frame.color }}
+                <div
+                  data-canvas-interactive
+                  className="flex h-11 items-center justify-between gap-2 px-3.5"
                 >
-                  {frame.collapsed ? (
-                    <ChevronRightIcon className="size-3.5 shrink-0" />
-                  ) : (
-                    <ChevronDownIcon className="size-3.5 shrink-0" />
-                  )}
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: frame.color }}
-                  />
-                  <span className="truncate">{frame.title}</span>
-                  {frame.subtitle ? (
-                    <span className="truncate text-[10.5px] font-normal text-muted-foreground">
-                      · {frame.subtitle}
-                    </span>
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => launchFromFrame(frame)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
-                  title={`New thread in ${frame.title}`}
-                >
-                  <PlusIcon className="size-3" />
-                  New
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFrameCollapsed(frame.id)}
+                    className="inline-flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold"
+                    style={{ color: frame.color }}
+                  >
+                    {frame.collapsed ? (
+                      <ChevronRightIcon className="size-3.5 shrink-0" />
+                    ) : (
+                      <ChevronDownIcon className="size-3.5 shrink-0" />
+                    )}
+                    {frame.icon ? (
+                      <GroupIcon icon={frame.icon} className="size-3.5 shrink-0" />
+                    ) : (
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: frame.color }}
+                      />
+                    )}
+                    <span className="truncate">{frame.title}</span>
+                    {frame.subtitle ? (
+                      <span className="truncate text-[10.5px] font-normal text-muted-foreground">
+                        · {frame.subtitle}
+                      </span>
+                    ) : null}
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isDropHover ? (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+                        style={{ backgroundColor: frame.color }}
+                      >
+                        Drop {draggingThreadKeys.length} → {frame.title}
+                      </span>
+                    ) : null}
+                    {frame.kind === "group" && frame.groupId ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditGroupModal(frame.groupId!)}
+                        className="rounded-full p-1 text-muted-foreground/75 hover:bg-background/80 hover:text-foreground"
+                        title={`Customize ${frame.title} (icon, color, name)`}
+                      >
+                        <PaletteIcon className="size-3" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => launchFromFrame(frame)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
+                      title={`New thread in ${frame.title}`}
+                    >
+                      <PlusIcon className="size-3" />
+                      New
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {/* SVG Edges Layer */}
           <svg
@@ -2088,6 +2519,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           {layout.nodes.map((node) => {
             const { thread, rect, pinned } = node;
             const isFocused = focusedKey === thread.key;
+            const isMultiSelected = selectedSet.has(thread.key);
+            const isBeingDragged = draggingThreadKeys.includes(thread.key);
             const isConnectSource = connectFromKey === thread.key;
             const grpId = groupOfThread.get(thread.key);
             const grp = grpId ? groups.find((g) => g.id === grpId) : null;
@@ -2113,20 +2546,45 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   if (e.button !== 0) return;
                   if ((e.target as HTMLElement).closest("button")) return;
                   e.stopPropagation();
+                  // Ctrl/Cmd/Shift+Click toggles multi-selection without starting a drag
+                  if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                    setSelectedKeys((prev) =>
+                      prev.includes(thread.key)
+                        ? prev.filter((k) => k !== thread.key)
+                        : [...prev, thread.key],
+                    );
+                    setFocusedKey(thread.key);
+                    return;
+                  }
                   setFocusedKey(thread.key);
+                  const dragKeys =
+                    isMultiSelected && selectedKeys.length > 1 ? selectedKeys : [thread.key];
+                  const origPositions: Record<string, Point> = {};
+                  const wasPinned: Record<string, boolean> = {};
+                  for (const k of dragKeys) {
+                    const nd = layout.nodeByKey.get(k);
+                    if (nd) {
+                      origPositions[k] = { x: nd.rect.x, y: nd.rect.y };
+                      wasPinned[k] = nd.pinned;
+                    }
+                  }
                   dragRef.current = {
                     kind: "node",
                     threadKey: thread.key,
+                    dragKeys,
+                    originFrameId: node.frameId,
+                    origPositions,
+                    wasPinned,
                     startX: e.clientX,
                     startY: e.clientY,
-                    origX: rect.x,
-                    origY: rect.y,
                     moved: false,
                   };
+                  stageRef.current?.setPointerCapture(e.pointerId);
                 }}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button")) return;
                   e.stopPropagation();
+                  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                   if (dragRef.current?.kind === "node" && dragRef.current.moved) return;
                   if (connectFromKey) {
                     completeConnection(thread.key);
@@ -2138,9 +2596,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 onContextMenu={(e) => stageContextMenu(e, "card", { threadKey: thread.key })}
                 className={cn(
                   "group absolute flex flex-col justify-between rounded-xl border bg-popover/95 px-3 py-2.5 shadow-md transition-shadow cursor-pointer",
-                  isFocused
-                    ? "border-primary ring-2 ring-primary/30 shadow-lg"
-                    : "border-border/80 hover:border-foreground/30",
+                  isMultiSelected
+                    ? "border-sky-400 ring-2 ring-sky-400/50 bg-sky-500/8 shadow-lg"
+                    : isFocused
+                      ? "border-primary ring-2 ring-primary/30 shadow-lg"
+                      : "border-border/80 hover:border-foreground/30",
+                  isBeingDragged && "z-30 opacity-92 shadow-2xl",
                   isConnectSource && "border-violet-400 ring-2 ring-violet-400/40",
                   connectFromKey &&
                     !isConnectSource &&
@@ -2153,6 +2614,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   height: rect.h,
                 }}
               >
+                {/* Selection checkmark badge */}
+                {isMultiSelected ? (
+                  <span className="pointer-events-none absolute -left-2 -top-2 z-20 flex size-5 items-center justify-center rounded-full bg-sky-400 text-slate-950 shadow">
+                    <CheckIcon className="size-3 stroke-[3]" />
+                  </span>
+                ) : null}
                 {/* Top row: Hint badge + Status + Title + Quick actions */}
                 <div className="flex items-start gap-1.5">
                   {(hintMode || Boolean(connectFromKey)) && hint ? (
@@ -2416,7 +2883,98 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               />
             </div>
           ))}
+          {/* Marquee Box Selection Rectangle */}
+          {marqueeWorldRect && (marqueeWorldRect.w > 3 || marqueeWorldRect.h > 3) ? (
+            <div
+              className="pointer-events-none absolute z-40 rounded-md border border-sky-400 bg-sky-400/12"
+              style={{
+                left: marqueeWorldRect.x,
+                top: marqueeWorldRect.y,
+                width: marqueeWorldRect.w,
+                height: marqueeWorldRect.h,
+              }}
+            />
+          ) : null}
         </div>
+
+        {/* Floating Multi-Select Action Bar (Keynote / Figma style!) */}
+        {selectedKeys.length > 0 ? (
+          <div
+            data-canvas-interactive
+            className="absolute bottom-14 left-1/2 z-30 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full border border-sky-400/50 bg-popover/95 px-3 py-1.5 text-[11px] shadow-2xl backdrop-blur"
+          >
+            <span className="inline-flex items-center gap-1.5 pr-1 font-semibold text-sky-400">
+              <CheckIcon className="size-3.5" />
+              {selectedKeys.length} selected
+            </span>
+            <button
+              type="button"
+              onClick={() => openAssembleGroupModal(selectedKeys)}
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground hover:opacity-92"
+              title="Assemble selected threads into a new Group (Ctrl+G)"
+            >
+              <SparklesIcon className="size-3" />
+              Create Group (Ctrl+G)
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMoveSelectionDropdownOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium hover:bg-accent"
+              >
+                <LayersIcon className="size-3" />
+                Move to Group
+                <ChevronDownIcon className="size-3" />
+              </button>
+              {moveSelectionDropdownOpen ? (
+                <div className="absolute bottom-9 left-0 z-50 w-56 rounded-xl border border-border bg-popover p-1.5 shadow-2xl">
+                  <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                    {hierarchicalGroupOptions.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => moveThreadsToGroupAndSnap(selectedKeys, g.id, g.label)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[11px] hover:bg-accent"
+                      >
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: g.dotColor }}
+                        />
+                        <span className="truncate">{g.label}</span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => moveThreadsToGroupAndSnap(selectedKeys, null, "Ungrouped")}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent"
+                    >
+                      Ungroup
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            {selectedKeys.length >= 2 ? (
+              <button
+                type="button"
+                onClick={() => interlinkThreadsHubSpoke(selectedKeys)}
+                className="inline-flex items-center gap-1 rounded-full border border-violet-400/50 bg-violet-500/12 px-2.5 py-1 text-[11px] font-medium text-violet-300 hover:bg-violet-500/20"
+                title="Draw hub-and-spoke conceptual links across selected threads"
+              >
+                <Link2Icon className="size-3" />
+                Interlink
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSelectedKeys([])}
+              className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Clear selection (Esc)"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
 
         {/* Empty State */}
         {layout.nodes.length === 0 ? (
@@ -2676,6 +3234,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </kbd>
               <span>Connect conceptual link to another card</span>
               <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                s / Shift+drag
+              </kbd>
+              <span>Marquee box-select cards · Ctrl+click toggles</span>
+              <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                Ctrl+G
+              </kbd>
+              <span>Assemble selected threads into a new Group</span>
+              <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                 / / f / 0
               </kbd>
               <span>Search / Fit all / 100% zoom</span>
@@ -2753,13 +3319,134 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         const ctGroupId = ct ? groupOfThread.get(ct.key) ?? null : null;
         const ctLabels = ct ? threadLabels[ct.key] ?? [] : [];
 
+        const isMultiSelectionMenu =
+          selectedKeys.length >= 2 &&
+          (contextMenu.kind === "canvas" ||
+            (contextMenu.kind === "card" &&
+              Boolean(contextMenu.threadKey) &&
+              selectedSet.has(contextMenu.threadKey!)));
+
         return (
           <div
             data-canvas-interactive
             className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
             style={{ left: menuLeft, top: menuTop, maxHeight }}
           >
-            {contextMenu.kind === "card" && ct ? (
+            {isMultiSelectionMenu ? (
+              <>
+                <div className="border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-sky-400">
+                  {selectedKeys.length} threads selected
+                </div>
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => openAssembleGroupModal(selectedKeys)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-semibold text-primary hover:bg-accent"
+                  >
+                    <SparklesIcon className="size-3.5" />
+                    Assemble new Group… (Ctrl+G)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => interlinkThreadsHubSpoke(selectedKeys)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-violet-300 hover:bg-accent"
+                  >
+                    <Link2Icon className="size-3.5" />
+                    Interlink (hub &amp; spoke)
+                  </button>
+                </div>
+                <div className="border-t border-border/60 px-2 py-1.5">
+                  <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Move {selectedKeys.length} threads to group
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {hierarchicalGroupOptions.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => moveThreadsToGroupAndSnap(selectedKeys, g.id, g.label)}
+                        className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-foreground/85 hover:bg-accent"
+                      >
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: g.dotColor }}
+                        />
+                        {g.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => moveThreadsToGroupAndSnap(selectedKeys, null, "Ungrouped")}
+                      className="rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent"
+                    >
+                      Ungroup
+                    </button>
+                  </div>
+                </div>
+                <div className="border-t border-border/60 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let count = 0;
+                      for (const k of selectedKeys) {
+                        const t = threadByKey.get(k);
+                        if (!t || t.isDemo || t.pinned || t.status === "working" || t.hasPendingApproval) continue;
+                        void settleThread(scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId));
+                        count++;
+                      }
+                      flash(`Settled ${count} eligible threads`);
+                      setSelectedKeys([]);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <CheckCircle2Icon className="size-3.5 text-muted-foreground" />
+                    Settle selected
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let count = 0;
+                      for (const k of selectedKeys) {
+                        const t = threadByKey.get(k);
+                        if (!t || t.isDemo || t.pinned || t.status === "working" || t.hasPendingApproval) continue;
+                        void archiveThread(scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId));
+                        count++;
+                      }
+                      flash(`Archived ${count} eligible threads`);
+                      setSelectedKeys([]);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <ArchiveIcon className="size-3.5 text-muted-foreground" />
+                    Archive selected
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unpinThreadSpots(selectedKeys);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <PinOffIcon className="size-3.5 text-muted-foreground" />
+                    Reset canvas positions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedKeys([]);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-muted-foreground hover:bg-accent"
+                  >
+                    <XIcon className="size-3.5" />
+                    Clear selection
+                  </button>
+                </div>
+              </>
+            ) : contextMenu.kind === "card" && ct ? (
               <>
                 <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
                   {ct.title}
@@ -3156,6 +3843,16 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   <PlusIcon className="size-3.5 text-primary" />
                   New thread in {contextFrame.title}
                 </button>
+                {contextFrame.kind === "group" && contextFrame.groupId ? (
+                  <button
+                    type="button"
+                    onClick={() => openEditGroupModal(contextFrame.groupId!)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  >
+                    <PaletteIcon className="size-3.5 text-muted-foreground" />
+                    Customize group (icon &amp; color)…
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => {
@@ -3239,6 +3936,189 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </div>
         );
       })() : null}
+
+      {/* Assemble / Customize Group Modal (Presentation-style icon + color + name!) */}
+      {groupModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setGroupModal(null);
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = groupModal.name.trim();
+              if (!trimmed) return;
+              if (groupModal.mode === "create") {
+                const newId = createGroup(trimmed, groupModal.parentGroupId || null, {
+                  color: groupModal.color,
+                  icon: groupModal.icon,
+                });
+                if (newId && groupModal.threadKeys.length > 0) {
+                  moveThreadsToGroupAndSnap(groupModal.threadKeys, newId, trimmed);
+                } else {
+                  flash(`Created group "${trimmed}"`);
+                }
+                if (persisted.mode !== "groups") {
+                  updatePersisted((prev) => ({ ...prev, mode: "groups" }));
+                  hasAutoFittedRef.current = false;
+                }
+              } else if (groupModal.editGroupId) {
+                updateGroupAppearance(groupModal.editGroupId, {
+                  name: trimmed,
+                  color: groupModal.color,
+                  icon: groupModal.icon || null,
+                });
+                flash(`Updated group "${trimmed}"`);
+              }
+              setGroupModal(null);
+            }}
+            className="w-full max-w-md rounded-2xl border border-border bg-popover p-4 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div className="text-xs font-semibold text-foreground">
+                {groupModal.mode === "create"
+                  ? `Assemble Group (${groupModal.threadKeys.length} ${groupModal.threadKeys.length === 1 ? "thread" : "threads"})`
+                  : "Customize Group"}
+              </div>
+              <button
+                type="button"
+                onClick={() => setGroupModal(null)}
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+              >
+                <XIcon className="size-4" />
+              </button>
+            </div>
+
+            {/* Live Group Frame Preview Badge */}
+            <div className="mb-3 flex items-center justify-center rounded-xl border border-dashed py-3" style={{
+              borderColor: `color-mix(in srgb, ${groupModal.color} 55%, transparent)`,
+              backgroundColor: `color-mix(in srgb, ${groupModal.color} 9%, transparent)`,
+            }}>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+                style={{
+                  color: groupModal.color,
+                  borderColor: `color-mix(in srgb, ${groupModal.color} 45%, transparent)`,
+                  backgroundColor: `color-mix(in srgb, ${groupModal.color} 14%, transparent)`,
+                }}
+              >
+                <GroupIcon icon={groupModal.icon} className="size-3.5" />
+                <span>{groupModal.name.trim() || "New Group"}</span>
+                {groupModal.threadKeys.length > 0 ? (
+                  <span className="opacity-70">· {groupModal.threadKeys.length}</span>
+                ) : null}
+              </span>
+            </div>
+
+            {/* Name */}
+            <label className="mb-1 block text-[10.5px] font-medium text-muted-foreground">
+              Group name
+            </label>
+            <input
+              type="text"
+              value={groupModal.name}
+              onChange={(e) =>
+                setGroupModal((prev) => (prev ? { ...prev, name: e.target.value } : prev))
+              }
+              placeholder="e.g. Launch Sprint, Frontend Polish…"
+              autoFocus
+              className="mb-3 h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-ring"
+            />
+
+            {/* Color Swatches */}
+            <label className="mb-1.5 block text-[10.5px] font-medium text-muted-foreground">
+              Color
+            </label>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {GROUP_COLOR_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setGroupModal((prev) => (prev ? { ...prev, color: hex } : prev))}
+                  className={cn(
+                    "size-6 rounded-full transition-transform hover:scale-110",
+                    groupModal.color === hex && "ring-2 ring-foreground ring-offset-2 ring-offset-popover",
+                  )}
+                  style={{ backgroundColor: hex }}
+                  title={hex}
+                />
+              ))}
+            </div>
+
+            {/* Presentation Icon Grid */}
+            <label className="mb-1.5 block text-[10.5px] font-medium text-muted-foreground">
+              Icon
+            </label>
+            <div className="mb-3 grid grid-cols-8 gap-1.5">
+              {GROUP_ICON_OPTIONS.map(({ id, label, Icon }) => {
+                const active = groupModal.icon === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setGroupModal((prev) => (prev ? { ...prev, icon: id } : prev))}
+                    className={cn(
+                      "flex h-8 items-center justify-center rounded-lg border transition-colors",
+                      active
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                    title={label}
+                  >
+                    <Icon className="size-4" style={active ? { color: groupModal.color } : undefined} />
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Optional Parent Group (create mode) */}
+            {groupModal.mode === "create" ? (
+              <div className="mb-3">
+                <label className="mb-1 block text-[10.5px] font-medium text-muted-foreground">
+                  Parent group (optional subgroup)
+                </label>
+                <select
+                  value={groupModal.parentGroupId}
+                  onChange={(e) =>
+                    setGroupModal((prev) =>
+                      prev ? { ...prev, parentGroupId: e.target.value } : prev,
+                    )
+                  }
+                  className="h-8 w-full rounded-lg border border-border bg-background px-2 text-xs text-foreground outline-none"
+                >
+                  <option value="">Top-level group</option>
+                  {groups
+                    .filter((g) => !g.parentGroupId)
+                    .map((g) => (
+                      <option key={g.id} value={g.id}>
+                        Inside {g.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setGroupModal(null)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!groupModal.name.trim()}
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-92 disabled:opacity-40"
+              >
+                {groupModal.mode === "create" ? "Create Group" : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {/* Inline Rename Thread Modal */}
       {renameModal ? (

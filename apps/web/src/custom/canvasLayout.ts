@@ -118,6 +118,7 @@ export interface CanvasFrame {
   title: string;
   subtitle?: string;
   color: string;
+  icon?: string;
   kind: "group" | "project" | "machine";
   groupId?: string | null;
   environmentId?: string;
@@ -231,6 +232,7 @@ interface BucketSpec {
   title: string;
   subtitle?: string;
   color: string;
+  icon?: string;
   kind: "group" | "project" | "machine";
   groupId?: string | null;
   environmentId?: string;
@@ -404,6 +406,7 @@ export function computeCanvasLayout(params: {
         title: g.name,
         subtitle: `${list.length} ${list.length === 1 ? "thread" : "threads"}`,
         color: g.color,
+        ...(g.icon ? { icon: g.icon } : {}),
         kind: "group",
         groupId: g.id,
         threads: list,
@@ -578,6 +581,7 @@ export function computeCanvasLayout(params: {
       title: item.bucket.title,
       ...(item.bucket.subtitle ? { subtitle: item.bucket.subtitle } : {}),
       color: item.bucket.color,
+      ...(item.bucket.icon ? { icon: item.bucket.icon } : {}),
       kind: item.bucket.kind,
       ...(item.bucket.groupId !== undefined ? { groupId: item.bucket.groupId } : {}),
       ...(item.bucket.environmentId ? { environmentId: item.bucket.environmentId } : {}),
@@ -721,6 +725,14 @@ export function getLinkedNeighbors(
 }
 
 const JUMP_HINT_ALPHABET = "123456789abcdefghijkmpqrstuvwxyz";
+
+export function rectsIntersect(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+export function pointInRect(pt: Point, r: Rect): boolean {
+  return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+}
 
 export function buildJumpHintMap(nodes: readonly CanvasNodeLayout[]): {
   keyToHint: Map<string, string>;

@@ -160,7 +160,15 @@ interface CustomWorkspaceState {
   setCustomHours: (raw: string) => void;
   resetFilters: () => void;
 
-  createGroup: (name: string, parentGroupId?: string | null) => string;
+  createGroup: (
+    name: string,
+    parentGroupId?: string | null,
+    options?: { color?: string; icon?: string },
+  ) => string;
+  updateGroupAppearance: (
+    groupId: string,
+    patch: { name?: string; color?: string; icon?: string | null },
+  ) => void;
   deleteGroup: (groupId: string) => void;
   toggleGroupCollapsed: (groupId: string) => void;
   reorderGroup: (fromId: string, toId: string) => void;
@@ -168,6 +176,7 @@ interface CustomWorkspaceState {
   setGroupParent: (groupId: string, parentGroupId: string | null) => void;
   setGroupAutoPatterns: (groupId: string, patterns: string[]) => void;
   assignThreadToGroup: (threadKey: string, groupId: string | null) => void;
+  assignThreadsToGroup: (threadKeys: readonly string[], groupId: string | null) => void;
 
   createLabel: (name: string, color?: string) => string;
   toggleThreadLabel: (threadKey: string, labelId: string) => void;
@@ -485,15 +494,17 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
 
       resetFilters: () => set({ filters: { ...DEFAULT_FILTERS } }),
 
-      createGroup: (name, parentGroupId = null) => {
+      createGroup: (name, parentGroupId = null, options) => {
         const trimmed = name.trim();
         if (!trimmed) return "";
         const id = `grp-${Date.now().toString(36)}`;
-        const color = GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#0284c7";
+        const color =
+          options?.color ?? GROUP_COLORS[get().groups.length % GROUP_COLORS.length] ?? "#0284c7";
         const newGroup: CustomGroup = {
           id,
           name: trimmed,
           color,
+          ...(options?.icon ? { icon: options.icon } : {}),
           collapsed: false,
           parentGroupId: parentGroupId ?? null,
           memberThreadKeys: [],
@@ -503,6 +514,24 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         }));
         return id;
       },
+
+      updateGroupAppearance: (groupId, patch) =>
+        set((state) => ({
+          groups: state.groups.map((g) => {
+            if (g.id !== groupId) return g;
+            const next: CustomGroup = {
+              ...g,
+              name: patch.name?.trim() ? patch.name.trim() : g.name,
+              color: patch.color ?? g.color,
+            };
+            if (patch.icon === null) {
+              delete next.icon;
+            } else if (typeof patch.icon === "string" && patch.icon.length > 0) {
+              next.icon = patch.icon;
+            }
+            return next;
+          }),
+        })),
 
       deleteGroup: (groupId) =>
         set((state) => ({
@@ -592,6 +621,22 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             return { ...g, memberThreadKeys: without };
           }),
         })),
+
+      assignThreadsToGroup: (threadKeys, groupId) =>
+        set((state) => {
+          const unique = [...new Set(threadKeys)];
+          if (unique.length === 0) return state;
+          const moving = new Set(unique);
+          return {
+            groups: state.groups.map((g) => {
+              const without = g.memberThreadKeys.filter((k) => !moving.has(k));
+              if (groupId && g.id === groupId) {
+                return { ...g, memberThreadKeys: [...without, ...unique] };
+              }
+              return { ...g, memberThreadKeys: without };
+            }),
+          };
+        }),
 
       createLabel: (name, color) => {
         const trimmed = name.trim().toLowerCase();

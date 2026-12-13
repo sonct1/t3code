@@ -73,6 +73,7 @@ import { SidebarMenu } from "../components/ui/sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { GroupIcon } from "./GroupIconBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
@@ -2063,10 +2064,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     ) : (
                       <ChevronDownIcon className="size-3 text-foreground/70" />
                     )}
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: group.color }}
-                    />
+                    {group.icon ? (
+                      <span className="shrink-0" style={{ color: group.color }}>
+                        <GroupIcon icon={group.icon} className="size-3" />
+                      </span>
+                    ) : (
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: group.color }}
+                      />
+                    )}
                     <span className="truncate text-[11.5px] font-semibold text-foreground">
                       {group.name}
                     </span>

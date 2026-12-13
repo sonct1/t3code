@@ -55,6 +55,8 @@ export interface CustomGroup {
   id: string;
   name: string;
   color: string;
+  /** Optional Lucide icon key for presentation-style group badges on Canvas & Sidebar. */
+  icon?: string;
   collapsed?: boolean;
   /** Optional parent group id for 1-level subgroup nesting (null/undefined = top-level group). */
   parentGroupId?: string | null;
