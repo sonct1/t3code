@@ -289,7 +289,7 @@ export function CanvasMachinesPopover({
   return (
     <div
       data-canvas-interactive
-      className="absolute left-0 top-9 z-40 w-80 rounded-xl border border-border bg-popover p-2.5 shadow-2xl"
+      className="absolute right-0 top-9 z-40 w-80 rounded-xl border border-border bg-popover p-2.5 shadow-2xl"
     >
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
         <span>Machines &amp; Live Headroom</span>
