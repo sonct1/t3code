@@ -41,6 +41,7 @@ export interface CustomThreadItem {
   projectName: string;
   title: string;
   branch: string | null;
+  cwd?: string | null;
   status: CustomThreadStatus;
   hasPendingApproval: boolean;
   pinned: boolean;

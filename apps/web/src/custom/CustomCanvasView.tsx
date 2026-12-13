@@ -18,16 +18,20 @@ import {
   ClockIcon,
   CopyIcon,
   ExternalLinkIcon,
+  FileDiffIcon,
   FilterIcon,
   FolderIcon,
   FolderInputIcon,
+  GaugeIcon,
   GitBranchIcon,
   GlobeIcon,
   HandIcon,
   KeyboardIcon,
   LayersIcon,
+  LayoutGridIcon,
   Link2Icon,
   MailOpenIcon,
+  MapIcon,
   Maximize2Icon,
   MinusIcon,
   MonitorIcon,
@@ -81,6 +85,14 @@ import {
   rectsIntersect,
   saveCanvasState,
 } from "./canvasLayout";
+import {
+  CanvasCardInlineApproval,
+  CanvasGitDiffPopover,
+  CanvasMachinesPopover,
+  CanvasMinimap,
+  CanvasShelfChipPreview,
+  CanvasUsagePopover,
+} from "./CanvasOverlays";
 import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
@@ -283,6 +295,23 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [ctxProjectFilter, setCtxProjectFilter] = useState("");
   const [quickView, setQuickView] = useState<QuickViewSession | null>(null);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const spaceHeldRef = useRef(false);
+  const [minimapOverride, setMinimapOverride] = useState<boolean | null>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 1200, h: 760 });
+  const [gitDiffState, setGitDiffState] = useState<{
+    threadKey: string;
+    anchor: Point;
+    pinned: boolean;
+  } | null>(null);
+  const [hoveredShelfChip, setHoveredShelfChip] = useState<{
+    threadKey: string;
+    anchorX: number;
+  } | null>(null);
+  const [activePreviewDragId, setActivePreviewDragId] = useState<string | null>(null);
+  const shelfHoverTimerRef = useRef<number | null>(null);
+  const shelfLeaveTimerRef = useRef<number | null>(null);
 
   const activeFilters = canvasSyncSidebarFilters ? sidebarFilters : canvasFilters;
 
@@ -860,6 +889,120 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [unpinThreadSpots],
   );
 
+  // Measure stage dimensions for Minimap viewport indicator
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const sync = () => {
+      setStageSize({ w: el.clientWidth || 1200, h: el.clientHeight || 760 });
+    };
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Cleanup shelf hover timers on unmount
+  useEffect(() => {
+    return () => {
+      if (shelfHoverTimerRef.current !== null) window.clearTimeout(shelfHoverTimerRef.current);
+      if (shelfLeaveTimerRef.current !== null) window.clearTimeout(shelfLeaveTimerRef.current);
+    };
+  }, []);
+
+  // Figma-style Hold Space + Drag to pan from anywhere (even while in Select tool)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (quickView || renameModal || groupModal) return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTyping) return;
+      e.preventDefault();
+      if (!spaceHeldRef.current) {
+        spaceHeldRef.current = true;
+        setSpaceHeld(true);
+      }
+    };
+    const releaseSpace = () => {
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        setSpaceHeld(false);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") releaseSpace();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseSpace);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseSpace);
+    };
+  }, [quickView, renameModal, groupModal]);
+
+  const panToWorldPoint = useCallback(
+    (worldPt: Point) => {
+      const el = stageRef.current;
+      if (!el) return;
+      setCamera((prev) => ({
+        ...prev,
+        x: el.clientWidth / 2 - worldPt.x * prev.zoom,
+        y: el.clientHeight / 2 - worldPt.y * prev.zoom,
+      }));
+    },
+    [],
+  );
+
+  const openGitDiffForThread = useCallback((thread: CustomThreadItem, anchor: Point) => {
+    setContextMenu(null);
+    setPlusMenu(null);
+    setGitDiffState({ threadKey: thread.key, anchor, pinned: false });
+  }, []);
+
+  const scheduleShelfHover = useCallback((threadKey: string, anchorX: number) => {
+    if (shelfLeaveTimerRef.current !== null) {
+      window.clearTimeout(shelfLeaveTimerRef.current);
+      shelfLeaveTimerRef.current = null;
+    }
+    if (shelfHoverTimerRef.current !== null) {
+      window.clearTimeout(shelfHoverTimerRef.current);
+    }
+    shelfHoverTimerRef.current = window.setTimeout(() => {
+      setHoveredShelfChip({ threadKey, anchorX });
+      shelfHoverTimerRef.current = null;
+    }, 180);
+  }, []);
+
+  const scheduleShelfLeave = useCallback(() => {
+    if (shelfHoverTimerRef.current !== null) {
+      window.clearTimeout(shelfHoverTimerRef.current);
+      shelfHoverTimerRef.current = null;
+    }
+    if (shelfLeaveTimerRef.current !== null) {
+      window.clearTimeout(shelfLeaveTimerRef.current);
+    }
+    shelfLeaveTimerRef.current = window.setTimeout(() => {
+      setHoveredShelfChip(null);
+      shelfLeaveTimerRef.current = null;
+    }, 150);
+  }, []);
+
+  const cancelShelfLeave = useCallback(() => {
+    if (shelfLeaveTimerRef.current !== null) {
+      window.clearTimeout(shelfLeaveTimerRef.current);
+      shelfLeaveTimerRef.current = null;
+    }
+  }, []);
+
   const openAssembleGroupModal = useCallback(
     (keys: readonly string[]) => {
       const unique = [...new Set(keys)];
@@ -963,7 +1106,16 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         moved: boolean;
       }
     | { kind: "note"; id: string; startX: number; startY: number; origX: number; origY: number }
+    | { kind: "note-resize"; id: string; startX: number; startY: number; origW: number; origH: number }
     | { kind: "preview"; id: string; startX: number; startY: number; origX: number; origY: number }
+    | {
+        kind: "preview-resize";
+        id: string;
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
     | null
   >(null);
 
@@ -983,13 +1135,30 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest("[data-canvas-interactive]")) return;
+    const forcePan = spaceHeldRef.current;
+    if (!forcePan && target.closest("[data-canvas-interactive]")) return;
+    if (forcePan && target.closest("input, textarea, select")) return;
     setPlusMenu(null);
     setContextMenu(null);
     setSelectedEdgeId(null);
     setMachinesOpen(false);
+    setUsageOpen(false);
     setNewThreadMenuOpen(false);
     setMoveSelectionDropdownOpen(false);
+    setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
+
+    // Hold Space + drag ALWAYS pans from anywhere (Figma-style)
+    if (forcePan) {
+      dragRef.current = {
+        kind: "pan",
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: camera.x,
+        origY: camera.y,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
 
     // Marquee box selection when Select tool is active OR holding Shift on empty canvas
     const startMarquee = pointerTool === "select" || e.shiftKey;
@@ -1096,11 +1265,37 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           n.id === drag.id ? { ...n, x: drag.origX + dx, y: drag.origY + dy } : n,
         ),
       }));
+    } else if (drag.kind === "note-resize") {
+      updatePersisted((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === drag.id
+            ? {
+                ...n,
+                w: Math.round(Math.min(900, Math.max(180, drag.origW + dx))),
+                h: Math.round(Math.min(760, Math.max(120, drag.origH + dy))),
+              }
+            : n,
+        ),
+      }));
     } else if (drag.kind === "preview") {
       updatePersisted((prev) => ({
         ...prev,
         previews: prev.previews.map((p) =>
           p.id === drag.id ? { ...p, x: drag.origX + dx, y: drag.origY + dy } : p,
+        ),
+      }));
+    } else if (drag.kind === "preview-resize") {
+      updatePersisted((prev) => ({
+        ...prev,
+        previews: prev.previews.map((p) =>
+          p.id === drag.id
+            ? {
+                ...p,
+                w: Math.round(Math.min(1400, Math.max(280, drag.origW + dx))),
+                h: Math.round(Math.min(1000, Math.max(200, drag.origH + dy))),
+              }
+            : p,
         ),
       }));
     }
@@ -1109,6 +1304,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const onStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
+    if (activePreviewDragId !== null) setActivePreviewDragId(null);
     if (drag && e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -1253,15 +1449,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           contextMenu ||
           newThreadMenuOpen ||
           machinesOpen ||
+          usageOpen ||
           kbdHelpOpen ||
-          moveSelectionDropdownOpen
+          moveSelectionDropdownOpen ||
+          (gitDiffState && !gitDiffState.pinned)
         ) {
           setPlusMenu(null);
           setContextMenu(null);
           setNewThreadMenuOpen(false);
           setMachinesOpen(false);
+          setUsageOpen(false);
           setKbdHelpOpen(false);
           setMoveSelectionDropdownOpen(false);
+          setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
           return;
         }
         if (quickView) {
@@ -1337,7 +1537,35 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
       if (lower === "f") {
         e.preventDefault();
-        fitView();
+        if (e.shiftKey) {
+          updatePersisted((prev) => ({
+            ...prev,
+            pinnedSpots: {
+              ...prev.pinnedSpots,
+              [prev.mode]: {},
+            },
+          }));
+          hasAutoFittedRef.current = false;
+          flash("Tidied canvas layout");
+          window.requestAnimationFrame(() => fitView());
+        } else {
+          fitView();
+        }
+        return;
+      }
+
+      if (lower === "m" && !hintMode && !connectFromKey) {
+        e.preventDefault();
+        setMinimapOverride((cur) => {
+          const currentlyVisible =
+            cur !== null
+              ? cur
+              : layout.nodes.length >= 6 ||
+                camera.zoom > 1.05 ||
+                layout.bounds.w * camera.zoom > stageSize.w ||
+                layout.bounds.h * camera.zoom > stageSize.h;
+          return !currentlyVisible;
+        });
         return;
       }
 
@@ -1471,6 +1699,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     contextMenu,
     newThreadMenuOpen,
     machinesOpen,
+    usageOpen,
+    gitDiffState,
     kbdHelpOpen,
     moveSelectionDropdownOpen,
     quickView,
@@ -1482,6 +1712,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     completeConnection,
     centerOnNode,
     fitView,
+    updatePersisted,
+    flash,
+    camera.zoom,
+    stageSize.w,
+    stageSize.h,
+    layout.bounds.w,
+    layout.bounds.h,
     focusedKey,
     layout.nodeByKey,
     layout.nodes,
@@ -1888,6 +2125,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             type="button"
             onClick={() => {
               setMachinesOpen((v) => !v);
+              setUsageOpen(false);
               setNewThreadMenuOpen(false);
             }}
             className={cn(
@@ -1896,7 +2134,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 ? "bg-foreground/12 text-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
-            title="Compare connected machines"
+            title="Machines & live CPU / RAM headroom"
           >
             <MonitorIcon className="size-3" />
             <span className="text-[10px] opacity-80">
@@ -1904,69 +2142,48 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </span>
           </button>
           {machinesOpen ? (
-            <div
-              data-canvas-interactive
-              className="absolute left-0 top-9 z-40 w-72 rounded-xl border border-border bg-popover p-2.5 shadow-2xl"
-            >
-              <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
-                <span>Connected Machines</span>
-                <button
-                  type="button"
-                  onClick={() => setMachinesOpen(false)}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-                >
-                  <XIcon className="size-3.5" />
-                </button>
-              </div>
-              <div className="space-y-1">
-                {environments.map((env) => {
-                  const envThreads = allThreads.filter(
-                    (t) => t.environmentId === env.id && t.status !== "archived",
-                  );
-                  const envWorking = envThreads.filter((t) => t.status === "working").length;
-                  const isFiltered = activeFilters.environmentIds.includes(env.id);
-                  return (
-                    <button
-                      key={env.id}
-                      type="button"
-                      onClick={() => {
-                        if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
-                        toggleCanvasArrayFilter("environmentIds", env.id);
-                      }}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors",
-                        isFiltered
-                          ? "border-primary/50 bg-primary/10"
-                          : "border-border/50 hover:bg-accent",
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-medium">
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
-                            )}
-                          />
-                          <span className="truncate">{env.label}</span>
-                          {env.isPrimary ? (
-                            <span className="rounded bg-secondary px-1 py-0 text-[9px] text-muted-foreground">
-                              local
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="truncate text-[10px] text-muted-foreground">
-                          {envWorking} working · {envThreads.length} threads
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-muted-foreground">
-                        {isFiltered ? "Selected" : "Toggle"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <CanvasMachinesPopover
+              environments={environments}
+              allThreads={allThreads}
+              filteredEnvIds={activeFilters.environmentIds}
+              onToggleEnvFilter={(envId) => {
+                if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                toggleCanvasArrayFilter("environmentIds", envId);
+              }}
+              onClose={() => setMachinesOpen(false)}
+            />
+          ) : null}
+        </div>
+
+        {/* In-Canvas Usage & Quotas Popover */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setUsageOpen((v) => !v);
+              setMachinesOpen(false);
+              setNewThreadMenuOpen(false);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
+              usageOpen
+                ? "bg-foreground/12 text-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+            title="Provider quotas & token usage"
+          >
+            <GaugeIcon className="size-3" />
+            <span className="hidden xl:inline">Usage</span>
+          </button>
+          {usageOpen ? (
+            <CanvasUsagePopover
+              onOpenFullUsage={() => {
+                setUsageOpen(false);
+                closeSurface();
+                void router.navigate({ to: "/usage" });
+              }}
+              onClose={() => setUsageOpen(false)}
+            />
           ) : null}
         </div>
 
@@ -2304,9 +2521,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         }}
         className={cn(
           "relative flex-1 overflow-hidden",
-          pointerTool === "select"
-            ? "cursor-crosshair"
-            : "cursor-grab active:cursor-grabbing",
+          spaceHeld
+            ? "cursor-grab active:cursor-grabbing"
+            : pointerTool === "select"
+              ? "cursor-crosshair"
+              : "cursor-grab active:cursor-grabbing",
         )}
         style={{
           backgroundImage:
@@ -2547,6 +2766,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 data-canvas-card={thread.key}
                 data-canvas-interactive
                 onPointerDown={(e) => {
+                  if (spaceHeldRef.current) return;
                   if (e.button !== 0) return;
                   if ((e.target as HTMLElement).closest("button")) return;
                   e.stopPropagation();
@@ -2604,7 +2824,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     ? "border-sky-400 ring-2 ring-sky-400/50 bg-sky-500/8 shadow-lg"
                     : isFocused
                       ? "border-primary ring-2 ring-primary/30 shadow-lg"
-                      : "border-border/80 hover:border-foreground/30",
+                      : thread.hasPendingApproval
+                        ? "border-amber-400/65 hover:border-amber-400"
+                        : "border-border/80 hover:border-foreground/30",
+                  thread.hasPendingApproval && "z-10",
                   isBeingDragged && "z-30 opacity-92 shadow-2xl",
                   isConnectSource && "border-violet-400 ring-2 ring-violet-400/40",
                   connectFromKey &&
@@ -2615,7 +2838,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   left: rect.x,
                   top: rect.y,
                   width: rect.w,
-                  height: rect.h,
+                  ...(thread.hasPendingApproval && !thread.isDemo
+                    ? { minHeight: rect.h }
+                    : { height: rect.h }),
                 }}
               >
                 {/* Selection checkmark badge */}
@@ -2661,6 +2886,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         title="Reset canvas position"
                       >
                         <PinOffIcon className="size-3" />
+                      </button>
+                    ) : null}
+                    {thread.cwd && !thread.isDemo ? (
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          openGitDiffForThread(thread, {
+                            x: ev.clientX + 12,
+                            y: ev.clientY - 24,
+                          });
+                        }}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-sky-400"
+                        title="Git changes / diff"
+                      >
+                        <FileDiffIcon className="size-3" />
                       </button>
                     ) : null}
                     <button
@@ -2735,6 +2976,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   </div>
                 </div>
 
+                {/* Inline 1-click Approve / Decline / Answer strip (mounted ONLY on pending cards!) */}
+                {thread.hasPendingApproval && !thread.isDemo ? (
+                  <CanvasCardInlineApproval
+                    thread={thread}
+                    onOpenQuickView={() => openThreadInQuickView(thread)}
+                  />
+                ) : null}
+
                 {/* + Spoke / Conceptual Link Handle on right edge */}
                 <button
                   type="button"
@@ -2772,6 +3021,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             >
               <div
                 onPointerDown={(e) => {
+                  if (spaceHeldRef.current) return;
                   if ((e.target as HTMLElement).closest("button,input")) return;
                   e.stopPropagation();
                   dragRef.current = {
@@ -2782,6 +3032,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     origX: note.x,
                     origY: note.y,
                   };
+                  stageRef.current?.setPointerCapture(e.pointerId);
                 }}
                 className="flex cursor-move items-center justify-between border-b border-amber-400/20 px-2.5 py-1.5"
               >
@@ -2825,6 +3076,26 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 placeholder="Scratchpad notes…"
                 className="flex-1 resize-none bg-transparent p-2.5 text-[11.5px] text-foreground placeholder:text-muted-foreground/60 outline-none select-text"
               />
+              {/* Bottom-right corner resize handle */}
+              <div
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  dragRef.current = {
+                    kind: "note-resize",
+                    id: note.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origW: note.w,
+                    origH: note.h,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                className="absolute bottom-0 right-0 flex size-4 cursor-nwse-resize items-end justify-end p-1 text-amber-300/60 hover:text-amber-200"
+                title="Drag to resize note"
+              >
+                <span className="block size-2 rounded-br border-b-2 border-r-2 border-current" />
+              </div>
             </div>
           ))}
 
@@ -2838,8 +3109,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             >
               <div
                 onPointerDown={(e) => {
+                  if (spaceHeldRef.current) return;
                   if ((e.target as HTMLElement).closest("button,input")) return;
                   e.stopPropagation();
+                  setActivePreviewDragId(preview.id);
                   dragRef.current = {
                     kind: "preview",
                     id: preview.id,
@@ -2848,6 +3121,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     origX: preview.x,
                     origY: preview.y,
                   };
+                  stageRef.current?.setPointerCapture(e.pointerId);
                 }}
                 className="flex cursor-move items-center gap-1.5 border-b border-border bg-sidebar px-2.5 py-1.5"
               >
@@ -2883,8 +3157,32 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 src={preview.url}
                 title={preview.url}
                 sandbox="allow-scripts allow-same-origin allow-forms"
-                className="flex-1 bg-white"
+                className={cn(
+                  "flex-1 bg-white",
+                  activePreviewDragId === preview.id && "pointer-events-none",
+                )}
               />
+              {/* Bottom-right corner resize handle */}
+              <div
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  setActivePreviewDragId(preview.id);
+                  dragRef.current = {
+                    kind: "preview-resize",
+                    id: preview.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origW: preview.w,
+                    origH: preview.h,
+                  };
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                }}
+                className="absolute bottom-0 right-0 flex size-5 cursor-nwse-resize items-end justify-end rounded-tl-md bg-popover/85 p-1 text-muted-foreground hover:text-foreground"
+                title="Drag to resize preview"
+              >
+                <span className="block size-2 rounded-br border-b-2 border-r-2 border-current" />
+              </div>
             </div>
           ))}
           {/* Marquee Box Selection Rectangle */}
@@ -3080,11 +3378,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   {shelfThreads.slice(0, 12).map((t) => (
                     <div
                       key={t.key}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-card px-2 py-1 text-[11px]"
+                      onMouseEnter={(ev) => {
+                        const rect = ev.currentTarget.getBoundingClientRect();
+                        scheduleShelfHover(t.key, rect.left + rect.width / 2);
+                      }}
+                      onMouseLeave={scheduleShelfLeave}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-card px-2 py-1 text-[11px] hover:border-foreground/30"
                     >
                       <button
                         type="button"
-                        onClick={() => openThreadInQuickView(t)}
+                        onClick={() => {
+                          setHoveredShelfChip(null);
+                          openThreadInQuickView(t);
+                        }}
                         className="max-w-36 truncate font-medium hover:text-primary"
                         title={`Quick view: ${t.title}`}
                       >
@@ -3093,6 +3399,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       <button
                         type="button"
                         onClick={() => {
+                          setHoveredShelfChip(null);
                           const el = stageRef.current;
                           const pt: Point = el
                             ? {
@@ -3156,45 +3463,166 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {/* Bottom-Right Zoom Controls */}
-        <div
-          data-canvas-interactive
-          className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover/92 p-1 text-[11px] shadow-md backdrop-blur"
-        >
-          <button
-            type="button"
-            onClick={() => setCamera((p) => ({ ...p, zoom: Math.max(0.28, p.zoom / 1.15) }))}
-            className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Zoom out (-)"
-          >
-            <MinusIcon className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCamera((p) => ({ ...p, zoom: 1 }))}
-            className="min-w-11 rounded-full px-1.5 py-0.5 text-center font-mono text-[10.5px] text-foreground hover:bg-accent"
-            title="Reset zoom (0)"
-          >
-            {Math.round(camera.zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => setCamera((p) => ({ ...p, zoom: Math.min(2.2, p.zoom * 1.15) }))}
-            className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Zoom in (=)"
-          >
-            <PlusIcon className="size-3.5" />
-          </button>
-          <span className="mx-0.5 h-3.5 w-px bg-border" />
-          <button
-            type="button"
-            onClick={fitView}
-            className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Fit graph (F)"
-          >
-            <Maximize2Icon className="size-3.5" />
-          </button>
-        </div>
+        {/* Bottom-Right Auto-Hiding Minimap + Zoom & Tidy Controls */}
+        {(() => {
+          const autoShowMinimap =
+            layout.nodes.length >= 6 ||
+            camera.zoom > 1.05 ||
+            layout.bounds.w * camera.zoom > stageSize.w ||
+            layout.bounds.h * camera.zoom > stageSize.h;
+          const showMinimap = minimapOverride !== null ? minimapOverride : autoShowMinimap;
+          const pinnedSpotCount = Object.keys(activePinnedSpots).length;
+          return (
+            <div
+              data-canvas-interactive
+              className="absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2"
+            >
+              {showMinimap && (layout.nodes.length > 0 || layout.frames.length > 0) ? (
+                <CanvasMinimap
+                  layout={layout}
+                  notes={persisted.notes}
+                  previews={persisted.previews}
+                  camera={camera}
+                  viewportSize={stageSize}
+                  focusedKey={focusedKey}
+                  onPanToWorldPoint={panToWorldPoint}
+                />
+              ) : null}
+
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover/92 p-1 text-[11px] shadow-md backdrop-blur">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCamera((p) => ({ ...p, zoom: Math.max(0.28, p.zoom / 1.15) }))
+                  }
+                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  title="Zoom out (-)"
+                >
+                  <MinusIcon className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCamera((p) => ({ ...p, zoom: 1 }))}
+                  className="min-w-11 rounded-full px-1.5 py-0.5 text-center font-mono text-[10.5px] text-foreground hover:bg-accent"
+                  title="Reset zoom (0)"
+                >
+                  {Math.round(camera.zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCamera((p) => ({ ...p, zoom: Math.min(2.2, p.zoom * 1.15) }))
+                  }
+                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  title="Zoom in (=)"
+                >
+                  <PlusIcon className="size-3.5" />
+                </button>
+                <span className="mx-0.5 h-3.5 w-px bg-border" />
+                <button
+                  type="button"
+                  onClick={fitView}
+                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  title="Fit graph (F)"
+                >
+                  <Maximize2Icon className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updatePersisted((prev) => ({
+                      ...prev,
+                      pinnedSpots: {
+                        ...prev.pinnedSpots,
+                        [prev.mode]: {},
+                      },
+                    }));
+                    hasAutoFittedRef.current = false;
+                    flash("Tidied canvas layout");
+                    window.requestAnimationFrame(() => fitView());
+                  }}
+                  className={cn(
+                    "rounded-full p-1 transition-colors",
+                    pinnedSpotCount > 0
+                      ? "text-primary hover:bg-primary/15"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  title={
+                    pinnedSpotCount > 0
+                      ? `Tidy layout — snap ${pinnedSpotCount} loose cards back (Shift+F)`
+                      : "Tidy layout & fit graph (Shift+F)"
+                  }
+                >
+                  <LayoutGridIcon className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMinimapOverride(!showMinimap)}
+                  className={cn(
+                    "rounded-full p-1 transition-colors",
+                    showMinimap
+                      ? "bg-foreground/12 text-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  title="Toggle minimap (m)"
+                >
+                  <MapIcon className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Off-Canvas Shelf Hover Preview Popover */}
+        {hoveredShelfChip && !shelfCollapsed ? (() => {
+          const hoveredThread = threadByKey.get(hoveredShelfChip.threadKey);
+          if (!hoveredThread) return null;
+          return (
+            <CanvasShelfChipPreview
+              thread={hoveredThread}
+              anchorX={hoveredShelfChip.anchorX}
+              onMouseEnter={cancelShelfLeave}
+              onMouseLeave={scheduleShelfLeave}
+              onQuickView={() => {
+                setHoveredShelfChip(null);
+                openThreadInQuickView(hoveredThread);
+              }}
+              onPinToCanvas={() => {
+                setHoveredShelfChip(null);
+                const el = stageRef.current;
+                const pt: Point = el
+                  ? {
+                      x: (el.clientWidth / 2 - camera.x) / camera.zoom - CARD_W / 2,
+                      y: (el.clientHeight / 2 - camera.y) / camera.zoom - CARD_H / 2,
+                    }
+                  : { x: 100, y: 100 };
+                pinThreadToSpot(hoveredThread.key, pt);
+                setFocusedKey(hoveredThread.key);
+              }}
+            />
+          );
+        })() : null}
+
+        {/* Floating / Pinnable Git Diff Popover */}
+        {gitDiffState ? (() => {
+          const diffThread = threadByKey.get(gitDiffState.threadKey);
+          if (!diffThread) return null;
+          return (
+            <CanvasGitDiffPopover
+              thread={diffThread}
+              anchor={gitDiffState.anchor}
+              pinned={gitDiffState.pinned}
+              onTogglePin={() =>
+                setGitDiffState((prev) => (prev ? { ...prev, pinned: !prev.pinned } : null))
+              }
+              onOpenQuickView={() => {
+                openThreadInQuickView(diffThread);
+                if (!gitDiffState.pinned) setGitDiffState(null);
+              }}
+              onClose={() => setGitDiffState(null)}
+            />
+          );
+        })() : null}
 
         {/* Keyboard Help Popover */}
         {kbdHelpOpen ? (
@@ -3246,9 +3674,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </kbd>
               <span>Assemble selected threads into a new Group</span>
               <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-                / / f / 0
+                Space+drag
               </kbd>
-              <span>Search / Fit all / 100% zoom</span>
+              <span>Pan canvas from anywhere (even in Select mode)</span>
+              <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                / / f / Shift+F / m
+              </kbd>
+              <span>Search / Fit all / Tidy layout / Minimap</span>
             </div>
           </div>
         ) : null}
@@ -3489,6 +3921,19 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   >
                     <PlusIcon className="size-3.5 text-muted-foreground" />
                     New linked thread (fresh)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openGitDiffForThread(ct, {
+                        x: contextMenu.clientX + 16,
+                        y: contextMenu.clientY,
+                      });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-accent"
+                  >
+                    <FileDiffIcon className="size-3.5 text-sky-400" />
+                    Git changes / diff…
                   </button>
                   <button
                     type="button"
@@ -3860,6 +4305,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => {
+                    unpinThreadSpots(contextFrame.threadKeys);
+                    setContextMenu(null);
+                    flash(`Tidied ${contextFrame.title}`);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <LayoutGridIcon className="size-3.5 text-muted-foreground" />
+                  Tidy frame cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     toggleFrameCollapsed(contextFrame.id);
                     setContextMenu(null);
                   }}
@@ -3934,6 +4391,23 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 >
                   <Maximize2Icon className="size-3.5 text-muted-foreground" />
                   Fit canvas (F)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    updatePersisted((prev) => ({
+                      ...prev,
+                      pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                    }));
+                    hasAutoFittedRef.current = false;
+                    flash("Tidied canvas layout");
+                    window.requestAnimationFrame(() => fitView());
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <LayoutGridIcon className="size-3.5 text-muted-foreground" />
+                  Tidy all cards (Shift+F)
                 </button>
               </>
             )}

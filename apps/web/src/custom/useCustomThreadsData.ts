@@ -79,6 +79,17 @@ export function useCustomThreadsData() {
     return m;
   }, [realProjects]);
 
+  const projectCwdMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of realProjects) {
+      if (p.workspaceRoot) {
+        m.set(`${p.environmentId}:${p.id}`, p.workspaceRoot);
+        m.set(String(p.id), p.workspaceRoot);
+      }
+    }
+    return m;
+  }, [realProjects]);
+
   const allThreads: CustomThreadItem[] = useMemo(() => {
     const real: CustomThreadItem[] = realShells
       .filter((s) => !s.deletedAt)
@@ -95,6 +106,11 @@ export function useCustomThreadsData() {
               : null;
         const basePinned = Boolean(s.pinnedAt);
         const pinned = key in pinnedOverrides ? Boolean(pinnedOverrides[key]) : basePinned;
+        const cwd =
+          s.worktreePath ??
+          projectCwdMap.get(`${envId}:${s.projectId}`) ??
+          projectCwdMap.get(String(s.projectId)) ??
+          null;
         return {
           key,
           id: String(s.id),
@@ -108,6 +124,7 @@ export function useCustomThreadsData() {
             String(s.projectId),
           title: s.title || "Untitled thread",
           branch: s.branch,
+          cwd,
           status: deriveRealStatus(s),
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
@@ -127,7 +144,7 @@ export function useCustomThreadsData() {
       : [];
 
     return [...real, ...demo].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  }, [realShells, showDemo, demoThreads, envMap, projectMap, pinnedOverrides]);
+  }, [realShells, showDemo, demoThreads, envMap, projectMap, projectCwdMap, pinnedOverrides]);
 
   const effectiveParentByKey = useMemo(() => {
     const valid = new Set(allThreads.map((t) => t.key));
