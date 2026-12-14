@@ -4,13 +4,19 @@ import {
   CANVAS_MIN_ZOOM,
   CARD_H,
   CARD_W,
+  FRAME_GAP_X,
   FRAME_PAD_BOTTOM,
   FRAME_PAD_TOP,
   FRAME_PAD_X,
+  ISLAND_GAP_X,
   applyCanvasWheelCamera,
   computeCanvasLayout,
+  rectsIntersect,
+  resolveFrameCollisions,
   type CanvasCamera,
+  type Rect,
 } from "./canvasLayout";
+import type { CustomThreadItem } from "./types";
 
 const BASE_CAMERA: CanvasCamera = { x: 100, y: 200, zoom: 1 };
 
@@ -161,5 +167,190 @@ describe("computeCanvasLayout empty groups", () => {
     expect(frame.threadKeys).toEqual([]);
     expect(frame.rect.w).toBe(CARD_W + FRAME_PAD_X * 2);
     expect(frame.rect.h).toBe(CARD_H + FRAME_PAD_TOP + FRAME_PAD_BOTTOM);
+  });
+});
+
+function makeThread(id: string, title = id): CustomThreadItem {
+  return {
+    key: `env-1:${id}`,
+    id,
+    environmentId: "env-1",
+    environmentLabel: "Local",
+    deviceLabel: "Laptop",
+    projectId: "proj-1",
+    projectName: "t3code",
+    title,
+    branch: "main",
+    status: "idle",
+    pinned: false,
+    hasPendingApproval: false,
+    updatedAtMs: 1_700_000_000_000,
+    nativeParentKey: null,
+    isDemo: false,
+  };
+}
+
+describe("dynamic districts / islands layout", () => {
+  it("expands a district frame dynamically to contain attached terminals & previews in any direction", () => {
+    const t1 = makeThread("t1", "Frontend");
+    const t2 = makeThread("t2", "Backend");
+    const groupOfThread = new Map([
+      [t1.key, "g1"],
+      [t2.key, "g2"],
+    ]);
+    const groups = [
+      { id: "g1", name: "District A", color: "#38bdf8", memberThreadKeys: [t1.key] },
+      { id: "g2", name: "District B", color: "#f59e0b", memberThreadKeys: [t2.key] },
+    ];
+
+    const base = computeCanvasLayout({
+      mode: "groups",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+    });
+
+    // Attach a wide terminal to the right AND a preview to the left/above t1
+    const attachedFootprints = new Map<string, Rect[]>([
+      [
+        t1.key,
+        [
+          { x: CARD_W + 30, y: 0, w: 560, h: 340 },
+          { x: -240, y: -120, w: 220, h: 160 },
+        ],
+      ],
+    ]);
+
+    const expanded = computeCanvasLayout({
+      mode: "groups",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      attachedFootprints,
+    });
+
+    const f1Base = base.frames.find((f) => f.groupId === "g1")!;
+    const f1Exp = expanded.frames.find((f) => f.groupId === "g1")!;
+    const f2Exp = expanded.frames.find((f) => f.groupId === "g2")!;
+    const n1Exp = expanded.nodeByKey.get(t1.key)!;
+
+    expect(f1Exp.attachedCount).toBe(2);
+    expect(f1Exp.rect.w).toBeGreaterThan(f1Base.rect.w + 500);
+    expect(f1Exp.rect.h).toBeGreaterThan(f1Base.rect.h + 200);
+    // Negative left/up attached panel shifted node inside frame so nothing bleeds outside
+    expect(n1Exp.rect.x - 240).toBeGreaterThanOrEqual(f1Exp.rect.x + FRAME_PAD_X - 1);
+    expect(n1Exp.rect.y - 120).toBeGreaterThanOrEqual(f1Exp.rect.y + FRAME_PAD_TOP - 1);
+    // District B was pushed aside cleanly with zero overlap
+    expect(rectsIntersect(f1Exp.rect, f2Exp.rect)).toBe(false);
+  });
+
+  it("spreads districts further apart in islands mode than in compact mode", () => {
+    const t1 = makeThread("t1");
+    const t2 = makeThread("t2");
+    const groupOfThread = new Map([
+      [t1.key, "g1"],
+      [t2.key, "g2"],
+    ]);
+    const groups = [
+      { id: "g1", name: "Island One", color: "#38bdf8", memberThreadKeys: [t1.key] },
+      { id: "g2", name: "Island Two", color: "#a78bfa", memberThreadKeys: [t2.key] },
+    ];
+
+    const compact = computeCanvasLayout({
+      mode: "groups",
+      mapSpread: "compact",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+    });
+
+    const islands = computeCanvasLayout({
+      mode: "groups",
+      mapSpread: "islands",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+    });
+
+    const compactGap = islands.frames.length === 2
+      ? compact.frames[1]!.rect.x - (compact.frames[0]!.rect.x + compact.frames[0]!.rect.w)
+      : 0;
+    const islandGap = islands.frames[1]!.rect.x - (islands.frames[0]!.rect.x + islands.frames[0]!.rect.w);
+
+    expect(compactGap).toBeGreaterThanOrEqual(FRAME_GAP_X);
+    expect(islandGap).toBeGreaterThanOrEqual(ISLAND_GAP_X);
+    expect(islandGap).toBeGreaterThan(compactGap);
+  });
+
+  it("honors custom framePositions & frameSizes and pushes colliding neighbors away", () => {
+    const t1 = makeThread("t1");
+    const t2 = makeThread("t2");
+    const groupOfThread = new Map([
+      [t1.key, "g1"],
+      [t2.key, "g2"],
+    ]);
+    const groups = [
+      { id: "g1", name: "District A", color: "#38bdf8", memberThreadKeys: [t1.key] },
+      { id: "g2", name: "District B", color: "#34d399", memberThreadKeys: [t2.key] },
+    ];
+
+    const res = computeCanvasLayout({
+      mode: "groups",
+      mapSpread: "islands",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      framePositions: {
+        "grp:g1": { x: -320, y: -180 },
+        "grp:g2": { x: -300, y: -160 },
+      },
+      frameSizes: {
+        "grp:g1": { w: 720, h: 480 },
+      },
+    });
+
+    const f1 = res.frames.find((f) => f.id === "grp:g1")!;
+    const f2 = res.frames.find((f) => f.id === "grp:g2")!;
+    expect(f1.customPositioned).toBe(true);
+    expect(f1.rect.w).toBeGreaterThanOrEqual(720);
+    expect(f1.rect.h).toBeGreaterThanOrEqual(480);
+    expect(rectsIntersect(f1.rect, f2.rect)).toBe(false);
+  });
+
+  it("resolveFrameCollisions keeps pinned frames stationary while separating overlapping neighbors", () => {
+    const rects: Rect[] = [
+      { x: 0, y: 0, w: 400, h: 300 },
+      { x: 100, y: 50, w: 400, h: 300 },
+    ];
+    const resolved = resolveFrameCollisions(rects, new Set([0]), 60, 60);
+    // Pinned index 0 did not move
+    expect(resolved[0]).toEqual(rects[0]);
+    // Neighbor was pushed cleanly outside with at least 60px gap
+    expect(rectsIntersect(resolved[0]!, resolved[1]!)).toBe(false);
   });
 });

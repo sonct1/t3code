@@ -2,10 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
-  settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -24,6 +22,8 @@ import {
   ArrowUpRightIcon,
   CheckCircle2Icon,
   CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CpuIcon,
   ExternalLinkIcon,
   FileDiffIcon,
@@ -32,6 +32,7 @@ import {
   GitPullRequestIcon,
   HardDriveIcon,
   HelpCircleIcon,
+  Maximize2Icon,
   MemoryStickIcon,
   PinIcon,
   PinOffIcon,
@@ -44,7 +45,6 @@ import {
   percentOf,
   summarizeHostStorage,
 } from "../components/chat/ThreadDetailsMachineLoad.logic";
-import { UsageLimitsSection } from "../components/usage/UsageLimitsPooled";
 import { PROVIDER_PRESENTATION } from "../components/usage/usageProviders";
 import { formatBytes } from "../lib/formatBytes";
 import { cn } from "../lib/utils";
@@ -60,20 +60,25 @@ import { useUsage } from "../state/usage";
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import type {
+  CanvasFrame,
   CanvasLayoutResult,
+  CanvasMapSpread,
+  CanvasPinnedPanel,
+  CanvasQuotasTile,
   CanvasStickyNote,
+  CanvasTerminalTile,
   CanvasWebPreview,
   Point,
 } from "./canvasLayout";
 import type { CustomEnvironmentItem, CustomThreadItem } from "./types";
 import { useOptInGpuMonitor } from "./CanvasPanels";
+import { CompactSubscriptionQuotas, useSubscriptionQuotas } from "./SubscriptionQuotas";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
 ).pipe(Atom.withLabel("custom-canvas:host-resources:idle"));
 
 const EMPTY_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
-const EMPTY_ACCESS_PROMPTS: ReadonlyArray<never> = [];
 
 function barFillColor(pct: number): string {
   if (pct >= 88) return "bg-rose-400";
@@ -414,46 +419,24 @@ function CanvasUsageActivityTab({ days }: { days: 1 | 7 | 30 }) {
 }
 
 export function CanvasUsagePopover({
+  quotasPinned,
+  onTogglePinQuotas,
   onOpenFullUsage,
   onClose,
 }: {
+  quotasPinned?: boolean;
+  onTogglePinQuotas?: () => void;
   onOpenFullUsage: () => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<"limits" | "activity">("limits");
   const [activityDays, setActivityDays] = useState<1 | 7 | 30>(7);
-  const [limitsNow, setLimitsNow] = useState(() => Date.now());
-  const [refreshing, setRefreshing] = useState(false);
-
-  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
-    reportFailure: false,
-  });
-
-  const handleRefreshLimits = async () => {
-    if (refreshing) return;
-    setRefreshing(true);
-    await settlePromise(() =>
-      Promise.all(
-        Array.from(presentations, ([environmentId, presentation]) => {
-          if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
-            return refreshUsageLimits(
-              environmentId,
-              () =>
-                refreshProviders({
-                  environmentId,
-                  input: { limitsOnly: true, fresh: true },
-                }),
-              false,
-            );
-          }
-          return undefined;
-        }),
-      ),
-    );
-    setLimitsNow(Date.now());
-    setRefreshing(false);
-  };
+  const {
+    providers: quotaProviders,
+    showUsed,
+    refreshing,
+    refreshNow: handleRefreshLimits,
+  } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
 
   return (
     <div
@@ -492,13 +475,28 @@ export function CanvasUsagePopover({
               Activity
             </button>
           </div>
+          {tab === "limits" && onTogglePinQuotas ? (
+            <button
+              type="button"
+              onClick={onTogglePinQuotas}
+              className={cn(
+                "rounded p-1 transition-colors",
+                quotasPinned
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              title={quotasPinned ? "Unpin quotas widget from canvas" : "Pin quotas widget onto canvas"}
+            >
+              {quotasPinned ? <PinOffIcon className="size-3" /> : <PinIcon className="size-3" />}
+            </button>
+          ) : null}
           {tab === "limits" ? (
             <button
               type="button"
               onClick={() => void handleRefreshLimits()}
               disabled={refreshing}
               className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-              title="Refresh provider quotas"
+              title="Refresh subscription quotas"
             >
               <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
             </button>
@@ -514,12 +512,11 @@ export function CanvasUsagePopover({
       </div>
 
       {tab === "limits" ? (
-        <div className="max-h-80 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
-          <UsageLimitsSection
-            now={limitsNow}
-            accessPrompts={EMPTY_ACCESS_PROMPTS}
-          />
-        </div>
+        <CompactSubscriptionQuotas
+          providers={quotaProviders}
+          showUsed={showUsed}
+          maxHeightClass="max-h-80"
+        />
       ) : (
         <div className="space-y-2">
           <div className="flex items-center gap-1 text-[10px]">
@@ -1057,50 +1054,89 @@ export function CanvasMinimap({
   layout,
   notes,
   previews,
+  terminals = [],
+  pinnedPanels = [],
+  quotasTile,
   camera,
   viewportSize,
   focusedKey,
+  mapSpread = "compact",
+  onToggleMapSpread,
+  onFocusFrame,
+  onFitAll,
   onPanToWorldPoint,
 }: {
   layout: CanvasLayoutResult;
   notes: readonly CanvasStickyNote[];
   previews: readonly CanvasWebPreview[];
+  terminals?: readonly CanvasTerminalTile[];
+  pinnedPanels?: readonly CanvasPinnedPanel[];
+  quotasTile?: CanvasQuotasTile;
   camera: { x: number; y: number; zoom: number };
   viewportSize: { w: number; h: number };
   focusedKey: string | null;
+  mapSpread?: CanvasMapSpread;
+  onToggleMapSpread?: (next: CanvasMapSpread) => void;
+  onFocusFrame?: (frame: CanvasFrame) => void;
+  onFitAll?: () => void;
   onPanToWorldPoint: (worldPt: Point) => void;
 }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const [districtsExpanded, setDistrictsExpanded] = useState(true);
 
-  const MAP_W = 168;
-  const MAP_H = 104;
+  const MAP_W = 216;
+  const MAP_H = 126;
   const PAD = 10;
 
-  // Compute full world bounding box covering frames, nodes, notes, previews, and current viewport
   const viewWorldX = -camera.x / camera.zoom;
   const viewWorldY = -camera.y / camera.zoom;
   const viewWorldW = viewportSize.w / camera.zoom;
   const viewWorldH = viewportSize.h / camera.zoom;
+
+  const resolveOwnedWorldRect = (
+    item: { x: number; y: number; w: number; h: number; ownerKey?: string },
+  ) => {
+    if (!item.ownerKey) return { x: item.x, y: item.y, w: item.w, h: item.h };
+    const owner = layout.nodeByKey.get(item.ownerKey);
+    if (!owner) return null;
+    return { x: owner.rect.x + item.x, y: owner.rect.y + item.y, w: item.w, h: item.h };
+  };
+
+  const worldNotes = useMemo(
+    () => notes.map(resolveOwnedWorldRect).filter((r): r is NonNullable<typeof r> => r !== null),
+    [notes, layout.nodeByKey],
+  );
+  const worldPreviews = useMemo(
+    () => previews.map(resolveOwnedWorldRect).filter((r): r is NonNullable<typeof r> => r !== null),
+    [previews, layout.nodeByKey],
+  );
+  const worldTerminals = useMemo(
+    () => terminals.map(resolveOwnedWorldRect).filter((r): r is NonNullable<typeof r> => r !== null),
+    [terminals, layout.nodeByKey],
+  );
+  const worldPanels = useMemo(
+    () => pinnedPanels.map(resolveOwnedWorldRect).filter((r): r is NonNullable<typeof r> => r !== null),
+    [pinnedPanels, layout.nodeByKey],
+  );
 
   const worldBox = useMemo(() => {
     let minX = layout.bounds.x;
     let minY = layout.bounds.y;
     let maxX = layout.bounds.x + layout.bounds.w;
     let maxY = layout.bounds.y + layout.bounds.h;
-    for (const n of notes) {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + n.w);
-      maxY = Math.max(maxY, n.y + n.h);
+    for (const r of [...worldNotes, ...worldPreviews, ...worldTerminals, ...worldPanels]) {
+      minX = Math.min(minX, r.x);
+      minY = Math.min(minY, r.y);
+      maxX = Math.max(maxX, r.x + r.w);
+      maxY = Math.max(maxY, r.y + r.h);
     }
-    for (const p of previews) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + p.w);
-      maxY = Math.max(maxY, p.y + p.h);
+    if (quotasTile?.pinned) {
+      minX = Math.min(minX, quotasTile.x);
+      minY = Math.min(minY, quotasTile.y);
+      maxX = Math.max(maxX, quotasTile.x + quotasTile.w);
+      maxY = Math.max(maxY, quotasTile.y + quotasTile.h);
     }
-    // Include current viewport gently so the indicator stays visible
     minX = Math.min(minX, viewWorldX);
     minY = Math.min(minY, viewWorldY);
     maxX = Math.max(maxX, viewWorldX + viewWorldW);
@@ -1112,7 +1148,18 @@ export function CanvasMinimap({
     const offsetX = PAD + (MAP_W - PAD * 2 - w * scale) / 2;
     const offsetY = PAD + (MAP_H - PAD * 2 - h * scale) / 2;
     return { minX, minY, scale, offsetX, offsetY };
-  }, [layout.bounds, notes, previews, viewWorldX, viewWorldY, viewWorldW, viewWorldH]);
+  }, [
+    layout.bounds,
+    worldNotes,
+    worldPreviews,
+    worldTerminals,
+    worldPanels,
+    quotasTile,
+    viewWorldX,
+    viewWorldY,
+    viewWorldW,
+    viewWorldH,
+  ]);
 
   const toMapX = (wx: number) => worldBox.offsetX + (wx - worldBox.minX) * worldBox.scale;
   const toMapY = (wy: number) => worldBox.offsetY + (wy - worldBox.minY) * worldBox.scale;
@@ -1128,110 +1175,282 @@ export function CanvasMinimap({
     onPanToWorldPoint({ x: wx, y: wy });
   };
 
+  const viewCenterX = viewWorldX + viewWorldW / 2;
+  const viewCenterY = viewWorldY + viewWorldH / 2;
+  const activeFrameId = useMemo(() => {
+    for (const f of layout.frames) {
+      if (
+        viewCenterX >= f.rect.x &&
+        viewCenterX <= f.rect.x + f.rect.w &&
+        viewCenterY >= f.rect.y &&
+        viewCenterY <= f.rect.y + f.rect.h
+      ) {
+        return f.id;
+      }
+    }
+    return null;
+  }, [layout.frames, viewCenterX, viewCenterY]);
+
   return (
     <div
-      ref={mapRef}
       data-canvas-interactive
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.stopPropagation();
-        draggingRef.current = true;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        jumpFromPointer(e.clientX, e.clientY);
-      }}
-      onPointerMove={(e) => {
-        if (!draggingRef.current) return;
-        e.stopPropagation();
-        jumpFromPointer(e.clientX, e.clientY);
-      }}
-      onPointerUp={(e) => {
-        if (!draggingRef.current) return;
-        draggingRef.current = false;
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-      }}
-      className="relative overflow-hidden rounded-xl border border-border/70 bg-popover/88 shadow-lg backdrop-blur cursor-crosshair"
-      style={{ width: MAP_W, height: MAP_H }}
-      title="Minimap — click or drag to jump (m to hide)"
+      className="flex flex-col overflow-hidden rounded-xl border border-border/75 bg-popover/92 shadow-xl backdrop-blur"
+      style={{ width: MAP_W + 2 }}
     >
-      <svg width={MAP_W} height={MAP_H} className="block">
-        {/* Frames */}
-        {layout.frames.map((f) => (
-          <rect
-            key={f.id}
-            x={toMapX(f.rect.x)}
-            y={toMapY(f.rect.y)}
-            width={Math.max(4, f.rect.w * worldBox.scale)}
-            height={Math.max(4, f.rect.h * worldBox.scale)}
-            rx={2}
-            fill={f.color}
-            fillOpacity={0.12}
-            stroke={f.color}
-            strokeOpacity={0.45}
-            strokeWidth={0.8}
-          />
-        ))}
-        {/* Thread nodes */}
-        {layout.nodes.map((n) => {
-          const fill = n.thread.hasPendingApproval
-            ? "#fbbf24"
-            : n.thread.status === "working"
-              ? "#34d399"
-              : n.thread.key === focusedKey
-                ? "#38bdf8"
-                : "#94a3b8";
-          return (
+      <div className="flex items-center justify-between gap-1 border-b border-border/50 px-2 py-1 text-[9.5px]">
+        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5">
+          <button
+            type="button"
+            onClick={() => onToggleMapSpread?.("compact")}
+            className={cn(
+              "rounded-full px-1.5 py-0.5 font-medium transition-colors",
+              mapSpread === "compact"
+                ? "bg-foreground/12 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            title="Compact overview — pack all frames tightly"
+          >
+            Compact
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleMapSpread?.("islands")}
+            className={cn(
+              "rounded-full px-1.5 py-0.5 font-medium transition-colors",
+              mapSpread === "islands"
+                ? "bg-primary/20 text-primary"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            title="Islands Atlas — spread groups/projects/envs into spacious draggable districts"
+          >
+            Islands
+          </button>
+        </div>
+        <div className="flex items-center gap-0.5">
+          {onFitAll ? (
+            <button
+              type="button"
+              onClick={onFitAll}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Zoom out to full map (F)"
+            >
+              <Maximize2Icon className="size-3" />
+            </button>
+          ) : null}
+          {layout.frames.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setDistrictsExpanded((v) => !v)}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title={districtsExpanded ? "Hide district jump list" : "Show district jump list"}
+            >
+              {districtsExpanded ? (
+                <ChevronDownIcon className="size-3" />
+              ) : (
+                <ChevronUpIcon className="size-3" />
+              )}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div
+        ref={mapRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          draggingRef.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          jumpFromPointer(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (!draggingRef.current) return;
+          e.stopPropagation();
+          jumpFromPointer(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (!draggingRef.current) return;
+          draggingRef.current = false;
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        }}
+        className="relative cursor-crosshair bg-background/35"
+        style={{ width: MAP_W, height: MAP_H }}
+        title="District Atlas — click or drag anywhere to pan (m to hide)"
+      >
+        <svg width={MAP_W} height={MAP_H} className="block">
+          {layout.frames.map((f) => {
+            const rx = toMapX(f.rect.x);
+            const ry = toMapY(f.rect.y);
+            const rw = Math.max(6, f.rect.w * worldBox.scale);
+            const rh = Math.max(6, f.rect.h * worldBox.scale);
+            const isCurrent = f.id === activeFrameId;
+            return (
+              <g key={f.id}>
+                <rect
+                  x={rx}
+                  y={ry}
+                  width={rw}
+                  height={rh}
+                  rx={3}
+                  fill={f.color}
+                  fillOpacity={isCurrent ? 0.24 : 0.14}
+                  stroke={f.color}
+                  strokeOpacity={isCurrent ? 0.95 : 0.55}
+                  strokeWidth={isCurrent ? 1.3 : 0.9}
+                />
+                {rw >= 32 && rh >= 16 ? (
+                  <text
+                    x={rx + 3}
+                    y={ry + 9}
+                    fontSize={7.5}
+                    fontWeight={600}
+                    fill={f.color}
+                    fillOpacity={0.9}
+                    style={{ pointerEvents: "none", userSelect: "none" }}
+                  >
+                    {f.title.length > Math.floor(rw / 4.5)
+                      ? `${f.title.slice(0, Math.max(2, Math.floor(rw / 4.5) - 1))}…`
+                      : f.title}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
+          {layout.nodes.map((n) => {
+            const fill = n.thread.hasPendingApproval
+              ? "#fbbf24"
+              : n.thread.status === "working"
+                ? "#34d399"
+                : n.thread.key === focusedKey
+                  ? "#38bdf8"
+                  : "#94a3b8";
+            return (
+              <rect
+                key={n.thread.key}
+                x={toMapX(n.rect.x)}
+                y={toMapY(n.rect.y)}
+                width={Math.max(3, n.rect.w * worldBox.scale)}
+                height={Math.max(2, n.rect.h * worldBox.scale)}
+                rx={1}
+                fill={fill}
+                fillOpacity={n.thread.key === focusedKey ? 1 : 0.85}
+              />
+            );
+          })}
+          {worldTerminals.map((r, i) => (
             <rect
-              key={n.thread.key}
-              x={toMapX(n.rect.x)}
-              y={toMapY(n.rect.y)}
-              width={Math.max(3, n.rect.w * worldBox.scale)}
-              height={Math.max(2, n.rect.h * worldBox.scale)}
+              key={`term:${i}`}
+              x={toMapX(r.x)}
+              y={toMapY(r.y)}
+              width={Math.max(3, r.w * worldBox.scale)}
+              height={Math.max(2.5, r.h * worldBox.scale)}
               rx={1}
-              fill={fill}
-              fillOpacity={n.thread.key === focusedKey ? 1 : 0.85}
+              fill="#10b981"
+              fillOpacity={0.75}
             />
-          );
-        })}
-        {/* Sticky notes */}
-        {notes.map((n) => (
+          ))}
+          {worldPreviews.map((r, i) => (
+            <rect
+              key={`prev:${i}`}
+              x={toMapX(r.x)}
+              y={toMapY(r.y)}
+              width={Math.max(3, r.w * worldBox.scale)}
+              height={Math.max(2.5, r.h * worldBox.scale)}
+              rx={1}
+              fill="#38bdf8"
+              fillOpacity={0.7}
+            />
+          ))}
+          {worldPanels.map((r, i) => (
+            <rect
+              key={`pnl:${i}`}
+              x={toMapX(r.x)}
+              y={toMapY(r.y)}
+              width={Math.max(3, r.w * worldBox.scale)}
+              height={Math.max(2.5, r.h * worldBox.scale)}
+              rx={1}
+              fill="#a78bfa"
+              fillOpacity={0.7}
+            />
+          ))}
+          {worldNotes.map((r, i) => (
+            <rect
+              key={`note:${i}`}
+              x={toMapX(r.x)}
+              y={toMapY(r.y)}
+              width={Math.max(3, r.w * worldBox.scale)}
+              height={Math.max(2, r.h * worldBox.scale)}
+              rx={1}
+              fill="#f59e0b"
+              fillOpacity={0.65}
+            />
+          ))}
+          {quotasTile?.pinned ? (
+            <rect
+              x={toMapX(quotasTile.x)}
+              y={toMapY(quotasTile.y)}
+              width={Math.max(4, quotasTile.w * worldBox.scale)}
+              height={Math.max(3, quotasTile.h * worldBox.scale)}
+              rx={1.5}
+              fill="#f43f5e"
+              fillOpacity={0.65}
+            />
+          ) : null}
           <rect
-            key={n.id}
-            x={toMapX(n.x)}
-            y={toMapY(n.y)}
-            width={Math.max(3, n.w * worldBox.scale)}
-            height={Math.max(2, n.h * worldBox.scale)}
-            rx={1}
-            fill="#f59e0b"
-            fillOpacity={0.65}
+            x={toMapX(viewWorldX)}
+            y={toMapY(viewWorldY)}
+            width={Math.max(8, viewWorldW * worldBox.scale)}
+            height={Math.max(6, viewWorldH * worldBox.scale)}
+            rx={2}
+            fill="rgba(56,189,248,0.12)"
+            stroke="rgba(56,189,248,0.95)"
+            strokeWidth={1.3}
           />
-        ))}
-        {/* Web previews */}
-        {previews.map((p) => (
-          <rect
-            key={p.id}
-            x={toMapX(p.x)}
-            y={toMapY(p.y)}
-            width={Math.max(3, p.w * worldBox.scale)}
-            height={Math.max(2, p.h * worldBox.scale)}
-            rx={1}
-            fill="#38bdf8"
-            fillOpacity={0.55}
-          />
-        ))}
-        {/* Current viewport rectangle */}
-        <rect
-          x={toMapX(viewWorldX)}
-          y={toMapY(viewWorldY)}
-          width={Math.max(8, viewWorldW * worldBox.scale)}
-          height={Math.max(6, viewWorldH * worldBox.scale)}
-          rx={2}
-          fill="rgba(56,189,248,0.12)"
-          stroke="rgba(56,189,248,0.9)"
-          strokeWidth={1.2}
-        />
-      </svg>
+        </svg>
+      </div>
+
+      {districtsExpanded && layout.frames.length > 0 ? (
+        <div className="max-h-28 space-y-0.5 overflow-y-auto border-t border-border/50 p-1.5 text-[10px] [scrollbar-width:thin]">
+          {layout.frames.map((frame) => {
+            const isCurrent = frame.id === activeFrameId;
+            return (
+              <button
+                key={frame.id}
+                type="button"
+                onClick={() =>
+                  onFocusFrame
+                    ? onFocusFrame(frame)
+                    : onPanToWorldPoint({
+                        x: frame.rect.x + frame.rect.w / 2,
+                        y: frame.rect.y + frame.rect.h / 2,
+                      })
+                }
+                className={cn(
+                  "flex w-full items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors",
+                  isCurrent
+                    ? "bg-primary/15 font-semibold text-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+                title={`Jump to ${frame.title}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: frame.color }}
+                  />
+                  <span className="truncate">{frame.title}</span>
+                </span>
+                <span className="shrink-0 font-mono text-[9px] opacity-75">
+                  {frame.threadKeys.length}
+                  {(frame.attachedCount ?? 0) > 0 ? `+${frame.attachedCount}` : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

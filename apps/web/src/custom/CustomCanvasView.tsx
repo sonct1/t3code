@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -75,6 +76,7 @@ import {
   type CanvasEdge,
   type CanvasFrame,
   type CanvasLayoutMode,
+  type CanvasMapSpread,
   type CanvasPersistedState,
   type CanvasPinnedPanel,
   type CanvasPinnedPanelKind,
@@ -119,6 +121,7 @@ import {
   CanvasTerminalPanel,
   CanvasWebPreviewCard,
 } from "./CanvasPanels";
+import { CanvasQuotasTileCard, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
@@ -254,6 +257,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
   const { environments, allThreads, groupOfThread, effectiveLabelsOfThread } =
     useCustomThreadsData();
+  const {
+    bottleneck: quotaBottleneck,
+    showUsed: quotaShowUsed,
+  } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
 
   const [persisted, setPersisted] = useState<CanvasPersistedState>(() => loadCanvasState());
   const [liveOnly, setLiveOnly] = useState(false);
@@ -580,12 +587,36 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [sessionEmptyGroupIds],
   );
 
+  const activeFramePositions = useMemo(
+    () => persisted.framePositions[persisted.mode] ?? {},
+    [persisted.framePositions, persisted.mode],
+  );
+  const activeFrameSizes = useMemo(
+    () => persisted.frameSizes[persisted.mode] ?? {},
+    [persisted.frameSizes, persisted.mode],
+  );
+  const attachedFootprints = useMemo(() => {
+    const map = new Map<string, Rect[]>();
+    const add = (ownerKey: string | undefined, rect: Rect) => {
+      if (!ownerKey) return;
+      const list = map.get(ownerKey) ?? [];
+      list.push(rect);
+      map.set(ownerKey, list);
+    };
+    for (const n of persisted.notes) add(n.ownerKey, { x: n.x, y: n.y, w: n.w, h: n.h });
+    for (const p of persisted.previews) add(p.ownerKey, { x: p.x, y: p.y, w: p.w, h: p.h });
+    for (const t of persisted.terminals) add(t.ownerKey, { x: t.x, y: t.y, w: t.w, h: t.h });
+    for (const p of persisted.pinnedPanels) add(p.ownerKey, { x: p.x, y: p.y, w: p.w, h: p.h });
+    return map;
+  }, [persisted.notes, persisted.previews, persisted.terminals, persisted.pinnedPanels]);
+
   const layout = useMemo(
     () =>
       computeCanvasLayout({
         mode: persisted.mode,
         arrangement: persisted.arrangement,
         sortOrder: persisted.sortOrder,
+        mapSpread: persisted.mapSpread,
         visibleThreads,
         groups,
         labels,
@@ -597,12 +628,16 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         pinnedSpots: activePinnedSpots,
         collapsedFrames: persisted.collapsedFrames,
         cardSizes: persisted.cardSizes,
+        framePositions: activeFramePositions,
+        frameSizes: activeFrameSizes,
+        attachedFootprints,
         includeEmptyGroupIds: includeEmptyGroupIdSet,
       }),
     [
       persisted.mode,
       persisted.arrangement,
       persisted.sortOrder,
+      persisted.mapSpread,
       visibleThreads,
       groups,
       labels,
@@ -614,6 +649,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       activePinnedSpots,
       persisted.collapsedFrames,
       persisted.cardSizes,
+      activeFramePositions,
+      activeFrameSizes,
+      attachedFootprints,
       includeEmptyGroupIdSet,
     ],
   );
@@ -697,6 +735,58 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       }));
     },
     [layout.nodeByKey],
+  );
+
+  const focusFrame = useCallback((frame: CanvasFrame) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+    const pad = 64;
+    const zoom = Math.max(
+      0.42,
+      Math.min(1.12, Math.min(vw / (frame.rect.w + pad * 2), vh / (frame.rect.h + pad * 2))),
+    );
+    const x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
+    const y = (vh - frame.rect.h * zoom) / 2 - frame.rect.y * zoom;
+    setCamera({ x, y, zoom });
+    if (frame.threadKeys[0]) setFocusedKey(frame.threadKeys[0]);
+  }, []);
+
+  const togglePinQuotasTile = useCallback(
+    (worldPt?: Point) => {
+      setContextMenu(null);
+      const nextPinned = !persisted.quotasTile.pinned;
+      updatePersisted((prev) => {
+        if (!nextPinned) {
+          return { ...prev, quotasTile: { ...prev.quotasTile, pinned: false } };
+        }
+        const el = stageRef.current;
+        const hasCustomPos = prev.quotasTile.x !== 24 || prev.quotasTile.y !== 24;
+        const pt =
+          worldPt ??
+          (hasCustomPos
+            ? { x: prev.quotasTile.x, y: prev.quotasTile.y }
+            : el
+              ? {
+                  x: (el.clientWidth - camera.x) / camera.zoom - prev.quotasTile.w - 32,
+                  y: (56 - camera.y) / camera.zoom,
+                }
+              : { x: 40, y: 40 });
+        return {
+          ...prev,
+          quotasTile: {
+            ...prev.quotasTile,
+            pinned: true,
+            x: Math.round(pt.x),
+            y: Math.round(pt.y),
+          },
+        };
+      });
+      flash(nextPinned ? "Pinned Subscription Quotas onto canvas" : "Unpinned quotas tile");
+    },
+    [camera, flash, persisted.quotasTile.pinned, updatePersisted],
   );
 
   // Draft -> Live Thread Promotion tracker while Quick View is open!
@@ -1433,6 +1523,40 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         origW: number;
         origH: number;
       }
+    | {
+        kind: "frame";
+        frameId: string;
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
+    | {
+        kind: "frame-resize";
+        frameId: string;
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
+    | {
+        kind: "quotas";
+        w: number;
+        h: number;
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+      }
+    | {
+        kind: "quotas-resize";
+        startX: number;
+        startY: number;
+        origW: number;
+        origH: number;
+      }
     | null
   >(null);
 
@@ -1735,6 +1859,71 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         cardSizes: {
           ...prev.cardSizes,
           [drag.threadKey]: { w: nextW, h: nextH },
+        },
+      }));
+    } else if (drag.kind === "frame") {
+      const otherFrames = layout.frames
+        .filter((f) => f.id !== drag.frameId)
+        .map((f) => f.rect);
+      const snapped = computeSmartSnap({
+        rawX: drag.origX + dx,
+        rawY: drag.origY + dy,
+        w: drag.w,
+        h: drag.h,
+        siblings: otherFrames,
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      updatePersisted((prev) => ({
+        ...prev,
+        framePositions: {
+          ...prev.framePositions,
+          [prev.mode]: {
+            ...(prev.framePositions[prev.mode] ?? {}),
+            [drag.frameId]: { x: Math.round(snapped.x), y: Math.round(snapped.y) },
+          },
+        },
+      }));
+    } else if (drag.kind === "frame-resize") {
+      const nextW = Math.round(Math.min(3600, Math.max(280, drag.origW + dx)));
+      const nextH = Math.round(Math.min(2800, Math.max(160, drag.origH + dy)));
+      updatePersisted((prev) => ({
+        ...prev,
+        frameSizes: {
+          ...prev.frameSizes,
+          [prev.mode]: {
+            ...(prev.frameSizes[prev.mode] ?? {}),
+            [drag.frameId]: { w: nextW, h: nextH },
+          },
+        },
+      }));
+    } else if (drag.kind === "quotas") {
+      const snapped = computeSmartSnap({
+        rawX: drag.origX + dx,
+        rawY: drag.origY + dy,
+        w: drag.w,
+        h: drag.h,
+        siblings: layout.frames.map((f) => f.rect),
+        frameRect: null,
+        bypass: e.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      updatePersisted((prev) => ({
+        ...prev,
+        quotasTile: {
+          ...prev.quotasTile,
+          x: Math.round(snapped.x),
+          y: Math.round(snapped.y),
+        },
+      }));
+    } else if (drag.kind === "quotas-resize") {
+      updatePersisted((prev) => ({
+        ...prev,
+        quotasTile: {
+          ...prev.quotasTile,
+          w: Math.round(Math.min(560, Math.max(240, drag.origW + dx))),
+          h: Math.round(Math.min(640, Math.max(160, drag.origH + dy))),
         },
       }));
     }
@@ -2081,10 +2270,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               ...prev.pinnedSpots,
               [prev.mode]: {},
             },
+            framePositions: {
+              ...prev.framePositions,
+              [prev.mode]: {},
+            },
+            frameSizes: {
+              ...prev.frameSizes,
+              [prev.mode]: {},
+            },
             cardSizes: {},
           }));
           hasAutoFittedRef.current = false;
-          flash("Tidied canvas layout");
+          flash("Tidied canvas & districts");
           window.requestAnimationFrame(() => fitView());
         } else {
           fitView();
@@ -2098,7 +2295,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           const currentlyVisible =
             cur !== null
               ? cur
-              : layout.nodes.length >= 6 ||
+              : persisted.mapSpread === "islands" ||
+                layout.frames.length >= 2 ||
+                layout.nodes.length >= 6 ||
                 camera.zoom > 1.05 ||
                 layout.bounds.w * camera.zoom > stageSize.w ||
                 layout.bounds.h * camera.zoom > stageSize.h;
@@ -2258,6 +2457,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     stageSize.h,
     layout.bounds.w,
     layout.bounds.h,
+    layout.frames.length,
+    persisted.mapSpread,
     focusedKey,
     layout.nodeByKey,
     layout.nodes,
@@ -2615,7 +2816,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </div>
 
                     {/* Sort order */}
-                    <div>
+                    <div className="mb-2.5">
                       <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Sort inside frames
                       </div>
@@ -2646,6 +2847,48 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                             )}
                           >
                             {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Map spread (Compact vs GTA-style Islands) */}
+                    <div>
+                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Map spread
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(
+                          [
+                            ["compact", "Compact", "Tight single-screen overview"],
+                            ["islands", "Islands", "Spacious draggable districts"],
+                          ] as ReadonlyArray<readonly [CanvasMapSpread, string, string]>
+                        ).map(([id, title, desc]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              updatePersisted((prev) => ({
+                                ...prev,
+                                mapSpread: id,
+                              }));
+                              hasAutoFittedRef.current = false;
+                              window.requestAnimationFrame(() => fitView());
+                              flash(
+                                id === "islands"
+                                  ? "Islands mode — drag headers to place districts"
+                                  : "Compact overview mode",
+                              );
+                            }}
+                            className={cn(
+                              "flex flex-col rounded-md border px-2 py-1 text-left transition-colors",
+                              persisted.mapSpread === id
+                                ? "border-primary/60 bg-primary/15 text-foreground"
+                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                            )}
+                          >
+                            <span className="text-[10.5px] font-medium">{title}</span>
+                            <span className="text-[9px] text-muted-foreground">{desc}</span>
                           </button>
                         ))}
                       </div>
@@ -2930,7 +3173,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ) : null}
         </div>
 
-        {/* In-Canvas Usage & Quotas Popover */}
+        {/* In-Canvas Usage & Quotas Popover (with live bottleneck badge!) */}
         <div className="relative">
           <button
             type="button"
@@ -2941,18 +3184,45 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               setNewThreadMenuOpen(false);
             }}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium transition-colors",
               usageOpen
-                ? "bg-foreground/12 text-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                ? "border-primary/60 bg-foreground/12 text-foreground"
+                : quotaBottleneck?.severity === "locked"
+                  ? "border-rose-400/55 bg-rose-500/12 text-rose-300 hover:bg-rose-500/20"
+                  : quotaBottleneck?.severity === "low" || quotaBottleneck?.severity === "overPace"
+                    ? "border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                    : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
-            title="Provider quotas & token usage"
+            title={
+              quotaBottleneck
+                ? `Provider subscription quotas · ${quotaBottleneck.shortLabel} ${Math.round(usageLimitDisplayPercent(quotaBottleneck.tightestRemaining, quotaShowUsed))}% ${quotaShowUsed ? "used" : "left"}`
+                : "Provider subscription quotas & token usage"
+            }
           >
             <GaugeIcon className="size-3" />
             <span className="hidden xl:inline">Usage</span>
+            {quotaBottleneck ? (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0 font-mono text-[9.5px] font-semibold tabular-nums",
+                  quotaBottleneck.severity === "locked"
+                    ? "bg-rose-500/25 text-rose-200"
+                    : quotaBottleneck.severity === "low" || quotaBottleneck.severity === "overPace"
+                      ? "bg-amber-500/25 text-amber-200"
+                      : "bg-foreground/10 text-foreground/85",
+                )}
+              >
+                {Math.round(
+                  usageLimitDisplayPercent(quotaBottleneck.tightestRemaining, quotaShowUsed),
+                )}
+                %
+              </span>
+            ) : null}
           </button>
           {usageOpen ? (
             <CanvasUsagePopover
+              quotasPinned={persisted.quotasTile.pinned}
+              onTogglePinQuotas={() => togglePinQuotasTile()}
               onOpenFullUsage={() => {
                 setUsageOpen(false);
                 closeSurface();
@@ -3355,17 +3625,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.zoom})`,
           }}
         >
-          {/* Frames Layer (supports cross-frame drop targets + custom group icons!) */}
+          {/* Frames Layer (Dynamic Draggable & Resizable Districts / Islands) */}
           {layout.frames.map((frame) => {
             const isDropHover = hoverDropFrameId === frame.id;
+            const isIsland = persisted.mapSpread === "islands";
             return (
               <div
                 key={frame.id}
                 data-canvas-frame={frame.id}
                 onContextMenu={(e) => stageContextMenu(e, "frame", { frameId: frame.id })}
                 className={cn(
-                  "absolute rounded-2xl border transition-all",
-                  isDropHover ? "border-2 border-solid shadow-2xl" : "border-dashed",
+                  "absolute rounded-2xl border transition-[border-color,background-color,box-shadow]",
+                  isDropHover
+                    ? "border-2 border-solid shadow-2xl"
+                    : isIsland
+                      ? "border-solid shadow-lg"
+                      : "border-dashed",
                 )}
                 style={{
                   left: frame.rect.x,
@@ -3374,18 +3649,45 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   height: frame.rect.h,
                   borderColor: isDropHover
                     ? frame.color
-                    : `color-mix(in srgb, ${frame.color} 42%, transparent)`,
+                    : isIsland
+                      ? `color-mix(in srgb, ${frame.color} 52%, transparent)`
+                      : `color-mix(in srgb, ${frame.color} 42%, transparent)`,
                   backgroundColor: isDropHover
                     ? `color-mix(in srgb, ${frame.color} 15%, transparent)`
-                    : `color-mix(in srgb, ${frame.color} 5%, transparent)`,
+                    : isIsland
+                      ? `color-mix(in srgb, ${frame.color} 7%, transparent)`
+                      : `color-mix(in srgb, ${frame.color} 5%, transparent)`,
                 }}
               >
                 <div
                   data-canvas-interactive
-                  className="flex h-11 items-center justify-between gap-2 px-3.5"
+                  onPointerDown={(e) => {
+                    if (spaceHeldRef.current || e.button !== 0) return;
+                    if ((e.target as HTMLElement).closest("button")) return;
+                    e.stopPropagation();
+                    dragRef.current = {
+                      kind: "frame",
+                      frameId: frame.id,
+                      w: frame.rect.w,
+                      h: frame.rect.h,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: frame.rect.x,
+                      origY: frame.rect.y,
+                    };
+                    stageRef.current?.setPointerCapture(e.pointerId);
+                  }}
+                  onDoubleClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button")) return;
+                    e.stopPropagation();
+                    focusFrame(frame);
+                  }}
+                  className="flex h-11 cursor-grab items-center justify-between gap-2 px-3.5 active:cursor-grabbing"
+                  title="Drag to move district · Double-click to zoom in"
                 >
                   <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => toggleFrameCollapsed(frame.id)}
                     className="inline-flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold"
                     style={{ color: frame.color }}
@@ -3411,6 +3713,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     ) : null}
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
+                    {(frame.attachedCount ?? 0) > 0 ? (
+                      <span
+                        className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground"
+                        title={`${frame.attachedCount} attached panels/terminals/previews inside this district`}
+                      >
+                        +{frame.attachedCount}
+                      </span>
+                    ) : null}
                     {isDropHover ? (
                       <span
                         className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow"
@@ -3422,6 +3732,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     {frame.kind === "group" && frame.groupId ? (
                       <button
                         type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => openEditGroupModal(frame.groupId!)}
                         className="rounded-full p-1 text-muted-foreground/75 hover:bg-background/80 hover:text-foreground"
                         title={`Customize ${frame.title} (icon, color, name)`}
@@ -3431,6 +3742,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     ) : null}
                     <button
                       type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => launchFromFrame(frame)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
                       title={`New thread in ${frame.title}`}
@@ -3450,6 +3762,31 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     >
                       <span>Drop threads here or click + New</span>
                     </div>
+                  </div>
+                ) : null}
+                {!frame.collapsed ? (
+                  <div
+                    data-canvas-interactive
+                    onPointerDown={(e) => {
+                      if (spaceHeldRef.current || e.button !== 0) return;
+                      e.stopPropagation();
+                      dragRef.current = {
+                        kind: "frame-resize",
+                        frameId: frame.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origW: frame.rect.w,
+                        origH: frame.rect.h,
+                      };
+                      stageRef.current?.setPointerCapture(e.pointerId);
+                    }}
+                    className="group/resize absolute bottom-0 right-0 flex size-6 cursor-nwse-resize items-end justify-end p-1.5"
+                    title="Drag to resize district workspace"
+                  >
+                    <span
+                      className="block size-2.5 rounded-br border-b-2 border-r-2 opacity-40 transition-opacity group-hover/resize:opacity-100"
+                      style={{ borderColor: frame.color }}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -4287,6 +4624,43 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               />
             );
           })}
+          {/* Pinnable Subscription Quotas Live Tile (Option 3b) */}
+          {persisted.quotasTile.pinned ? (
+            <CanvasQuotasTileCard
+              x={persisted.quotasTile.x}
+              y={persisted.quotasTile.y}
+              w={persisted.quotasTile.w}
+              h={persisted.quotasTile.h}
+              onDragStart={(e) => {
+                if (spaceHeldRef.current || e.button !== 0) return;
+                e.stopPropagation();
+                dragRef.current = {
+                  kind: "quotas",
+                  w: persisted.quotasTile.w,
+                  h: persisted.quotasTile.h,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origX: persisted.quotasTile.x,
+                  origY: persisted.quotasTile.y,
+                };
+                stageRef.current?.setPointerCapture(e.pointerId);
+              }}
+              onResizeStart={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                dragRef.current = {
+                  kind: "quotas-resize",
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origW: persisted.quotasTile.w,
+                  origH: persisted.quotasTile.h,
+                };
+                stageRef.current?.setPointerCapture(e.pointerId);
+              }}
+              onUnpin={() => togglePinQuotasTile()}
+            />
+          ) : null}
+
           {/* Marquee Box Selection Rectangle */}
           {marqueeWorldRect && (marqueeWorldRect.w > 3 || marqueeWorldRect.h > 3) ? (
             <div
@@ -4571,15 +4945,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {/* Bottom-Right Auto-Hiding Minimap + Zoom & Tidy Controls */}
+        {/* Bottom-Right District Atlas Minimap + Zoom & Tidy Controls */}
         {(() => {
           const autoShowMinimap =
+            persisted.mapSpread === "islands" ||
+            layout.frames.length >= 2 ||
             layout.nodes.length >= 6 ||
             camera.zoom > 1.05 ||
             layout.bounds.w * camera.zoom > stageSize.w ||
             layout.bounds.h * camera.zoom > stageSize.h;
           const showMinimap = minimapOverride !== null ? minimapOverride : autoShowMinimap;
-          const pinnedSpotCount = Object.keys(activePinnedSpots).length;
+          const pinnedSpotCount =
+            Object.keys(activePinnedSpots).length +
+            Object.keys(activeFramePositions).length +
+            Object.keys(activeFrameSizes).length;
           return (
             <div
               data-canvas-interactive
@@ -4590,9 +4969,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   layout={layout}
                   notes={persisted.notes}
                   previews={persisted.previews}
+                  terminals={persisted.terminals}
+                  pinnedPanels={persisted.pinnedPanels}
+                  quotasTile={persisted.quotasTile}
                   camera={camera}
                   viewportSize={stageSize}
                   focusedKey={focusedKey}
+                  mapSpread={persisted.mapSpread}
+                  onToggleMapSpread={(nextSpread) => {
+                    updatePersisted((prev) => ({ ...prev, mapSpread: nextSpread }));
+                    hasAutoFittedRef.current = false;
+                    window.requestAnimationFrame(() => fitView());
+                    flash(
+                      nextSpread === "islands"
+                        ? "Islands mode — districts spread out"
+                        : "Compact overview mode",
+                    );
+                  }}
+                  onFocusFrame={focusFrame}
+                  onFitAll={fitView}
                   onPanToWorldPoint={panToWorldPoint}
                 />
               ) : null}
@@ -4644,9 +5039,17 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         ...prev.pinnedSpots,
                         [prev.mode]: {},
                       },
+                      framePositions: {
+                        ...prev.framePositions,
+                        [prev.mode]: {},
+                      },
+                      frameSizes: {
+                        ...prev.frameSizes,
+                        [prev.mode]: {},
+                      },
                     }));
                     hasAutoFittedRef.current = false;
-                    flash("Tidied canvas layout");
+                    flash("Tidied canvas & districts");
                     window.requestAnimationFrame(() => fitView());
                   }}
                   className={cn(
@@ -5539,13 +5942,35 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => {
                     unpinThreadSpots(contextFrame.threadKeys);
+                    updatePersisted((prev) => {
+                      const nextPos = { ...(prev.framePositions[prev.mode] ?? {}) };
+                      const nextSize = { ...(prev.frameSizes[prev.mode] ?? {}) };
+                      delete nextPos[contextFrame.id];
+                      delete nextSize[contextFrame.id];
+                      return {
+                        ...prev,
+                        framePositions: { ...prev.framePositions, [prev.mode]: nextPos },
+                        frameSizes: { ...prev.frameSizes, [prev.mode]: nextSize },
+                      };
+                    });
                     setContextMenu(null);
                     flash(`Tidied ${contextFrame.title}`);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
                   <LayoutGridIcon className="size-3.5 text-muted-foreground" />
-                  Tidy frame cards
+                  Tidy district &amp; cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    focusFrame(contextFrame);
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                  Zoom to district
                 </button>
                 <button
                   type="button"
@@ -5632,6 +6057,16 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 >
                   <GlobeIcon className="size-3.5 text-sky-400" />
                   Add web preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => togglePinQuotasTile(contextMenu.worldPoint)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <GaugeIcon className="size-3.5 text-primary" />
+                  {persisted.quotasTile.pinned
+                    ? "Unpin Subscription Quotas"
+                    : "Pin Subscription Quotas here"}
                 </button>
 
                 {/* Cascading Terminal -> Machine -> Project / System root (t3-grid parity!) */}
@@ -5757,15 +6192,17 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     updatePersisted((prev) => ({
                       ...prev,
                       pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                      framePositions: { ...prev.framePositions, [prev.mode]: {} },
+                      frameSizes: { ...prev.frameSizes, [prev.mode]: {} },
                     }));
                     hasAutoFittedRef.current = false;
-                    flash("Tidied canvas layout");
+                    flash("Tidied canvas & districts");
                     window.requestAnimationFrame(() => fitView());
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
                   <LayoutGridIcon className="size-3.5 text-muted-foreground" />
-                  Tidy all cards (Shift+F)
+                  Tidy all cards &amp; districts (Shift+F)
                 </button>
               </>
             )}

@@ -29,6 +29,7 @@ import "./glasshouse.css";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
+import { BottomBarSubscriptionQuotas } from "./SubscriptionQuotas";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useWorkspaceSync } from "./useWorkspaceSync";
 import { useCustomWorkspaceStore } from "./workspaceStore";
@@ -386,8 +387,9 @@ export function CustomOuterShell() {
           </div>
 
           <div className="flex w-full sm:w-auto sm:ml-auto items-center justify-between sm:justify-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {/* Per-thread Token Telemetry (desktop only to keep mobile bar clean) */}
+            {/* Per-thread Token Telemetry + Global Subscription Quotas (desktop only to keep mobile bar clean) */}
             <div className="hidden sm:inline-flex items-center gap-1.5">
+              <BottomBarSubscriptionQuotas />
               <ThreadTokenInspector />
               <span className="h-3 w-px bg-border" />
             </div>

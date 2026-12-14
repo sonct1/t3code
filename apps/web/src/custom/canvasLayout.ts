@@ -10,6 +10,7 @@ export type CanvasLayoutMode = "groups" | "projects" | "machines" | "status" | "
 export type CanvasArrangement = "auto" | "columns" | "grid" | "radial" | "timeline";
 export type CanvasSortOrder = "recent" | "status" | "alpha";
 export type CanvasScope = "live" | "24h" | "7d" | "all";
+export type CanvasMapSpread = "compact" | "islands";
 
 export const CARD_W = 264;
 export const CARD_H = 104;
@@ -20,8 +21,10 @@ export const FRAME_PAD_X = 24;
 export const FRAME_PAD_TOP = 54;
 export const FRAME_PAD_BOTTOM = 24;
 export const GRID_SNAP_PX = 22;
-const FRAME_GAP_X = 48;
-const FRAME_GAP_Y = 44;
+export const FRAME_GAP_X = 48;
+export const FRAME_GAP_Y = 44;
+export const ISLAND_GAP_X = 220;
+export const ISLAND_GAP_Y = 180;
 
 export interface Point {
   x: number;
@@ -111,17 +114,32 @@ export interface CanvasPinnedPanel {
   h: number;
 }
 
+export interface CanvasQuotasTile {
+  pinned: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface CanvasPersistedState {
   mode: CanvasLayoutMode;
   arrangement: CanvasArrangement;
   sortOrder: CanvasSortOrder;
   scope: CanvasScope;
+  /** Compact (tight overview) vs Islands (GTA-style spaced districts). */
+  mapSpread: CanvasMapSpread;
   pinnedSpots: Record<CanvasLayoutMode, Record<string, PinnedSpot>>;
+  /** Custom user-dragged district/frame positions per layout mode. */
+  framePositions: Record<CanvasLayoutMode, Record<string, Point>>;
+  /** Custom user-resized minimum district/frame sizes per layout mode. */
+  frameSizes: Record<CanvasLayoutMode, Record<string, { w: number; h: number }>>;
   collapsedFrames: Record<string, boolean>;
   notes: CanvasStickyNote[];
   previews: CanvasWebPreview[];
   terminals: CanvasTerminalTile[];
   pinnedPanels: CanvasPinnedPanel[];
+  quotasTile: CanvasQuotasTile;
   shellTheme: "dark" | "light";
   /** Remembers the last preview URL entered per thread (t3-grid parity). */
   threadPreviewUrls: Record<string, string>;
@@ -151,24 +169,36 @@ const VALID_ARRANGEMENTS = new Set<CanvasArrangement>([
 const VALID_SORTS = new Set<CanvasSortOrder>(["recent", "status", "alpha"]);
 
 export function loadCanvasState(): CanvasPersistedState {
+  const emptyModeMap = <T,>(): Record<CanvasLayoutMode, Record<string, T>> => ({
+    groups: {},
+    projects: {},
+    machines: {},
+    status: {},
+    labels: {},
+    flat: {},
+  });
+  const defaultQuotasTile: CanvasQuotasTile = {
+    pinned: false,
+    x: 40,
+    y: 40,
+    w: 340,
+    h: 360,
+  };
   const fallback: CanvasPersistedState = {
     mode: "groups",
     arrangement: "auto",
     sortOrder: "recent",
     scope: "live",
-    pinnedSpots: {
-      groups: {},
-      projects: {},
-      machines: {},
-      status: {},
-      labels: {},
-      flat: {},
-    },
+    mapSpread: "compact",
+    pinnedSpots: emptyModeMap<PinnedSpot>(),
+    framePositions: emptyModeMap<Point>(),
+    frameSizes: emptyModeMap<{ w: number; h: number }>(),
     collapsedFrames: {},
     notes: [],
     previews: [],
     terminals: [],
     pinnedPanels: [],
+    quotasTile: defaultQuotasTile,
     shellTheme: "dark",
     threadPreviewUrls: {},
     cardSizes: {},
@@ -193,6 +223,7 @@ export function loadCanvasState(): CanvasPersistedState {
         parsed.scope === "all"
           ? parsed.scope
           : "live",
+      mapSpread: parsed.mapSpread === "islands" ? "islands" : "compact",
       pinnedSpots: {
         groups: parsed.pinnedSpots?.groups ?? {},
         projects: parsed.pinnedSpots?.projects ?? {},
@@ -201,11 +232,41 @@ export function loadCanvasState(): CanvasPersistedState {
         labels: parsed.pinnedSpots?.labels ?? {},
         flat: parsed.pinnedSpots?.flat ?? {},
       },
+      framePositions: {
+        groups: parsed.framePositions?.groups ?? {},
+        projects: parsed.framePositions?.projects ?? {},
+        machines: parsed.framePositions?.machines ?? {},
+        status: parsed.framePositions?.status ?? {},
+        labels: parsed.framePositions?.labels ?? {},
+        flat: parsed.framePositions?.flat ?? {},
+      },
+      frameSizes: {
+        groups: parsed.frameSizes?.groups ?? {},
+        projects: parsed.frameSizes?.projects ?? {},
+        machines: parsed.frameSizes?.machines ?? {},
+        status: parsed.frameSizes?.status ?? {},
+        labels: parsed.frameSizes?.labels ?? {},
+        flat: parsed.frameSizes?.flat ?? {},
+      },
       collapsedFrames: parsed.collapsedFrames ?? {},
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
       previews: Array.isArray(parsed.previews) ? parsed.previews : [],
       terminals: Array.isArray(parsed.terminals) ? parsed.terminals : [],
       pinnedPanels: Array.isArray(parsed.pinnedPanels) ? parsed.pinnedPanels : [],
+      quotasTile:
+        parsed.quotasTile && typeof parsed.quotasTile === "object"
+          ? {
+              pinned: Boolean(parsed.quotasTile.pinned),
+              x: Number.isFinite(parsed.quotasTile.x) ? parsed.quotasTile.x : defaultQuotasTile.x,
+              y: Number.isFinite(parsed.quotasTile.y) ? parsed.quotasTile.y : defaultQuotasTile.y,
+              w: Number.isFinite(parsed.quotasTile.w)
+                ? Math.max(260, Math.min(560, parsed.quotasTile.w))
+                : defaultQuotasTile.w,
+              h: Number.isFinite(parsed.quotasTile.h)
+                ? Math.max(200, Math.min(720, parsed.quotasTile.h))
+                : defaultQuotasTile.h,
+            }
+          : defaultQuotasTile,
       shellTheme: parsed.shellTheme === "light" ? "light" : "dark",
       threadPreviewUrls:
         parsed.threadPreviewUrls && typeof parsed.threadPreviewUrls === "object"
@@ -253,6 +314,10 @@ export interface CanvasFrame {
   threadKeys: string[];
   rect: Rect;
   collapsed: boolean;
+  /** True when the user dragged this district/island to a custom position on the map. */
+  customPositioned?: boolean;
+  /** Number of attached terminals / previews / panels / notes expanding this district. */
+  attachedCount?: number;
 }
 
 export interface CanvasNodeLayout {
@@ -616,10 +681,72 @@ function layoutBucketThreads(
   return positions;
 }
 
+/**
+ * Resolves axis-aligned overlaps between district/island frames so dynamically growing
+ * or dragged districts smoothly push neighboring islands apart without collisions.
+ */
+export function resolveFrameCollisions(
+  rects: readonly Rect[],
+  pinnedIndices: ReadonlySet<number>,
+  gapX: number,
+  gapY: number,
+  maxIterations = 24,
+): Rect[] {
+  const out = rects.map((r) => ({ ...r }));
+  for (let iter = 0; iter < maxIterations; iter++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i]!;
+        const b = out[j]!;
+        const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + gapX;
+        const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + gapY;
+        if (overlapX <= 0 || overlapY <= 0) continue;
+
+        moved = true;
+        const aPinned = pinnedIndices.has(i);
+        const bPinned = pinnedIndices.has(j);
+
+        const pushHorizontal = overlapX <= overlapY;
+        if (pushHorizontal) {
+          const aCenter = a.x + a.w / 2;
+          const bCenter = b.x + b.w / 2;
+          const dir = bCenter >= aCenter ? 1 : -1;
+          if (aPinned && !bPinned) {
+            b.x += dir * overlapX;
+          } else if (bPinned && !aPinned) {
+            a.x -= dir * overlapX;
+          } else {
+            const half = Math.ceil(overlapX / 2);
+            a.x -= dir * half;
+            b.x += dir * (overlapX - half);
+          }
+        } else {
+          const aCenter = a.y + a.h / 2;
+          const bCenter = b.y + b.h / 2;
+          const dir = bCenter >= aCenter ? 1 : -1;
+          if (aPinned && !bPinned) {
+            b.y += dir * overlapY;
+          } else if (bPinned && !aPinned) {
+            a.y -= dir * overlapY;
+          } else {
+            const half = Math.ceil(overlapY / 2);
+            a.y -= dir * half;
+            b.y += dir * (overlapY - half);
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
 export function computeCanvasLayout(params: {
   mode: CanvasLayoutMode;
   arrangement?: CanvasArrangement;
   sortOrder?: CanvasSortOrder;
+  mapSpread?: CanvasMapSpread;
   visibleThreads: readonly CustomThreadItem[];
   groups: readonly CustomGroup[];
   labels?: readonly CustomLabel[];
@@ -629,14 +756,19 @@ export function computeCanvasLayout(params: {
   parentByThreadKey: Record<string, string>;
   threadLinks: readonly CustomThreadLink[];
   pinnedSpots: Record<string, PinnedSpot>;
+  framePositions?: Record<string, Point>;
+  frameSizes?: Record<string, { w: number; h: number }>;
   collapsedFrames: Record<string, boolean>;
   cardSizes?: Record<string, { w: number; h: number }>;
   includeEmptyGroupIds?: ReadonlySet<string>;
+  /** Attached item footprints (offsets relative to owner card top-left) per thread key. */
+  attachedFootprints?: ReadonlyMap<string, ReadonlyArray<Rect>>;
 }): CanvasLayoutResult {
   const {
     mode,
     arrangement = "auto",
     sortOrder = "recent",
+    mapSpread = "compact",
     visibleThreads,
     groups,
     labels = [],
@@ -646,9 +778,12 @@ export function computeCanvasLayout(params: {
     parentByThreadKey,
     threadLinks,
     pinnedSpots,
+    framePositions = {},
+    frameSizes = {},
     collapsedFrames,
     cardSizes = {},
     includeEmptyGroupIds,
+    attachedFootprints,
   } = params;
   const sizeOf = (key: string) => {
     const custom = cardSizes[key];
@@ -842,6 +977,10 @@ export function computeCanvasLayout(params: {
   const nodes: CanvasNodeLayout[] = [];
   const nodeByKey = new Map<string, CanvasNodeLayout>();
 
+  const gapX = mapSpread === "islands" ? ISLAND_GAP_X : FRAME_GAP_X;
+  const gapY = mapSpread === "islands" ? ISLAND_GAP_Y : FRAME_GAP_Y;
+  const islandBreathPad = mapSpread === "islands" ? 28 : 0;
+
   // Kanban Columns arranges frames side-by-side horizontally; other modes use balanced 2-column masonry
   const colCount =
     arrangement === "columns"
@@ -852,8 +991,8 @@ export function computeCanvasLayout(params: {
   const colY = Array.from({ length: colCount }, () => 40);
   const colWidths = Array.from({ length: colCount }, () => 0);
 
-  // Precompute internal layouts (including valid frame-relative pinned spots) so every frame sizes accurately
-  // and masonry packing NEVER allows cards or frames to collide across groups.
+  // Precompute internal layouts (including valid frame-relative pinned spots AND attached
+  // terminals/previews/notes/panels) so every district grows dynamically in any direction!
   const precomputed = buckets.map((bucket) => {
     const collapsed = Boolean(collapsedFrames[bucket.id]);
     const relPositions = collapsed
@@ -897,19 +1036,68 @@ export function computeCanvasLayout(params: {
       }
     }
 
+    let minX = 0;
+    let minY = 0;
     let maxX = CARD_W;
     let maxY = CARD_H;
-    for (const [k, p] of relPositions.entries()) {
-      const sz = sizeOf(k);
-      maxX = Math.max(maxX, p.x + sz.w);
-      maxY = Math.max(maxY, p.y + sz.h);
+    let attachedCount = 0;
+
+    if (!collapsed) {
+      for (const [k, p] of relPositions.entries()) {
+        const sz = sizeOf(k);
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x + sz.w);
+        maxY = Math.max(maxY, p.y + sz.h);
+
+        const attachments = attachedFootprints?.get(k);
+        if (attachments && attachments.length > 0) {
+          attachedCount += attachments.length;
+          for (const att of attachments) {
+            const ax = p.x + att.x;
+            const ay = p.y + att.y;
+            minX = Math.min(minX, ax);
+            minY = Math.min(minY, ay);
+            maxX = Math.max(maxX, ax + att.w);
+            maxY = Math.max(maxY, ay + att.h);
+          }
+        }
+      }
+      // If any attached panel/terminal expanded left or upward, shift interior coordinates cleanly
+      if (minX < 0 || minY < 0) {
+        const shiftX = minX < 0 ? -minX : 0;
+        const shiftY = minY < 0 ? -minY : 0;
+        for (const [k, p] of relPositions.entries()) {
+          relPositions.set(k, { x: p.x + shiftX, y: p.y + shiftY });
+        }
+        maxX += shiftX;
+        maxY += shiftY;
+      }
+    } else {
+      for (const thread of bucket.threads) {
+        attachedCount += attachedFootprints?.get(thread.key)?.length ?? 0;
+      }
     }
-    const w = collapsed ? 280 : maxX + FRAME_PAD_X * 2;
-    const h = collapsed ? 46 : maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM;
-    return { bucket, collapsed, relPositions, pinnedInFrame, w, h };
+
+    const customSize = frameSizes[bucket.id];
+    const autoW = maxX + FRAME_PAD_X * 2 + islandBreathPad;
+    const autoH = maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM + islandBreathPad;
+    const w = collapsed
+      ? 280
+      : Math.max(
+          autoW,
+          customSize && Number.isFinite(customSize.w) ? customSize.w : 0,
+        );
+    const h = collapsed
+      ? 46
+      : Math.max(
+          autoH,
+          customSize && Number.isFinite(customSize.h) ? customSize.h : 0,
+        );
+    return { bucket, collapsed, relPositions, pinnedInFrame, w, h, attachedCount };
   });
 
-  // First pass: assign columns greedily to the shortest column
+  // First pass: assign auto-placed districts greedily to the shortest column
   const colAssignments: number[] = [];
   for (const item of precomputed) {
     let bestCol = 0;
@@ -918,21 +1106,52 @@ export function computeCanvasLayout(params: {
     }
     colAssignments.push(bestCol);
     colWidths[bestCol] = Math.max(colWidths[bestCol]!, item.w);
-    colY[bestCol] = colY[bestCol]! + item.h + FRAME_GAP_Y;
+    colY[bestCol] = colY[bestCol]! + item.h + gapY;
   }
 
-  // Second pass: compute concrete x, y coordinates per column
+  // Second pass: compute initial x, y coordinates (honoring user-dragged framePositions)
   const colX: number[] = [40];
   for (let c = 1; c < colCount; c++) {
-    colX.push(colX[c - 1]! + colWidths[c - 1]! + FRAME_GAP_X);
+    colX.push(colX[c - 1]! + colWidths[c - 1]! + gapX);
   }
   const curY = Array.from({ length: colCount }, () => 40);
 
+  const initialFrameRects: Rect[] = [];
+  const pinnedFrameIndices = new Set<number>();
+
   precomputed.forEach((item, idx) => {
     const col = colAssignments[idx]!;
-    const fx = colX[col]!;
-    const fy = curY[col]!;
-    curY[col] = fy + item.h + FRAME_GAP_Y;
+    const autoX = colX[col]!;
+    const autoY = curY[col]!;
+    curY[col] = autoY + item.h + gapY;
+
+    const customPos = framePositions[item.bucket.id];
+    if (
+      customPos &&
+      typeof customPos.x === "number" &&
+      typeof customPos.y === "number" &&
+      Number.isFinite(customPos.x) &&
+      Number.isFinite(customPos.y)
+    ) {
+      pinnedFrameIndices.add(idx);
+      initialFrameRects.push({ x: customPos.x, y: customPos.y, w: item.w, h: item.h });
+    } else {
+      initialFrameRects.push({ x: autoX, y: autoY, w: item.w, h: item.h });
+    }
+  });
+
+  // Third pass: collision-free district repulsion so growing/dragged islands push neighbors apart
+  const resolvedFrameRects = resolveFrameCollisions(
+    initialFrameRects,
+    pinnedFrameIndices,
+    gapX,
+    gapY,
+  );
+
+  precomputed.forEach((item, idx) => {
+    const frameRect = resolvedFrameRects[idx]!;
+    const fx = frameRect.x;
+    const fy = frameRect.y;
 
     if (!item.collapsed) {
       for (const thread of item.bucket.threads) {
@@ -952,8 +1171,6 @@ export function computeCanvasLayout(params: {
       }
     }
 
-    const frameRect: Rect = { x: fx, y: fy, w: item.w, h: item.h };
-
     frames.push({
       id: item.bucket.id,
       title: item.bucket.title,
@@ -967,6 +1184,8 @@ export function computeCanvasLayout(params: {
       threadKeys: item.bucket.threads.map((t) => t.key),
       rect: frameRect,
       collapsed: item.collapsed,
+      customPositioned: pinnedFrameIndices.has(idx),
+      attachedCount: item.attachedCount,
     });
   });
 
