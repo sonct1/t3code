@@ -1061,6 +1061,8 @@ export function CanvasMinimap({
   viewportSize,
   focusedKey,
   mapSpread = "compact",
+  modeLabel,
+  isFiltered = false,
   onToggleMapSpread,
   onFocusFrame,
   onFitAll,
@@ -1076,6 +1078,8 @@ export function CanvasMinimap({
   viewportSize: { w: number; h: number };
   focusedKey: string | null;
   mapSpread?: CanvasMapSpread;
+  modeLabel?: string;
+  isFiltered?: boolean;
   onToggleMapSpread?: (next: CanvasMapSpread) => void;
   onFocusFrame?: (frame: CanvasFrame) => void;
   onFitAll?: () => void;
@@ -1412,7 +1416,20 @@ export function CanvasMinimap({
       </div>
 
       {districtsExpanded && layout.frames.length > 0 ? (
-        <div className="max-h-28 space-y-0.5 overflow-y-auto border-t border-border/50 p-1.5 text-[10px] [scrollbar-width:thin]">
+        <div className="border-t border-border/50">
+          {modeLabel ? (
+            <div className="flex items-center justify-between px-2 pt-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              <span>
+                {modeLabel} ({layout.frames.length})
+              </span>
+              {isFiltered ? (
+                <span className="rounded-full bg-primary/15 px-1.5 py-0 font-normal normal-case text-primary">
+                  filtered
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="max-h-28 space-y-0.5 overflow-y-auto p-1.5 text-[10px] [scrollbar-width:thin]">
           {layout.frames.map((frame) => {
             const isCurrent = frame.id === activeFrameId;
             return (
@@ -1449,6 +1466,7 @@ export function CanvasMinimap({
               </button>
             );
           })}
+          </div>
         </div>
       ) : null}
     </div>

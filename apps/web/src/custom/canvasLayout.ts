@@ -977,9 +977,10 @@ export function computeCanvasLayout(params: {
   const nodes: CanvasNodeLayout[] = [];
   const nodeByKey = new Map<string, CanvasNodeLayout>();
 
-  const gapX = mapSpread === "islands" ? ISLAND_GAP_X : FRAME_GAP_X;
-  const gapY = mapSpread === "islands" ? ISLAND_GAP_Y : FRAME_GAP_Y;
-  const islandBreathPad = mapSpread === "islands" ? 28 : 0;
+  const isIslands = mapSpread === "islands";
+  const gapX = isIslands ? ISLAND_GAP_X : FRAME_GAP_X;
+  const gapY = isIslands ? ISLAND_GAP_Y : FRAME_GAP_Y;
+  const islandBreathPad = isIslands ? 28 : 0;
 
   // Kanban Columns arranges frames side-by-side horizontally; other modes use balanced 2-column masonry
   const colCount =
@@ -1079,7 +1080,8 @@ export function computeCanvasLayout(params: {
       }
     }
 
-    const customSize = frameSizes[bucket.id];
+    // Compact mode always packs tightly around content; custom resized workspaces belong to Islands.
+    const customSize = isIslands ? frameSizes[bucket.id] : undefined;
     const autoW = maxX + FRAME_PAD_X * 2 + islandBreathPad;
     const autoH = maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM + islandBreathPad;
     const w = collapsed
@@ -1125,7 +1127,8 @@ export function computeCanvasLayout(params: {
     const autoY = curY[col]!;
     curY[col] = autoY + item.h + gapY;
 
-    const customPos = framePositions[item.bucket.id];
+    // Compact mode snaps every frame tightly into the overview grid; Islands preserves custom placement.
+    const customPos = isIslands ? framePositions[item.bucket.id] : undefined;
     if (
       customPos &&
       typeof customPos.x === "number" &&

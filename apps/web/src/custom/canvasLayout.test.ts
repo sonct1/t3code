@@ -340,6 +340,33 @@ describe("dynamic districts / islands layout", () => {
     expect(f1.rect.w).toBeGreaterThanOrEqual(720);
     expect(f1.rect.h).toBeGreaterThanOrEqual(480);
     expect(rectsIntersect(f1.rect, f2.rect)).toBe(false);
+
+    // Compact mode must ignore Islands custom positions & sizes and snap tightly together
+    const compactRes = computeCanvasLayout({
+      mode: "groups",
+      mapSpread: "compact",
+      visibleThreads: [t1, t2],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      framePositions: {
+        "grp:g1": { x: -320, y: -180 },
+        "grp:g2": { x: 1600, y: 900 },
+      },
+      frameSizes: {
+        "grp:g1": { w: 720, h: 480 },
+      },
+    });
+    const cf1 = compactRes.frames.find((f) => f.id === "grp:g1")!;
+    const cf2 = compactRes.frames.find((f) => f.id === "grp:g2")!;
+    expect(cf1.customPositioned).toBe(false);
+    expect(cf2.customPositioned).toBe(false);
+    expect(cf1.rect.w).toBeLessThan(720);
+    expect(cf2.rect.x - (cf1.rect.x + cf1.rect.w)).toBe(FRAME_GAP_X);
   });
 
   it("resolveFrameCollisions keeps pinned frames stationary while separating overlapping neighbors", () => {

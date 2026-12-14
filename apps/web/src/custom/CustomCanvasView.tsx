@@ -582,10 +582,33 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     persisted.pinnedPanels,
   ]);
 
-  const includeEmptyGroupIdSet = useMemo(
-    () => new Set(sessionEmptyGroupIds),
-    [sessionEmptyGroupIds],
-  );
+  const includeEmptyGroupIdSet = useMemo(() => {
+    // Only show empty session groups when no narrowing filter (project/env/label/status/query) hides them,
+    // or when explicitly chosen in the group filter.
+    const narrowed =
+      liveOnly ||
+      activeFilters.projectIds.length > 0 ||
+      activeFilters.environmentIds.length > 0 ||
+      activeFilters.labelIds.length > 0 ||
+      activeFilters.statuses.length > 0 ||
+      activeFilters.query.trim().length > 0;
+    if (narrowed) return new Set<string>();
+    if (activeFilters.groupIds.length > 0) {
+      return new Set(
+        sessionEmptyGroupIds.filter((gid) => activeFilters.groupIds.includes(gid)),
+      );
+    }
+    return new Set(sessionEmptyGroupIds);
+  }, [
+    sessionEmptyGroupIds,
+    liveOnly,
+    activeFilters.projectIds.length,
+    activeFilters.environmentIds.length,
+    activeFilters.labelIds.length,
+    activeFilters.statuses.length,
+    activeFilters.query,
+    activeFilters.groupIds,
+  ]);
 
   const activeFramePositions = useMemo(
     () => persisted.framePositions[persisted.mode] ?? {},
@@ -1875,8 +1898,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         bypass: e.altKey,
       });
       setSnapGuides(snapped.guides);
+      if (persisted.mapSpread !== "islands") {
+        flash("Switched to Islands — click Compact anytime to snap back");
+      }
       updatePersisted((prev) => ({
         ...prev,
+        mapSpread: "islands",
         framePositions: {
           ...prev.framePositions,
           [prev.mode]: {
@@ -1888,8 +1915,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     } else if (drag.kind === "frame-resize") {
       const nextW = Math.round(Math.min(3600, Math.max(280, drag.origW + dx)));
       const nextH = Math.round(Math.min(2800, Math.max(160, drag.origH + dy)));
+      if (persisted.mapSpread !== "islands") {
+        flash("Switched to Islands — click Compact anytime to snap back");
+      }
       updatePersisted((prev) => ({
         ...prev,
+        mapSpread: "islands",
         frameSizes: {
           ...prev.frameSizes,
           [prev.mode]: {
@@ -2485,6 +2516,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       : { x: 120, y: 120 };
     setPlusMenu(null);
     setCtxProjectFilter("");
+    setCtxTerminalEnvId(null);
     setContextMenu({
       clientX: e.clientX,
       clientY: e.clientY,
@@ -3682,36 +3714,56 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     e.stopPropagation();
                     focusFrame(frame);
                   }}
-                  className="flex h-11 cursor-grab items-center justify-between gap-2 px-3.5 active:cursor-grabbing"
+                  className="flex h-11 cursor-grab items-center justify-between gap-2 px-3 active:cursor-grabbing"
                   title="Drag to move district · Double-click to zoom in"
                 >
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => toggleFrameCollapsed(frame.id)}
-                    className="inline-flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold"
-                    style={{ color: frame.color }}
-                  >
-                    {frame.collapsed ? (
-                      <ChevronRightIcon className="size-3.5 shrink-0" />
-                    ) : (
-                      <ChevronDownIcon className="size-3.5 shrink-0" />
-                    )}
-                    {frame.icon ? (
-                      <GroupIcon icon={frame.icon} className="size-3.5 shrink-0" />
-                    ) : (
-                      <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: frame.color }}
-                      />
-                    )}
-                    <span className="truncate">{frame.title}</span>
-                    {frame.subtitle ? (
-                      <span className="truncate text-[10.5px] font-normal text-muted-foreground">
-                        · {frame.subtitle}
-                      </span>
-                    ) : null}
-                  </button>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFrameCollapsed(frame.id);
+                      }}
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-background/80"
+                      style={{ color: frame.color }}
+                      title={
+                        frame.collapsed
+                          ? `Expand ${frame.title}`
+                          : `Collapse ${frame.title}`
+                      }
+                      aria-label={
+                        frame.collapsed
+                          ? `Expand ${frame.title}`
+                          : `Collapse ${frame.title}`
+                      }
+                    >
+                      {frame.collapsed ? (
+                        <ChevronRightIcon className="size-4 shrink-0" />
+                      ) : (
+                        <ChevronDownIcon className="size-4 shrink-0" />
+                      )}
+                    </button>
+                    <div
+                      className="inline-flex min-w-0 select-none items-center gap-1.5 text-left text-[12px] font-semibold"
+                      style={{ color: frame.color }}
+                    >
+                      {frame.icon ? (
+                        <GroupIcon icon={frame.icon} className="size-3.5 shrink-0" />
+                      ) : (
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: frame.color }}
+                        />
+                      )}
+                      <span className="truncate">{frame.title}</span>
+                      {frame.subtitle ? (
+                        <span className="truncate text-[10.5px] font-normal text-muted-foreground">
+                          · {frame.subtitle}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
                   <div className="flex shrink-0 items-center gap-1">
                     {(frame.attachedCount ?? 0) > 0 ? (
                       <span
@@ -4976,6 +5028,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   viewportSize={stageSize}
                   focusedKey={focusedKey}
                   mapSpread={persisted.mapSpread}
+                  modeLabel={
+                    persisted.mode === "groups"
+                      ? "Groups"
+                      : persisted.mode === "projects"
+                        ? "Projects"
+                        : persisted.mode === "machines"
+                          ? "Machines"
+                          : persisted.mode === "status"
+                            ? "Status"
+                            : persisted.mode === "labels"
+                              ? "Labels"
+                              : "Canvas"
+                  }
+                  isFiltered={activeFilterCount > 0 || liveOnly}
                   onToggleMapSpread={(nextSpread) => {
                     updatePersisted((prev) => ({ ...prev, mapSpread: nextSpread }));
                     hasAutoFittedRef.current = false;
@@ -5318,7 +5384,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       {/* Floating Right-Click Context Menu (Canvas actions on TOP + full Sidebar parity below!) */}
       {contextMenu ? (() => {
         const menuLeft = Math.min(window.innerWidth - 276, Math.max(8, contextMenu.clientX));
-        const menuTop = Math.min(window.innerHeight - 260, Math.max(8, contextMenu.clientY));
+        const menuTop = Math.min(window.innerHeight - 340, Math.max(8, contextMenu.clientY));
         const maxHeight = Math.max(220, window.innerHeight - menuTop - 12);
         const ct = contextThread;
         const realRef =
@@ -5914,74 +5980,241 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </>
             ) : contextMenu.kind === "frame" && contextFrame ? (
               <>
-                <div className="truncate px-2 py-1 text-[10px] font-semibold text-muted-foreground">
+                <div className="truncate border-b border-border/60 px-2 py-1 text-[10px] font-semibold text-muted-foreground">
                   {contextFrame.title}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContextMenu(null);
-                    launchFromFrame(contextFrame);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-                >
-                  <PlusIcon className="size-3.5 text-primary" />
-                  New thread in {contextFrame.title}
-                </button>
-                {contextFrame.kind === "group" && contextFrame.groupId ? (
+                <div className="py-1">
                   <button
                     type="button"
-                    onClick={() => openEditGroupModal(contextFrame.groupId!)}
+                    onClick={() => {
+                      setContextMenu(null);
+                      launchFromFrame(contextFrame);
+                    }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                   >
-                    <PaletteIcon className="size-3.5 text-muted-foreground" />
-                    Customize group (icon &amp; color)…
+                    <PlusIcon className="size-3.5 text-primary" />
+                    New thread in {contextFrame.title}
                   </button>
-                ) : null}
+                  {contextFrame.kind === "group" && contextFrame.groupId ? (
+                    <button
+                      type="button"
+                      onClick={() => openEditGroupModal(contextFrame.groupId!)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                    >
+                      <PaletteIcon className="size-3.5 text-muted-foreground" />
+                      Customize group (icon &amp; color)…
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      focusFrame(contextFrame);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  >
+                    <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                    Zoom to district
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unpinThreadSpots(contextFrame.threadKeys);
+                      updatePersisted((prev) => {
+                        const nextPos = { ...(prev.framePositions[prev.mode] ?? {}) };
+                        const nextSize = { ...(prev.frameSizes[prev.mode] ?? {}) };
+                        delete nextPos[contextFrame.id];
+                        delete nextSize[contextFrame.id];
+                        return {
+                          ...prev,
+                          framePositions: { ...prev.framePositions, [prev.mode]: nextPos },
+                          frameSizes: { ...prev.frameSizes, [prev.mode]: nextSize },
+                        };
+                      });
+                      setContextMenu(null);
+                      flash(`Tidied ${contextFrame.title}`);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  >
+                    <LayoutGridIcon className="size-3.5 text-muted-foreground" />
+                    Tidy district &amp; cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleFrameCollapsed(contextFrame.id);
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  >
+                    <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+                    {contextFrame.collapsed ? "Expand frame" : "Collapse frame"}
+                  </button>
+                </div>
+
+                {/* Full Canvas Right-Click Parity inside District Frames */}
+                <div className="my-1 h-px bg-border/60" />
                 <button
                   type="button"
-                  onClick={() => {
-                    unpinThreadSpots(contextFrame.threadKeys);
-                    updatePersisted((prev) => {
-                      const nextPos = { ...(prev.framePositions[prev.mode] ?? {}) };
-                      const nextSize = { ...(prev.frameSizes[prev.mode] ?? {}) };
-                      delete nextPos[contextFrame.id];
-                      delete nextSize[contextFrame.id];
-                      return {
-                        ...prev,
-                        framePositions: { ...prev.framePositions, [prev.mode]: nextPos },
-                        frameSizes: { ...prev.frameSizes, [prev.mode]: nextSize },
-                      };
-                    });
-                    setContextMenu(null);
-                    flash(`Tidied ${contextFrame.title}`);
-                  }}
+                  onClick={() => addStickyNote(contextMenu.worldPoint)}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
-                  <LayoutGridIcon className="size-3.5 text-muted-foreground" />
-                  Tidy district &amp; cards
+                  <StickyNoteIcon className="size-3.5 text-amber-400" />
+                  Add sticky note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addWebPreview(contextMenu.worldPoint)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <GlobeIcon className="size-3.5 text-sky-400" />
+                  Add web preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => togglePinQuotasTile(contextMenu.worldPoint)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <GaugeIcon className="size-3.5 text-primary" />
+                  {persisted.quotasTile.pinned
+                    ? "Unpin Subscription Quotas"
+                    : "Pin Subscription Quotas here"}
+                </button>
+
+                {/* Cascading Terminal -> Machine -> Project / System root */}
+                <div className="mt-0.5 rounded-lg border border-border/50 bg-muted/25 p-1">
+                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                    <span className="inline-flex items-center gap-1">
+                      <TerminalIcon className="size-3" />
+                      Terminal here
+                    </span>
+                    {ctxTerminalEnvId ? (
+                      <button
+                        type="button"
+                        onClick={() => setCtxTerminalEnvId(null)}
+                        className="text-[9.5px] font-normal normal-case text-muted-foreground hover:text-foreground"
+                      >
+                        ← Machines
+                      </button>
+                    ) : null}
+                  </div>
+                  {!ctxTerminalEnvId ? (
+                    <div className="space-y-0.5">
+                      {projectsByEnv.map((env) => (
+                        <button
+                          key={env.environmentId}
+                          type="button"
+                          disabled={!env.connected}
+                          onClick={() => setCtxTerminalEnvId(env.environmentId)}
+                          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent disabled:opacity-45"
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "size-1.5 shrink-0 rounded-full",
+                                env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
+                              )}
+                            />
+                            <span className="truncate font-medium">{env.label}</span>
+                          </span>
+                          <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    (() => {
+                      const env = projectsByEnv.find((e) => e.environmentId === ctxTerminalEnvId);
+                      if (!env) return null;
+                      return (
+                        <div className="max-h-36 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
+                          {env.projects
+                            .filter((p) => Boolean(p.workspaceRoot))
+                            .map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  openTerminalOnCanvas({
+                                    environmentId: env.environmentId,
+                                    cwd: p.workspaceRoot!,
+                                    label: `${env.label} · ${p.title}`,
+                                    worldPt: contextMenu.worldPoint,
+                                  })
+                                }
+                                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] hover:bg-accent"
+                              >
+                                <FolderIcon className="size-3 shrink-0 text-muted-foreground" />
+                                <span className="truncate">{p.title}</span>
+                              </button>
+                            ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openTerminalOnCanvas({
+                                environmentId: env.environmentId,
+                                cwd: "/",
+                                label: `${env.label} · /`,
+                                worldPt: contextMenu.worldPoint,
+                              })
+                            }
+                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border/50 px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                          >
+                            <MonitorIcon className="size-3 shrink-0" />
+                            <span>System root (/)</span>
+                          </button>
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+
+                <div className="my-1.5 h-px bg-border/60" />
+                <button
+                  type="button"
+                  onClick={() => openAssembleGroupModal([])}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <LayersIcon className="size-3.5 text-sky-400" />
+                  New group…
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    focusFrame(contextFrame);
                     setContextMenu(null);
+                    openCommandPalette({ open: "add-project" });
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
                 >
-                  <Maximize2Icon className="size-3.5 text-muted-foreground" />
-                  Zoom to district
+                  <FolderPlusIcon className="size-3.5 text-primary" />
+                  Add project…
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    toggleFrameCollapsed(contextFrame.id);
                     setContextMenu(null);
+                    fitView();
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
                 >
-                  <ChevronDownIcon className="size-3.5 text-muted-foreground" />
-                  {contextFrame.collapsed ? "Expand frame" : "Collapse frame"}
+                  <span className="flex items-center gap-2">
+                    <Maximize2Icon className="size-3.5 text-muted-foreground" />
+                    Fit canvas
+                  </span>
+                  <span className="font-mono text-[10px] text-muted-foreground">F</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    setCamera((prev) => ({ ...prev, zoom: 1 }));
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <span className="flex items-center gap-2">
+                    <SearchIcon className="size-3.5 text-muted-foreground" />
+                    Actual size (100%)
+                  </span>
+                  <span className="font-mono text-[10px] text-muted-foreground">0</span>
                 </button>
               </>
             ) : (
