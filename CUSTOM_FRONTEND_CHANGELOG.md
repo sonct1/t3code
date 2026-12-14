@@ -2,6 +2,15 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-14
+
+### Added
+- **Two-Finger Touchpad 2D Panning on Fleet Canvas**: Two-finger trackpad swipes (horizontal, vertical, and diagonal) now smoothly pan the infinite canvas via a native non-passive wheel listener with `overscroll-none` (preventing accidental browser zoom or history swipe navigation), while two-finger pinch-in/pinch-out (`ctrlKey`) and `Ctrl`/`Cmd`+scroll remain zoom-toward-cursor. Scrollable panels inside the canvas (Ghostty PTY terminals, web preview iframes, note textareas, and scrollable drawers/popovers) pass wheel events through naturally.
+
+### Fixed
+- **Real User/Agent Activity Timing Filter**: Replaced raw `thread.updatedAt` with `resolveThreadActivityMs` (max of `latestUserMessageAt`, `latestUserAuthoredMessageAt`, explicit run `requestedAt`/`startedAt`/`completedAt`, `runtime.activityStartedAt`, `latestVisibleMessage.updatedAt`, and pending agent requests, falling back to `createdAt`) across Sidebar, Fleet Canvas, Feed, Home, and Mission Control. Auto-settlement (after 7 days), manual settle/archive, snooze, and pin metadata mutations no longer resurface old threads into `8h`/`12h`/`24h` time windows; actively working threads always count as active now.
+- **Machines popover viewport alignment**: Right-aligned the `Machines` toolbar popover (`right-0`) on Fleet Canvas so it stays cleanly inside the viewport.
+
 ## 2026-12-13
 
 ### Added
