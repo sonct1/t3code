@@ -2,7 +2,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
+  CARD_H,
+  CARD_W,
+  FRAME_PAD_BOTTOM,
+  FRAME_PAD_TOP,
+  FRAME_PAD_X,
   applyCanvasWheelCamera,
+  computeCanvasLayout,
   type CanvasCamera,
 } from "./canvasLayout";
 
@@ -126,5 +132,34 @@ describe("applyCanvasWheelCamera", () => {
       },
     );
     expect(minZoom.zoom).toBe(CANVAS_MIN_ZOOM);
+  });
+});
+
+describe("computeCanvasLayout empty groups", () => {
+  it("renders a drop-ready empty group frame only for explicitly included empty groups", () => {
+    const res = computeCanvasLayout({
+      mode: "groups",
+      visibleThreads: [],
+      groups: [
+        { id: "g-new", name: "Launch Sprint", color: "#0284c7", icon: "rocket", memberThreadKeys: [] },
+        { id: "g-hidden", name: "Old Quiet Group", color: "#64748b", memberThreadKeys: [] },
+      ],
+      environments: [],
+      groupOfThread: new Map(),
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      includeEmptyGroupIds: new Set(["g-new"]),
+    });
+
+    expect(res.frames).toHaveLength(1);
+    const frame = res.frames[0]!;
+    expect(frame.groupId).toBe("g-new");
+    expect(frame.title).toBe("Launch Sprint");
+    expect(frame.subtitle).toBe("empty group");
+    expect(frame.threadKeys).toEqual([]);
+    expect(frame.rect.w).toBe(CARD_W + FRAME_PAD_X * 2);
+    expect(frame.rect.h).toBe(CARD_H + FRAME_PAD_TOP + FRAME_PAD_BOTTOM);
   });
 });

@@ -30,6 +30,7 @@ import {
   DownloadIcon,
   FilterIcon,
   FolderKanbanIcon,
+  FolderPlusIcon,
   HomeIcon,
   LayersIcon,
   LayoutGridIcon,
@@ -53,6 +54,7 @@ import {
 } from "../state/environments";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { openCommandPalette } from "../commandPaletteBus";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { popOutThread } from "../threadPopoutActions";
@@ -1364,6 +1366,18 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <button
             type="button"
             onClick={() => {
+              closeMobileIfOpen();
+              openCommandPalette({ open: "add-project" });
+            }}
+            className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="Add project / repository…"
+          >
+            <FolderPlusIcon className="size-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               const next = !selectMode;
               setSelectMode(next);
               if (!next) setSelectedKeys(new Set());
@@ -2465,6 +2479,23 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         {/* 3b. PROJECTS VIEW (repos/folders across environments, collapsible + sorted by recency) */}
         {sidebarMode === "projects" ? (
           <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                Projects
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileIfOpen();
+                  openCommandPalette({ open: "add-project" });
+                }}
+                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                title="Add a project or repository"
+              >
+                <PlusIcon className="size-3" />
+                Project
+              </button>
+            </div>
             {sortedProjectSections.map(({ proj, roots, envLabels }) => {
               const secKey = `proj:${proj.id}`;
               const isCollapsed = Boolean(collapsedSections[secKey]);
@@ -2508,6 +2539,23 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         {/* 4. ENVIRONMENTS VIEW (machines/servers, collapsible + sorted by recency) */}
         {sidebarMode === "environments" ? (
           <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                Environments
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileIfOpen();
+                  openCommandPalette({ open: "add-project" });
+                }}
+                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                title="Add a project to a machine"
+              >
+                <PlusIcon className="size-3" />
+                Project
+              </button>
+            </div>
             {sortedEnvSections.map(({ env, roots }) => {
               const secKey = `env:${env.id}`;
               const isCollapsed = Boolean(collapsedSections[secKey]);

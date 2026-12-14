@@ -23,6 +23,7 @@ import {
   FilterIcon,
   FolderIcon,
   FolderInputIcon,
+  FolderPlusIcon,
   GaugeIcon,
   GitBranchIcon,
   GlobeIcon,
@@ -62,6 +63,7 @@ import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
+import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { useActivePreviewSessions } from "../previewStateStore";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
@@ -289,6 +291,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     icon: string;
     parentGroupId: string;
   } | null>(null);
+  const [sessionEmptyGroupIds, setSessionEmptyGroupIds] = useState<string[]>([]);
   const newGroupDropRef = useRef<HTMLDivElement | null>(null);
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
@@ -572,6 +575,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     persisted.pinnedPanels,
   ]);
 
+  const includeEmptyGroupIdSet = useMemo(
+    () => new Set(sessionEmptyGroupIds),
+    [sessionEmptyGroupIds],
+  );
+
   const layout = useMemo(
     () =>
       computeCanvasLayout({
@@ -589,6 +597,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         pinnedSpots: activePinnedSpots,
         collapsedFrames: persisted.collapsedFrames,
         cardSizes: persisted.cardSizes,
+        includeEmptyGroupIds: includeEmptyGroupIdSet,
       }),
     [
       persisted.mode,
@@ -605,6 +614,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       activePinnedSpots,
       persisted.collapsedFrames,
       persisted.cardSizes,
+      includeEmptyGroupIdSet,
     ],
   );
 
@@ -1158,7 +1168,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (quickView || renameModal || groupModal) return;
+      if (quickView || renameModal || groupModal || isCommandPaletteOpen()) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -1935,7 +1945,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   // Keyboard-first navigation + airtight Escape guard so thread.stop NEVER fires from Canvas!
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Let T3's native Command Palette / Add Project modal handle its own keys (including Escape)
+      if (isCommandPaletteOpen()) return;
       const target = e.target as HTMLElement | null;
+      if (target?.closest("[role='dialog']")) return;
       const isTyping =
         target &&
         (target.tagName === "INPUT" ||
@@ -2821,11 +2834,56 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   ))
                 )}
               </div>
+              <div className="mt-2 border-t border-border/60 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewThreadMenuOpen(false);
+                    openCommandPalette({ open: "add-project" });
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <FolderPlusIcon className="size-3.5 text-primary" />
+                  <span>Add project / repository…</span>
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
 
-        {/* Sticky Note & Machines & Jump Hints */}
+        {/* + Group, + Project, Sticky Note & Machines */}
+        <button
+          type="button"
+          onClick={() => {
+            setNewThreadMenuOpen(false);
+            setArrangeOpen(false);
+            setMachinesOpen(false);
+            setUsageOpen(false);
+            openAssembleGroupModal([]);
+          }}
+          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="Create a new group on canvas"
+        >
+          <LayersIcon className="size-3" />
+          <span className="hidden lg:inline">+ Group</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setNewThreadMenuOpen(false);
+            setArrangeOpen(false);
+            setMachinesOpen(false);
+            setUsageOpen(false);
+            openCommandPalette({ open: "add-project" });
+          }}
+          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="Add a new project / repository…"
+        >
+          <FolderPlusIcon className="size-3" />
+          <span className="hidden xl:inline">+ Project</span>
+        </button>
+
         <button
           type="button"
           onClick={() => addStickyNote()}
@@ -3382,6 +3440,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </button>
                   </div>
                 </div>
+                {!frame.collapsed && frame.threadKeys.length === 0 ? (
+                  <div className="flex h-[calc(100%-44px)] items-center justify-center px-4 pb-3">
+                    <div
+                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-3 text-center text-[11px] text-muted-foreground/80"
+                      style={{
+                        borderColor: `color-mix(in srgb, ${frame.color} 35%, transparent)`,
+                      }}
+                    >
+                      <span>Drop threads here or click + New</span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -5530,6 +5600,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 <div className="my-1.5 h-px bg-border/60" />
                 <button
                   type="button"
+                  onClick={() => openAssembleGroupModal([])}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <LayersIcon className="size-3.5 text-sky-400" />
+                  New group…
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    openCommandPalette({ open: "add-project" });
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                >
+                  <FolderPlusIcon className="size-3.5 text-primary" />
+                  Add project…
+                </button>
+                <button
+                  type="button"
                   onClick={() => addStickyNote(contextMenu.worldPoint)}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
@@ -5704,8 +5793,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 });
                 if (newId && groupModal.threadKeys.length > 0) {
                   moveThreadsToGroupAndSnap(groupModal.threadKeys, newId, trimmed);
-                } else {
+                } else if (newId) {
+                  setSessionEmptyGroupIds((prev) =>
+                    prev.includes(newId) ? prev : [...prev, newId],
+                  );
                   flash(`Created group "${trimmed}"`);
+                  hasAutoFittedRef.current = false;
+                  window.requestAnimationFrame(() => fitView());
                 }
                 if (persisted.mode !== "groups") {
                   updatePersisted((prev) => ({ ...prev, mode: "groups" }));
@@ -5726,7 +5820,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             <div className="mb-3 flex items-center justify-between">
               <div className="text-xs font-semibold text-foreground">
                 {groupModal.mode === "create"
-                  ? `Assemble Group (${groupModal.threadKeys.length} ${groupModal.threadKeys.length === 1 ? "thread" : "threads"})`
+                  ? groupModal.threadKeys.length > 0
+                    ? `Assemble Group (${groupModal.threadKeys.length} ${groupModal.threadKeys.length === 1 ? "thread" : "threads"})`
+                    : "Create New Group"
                   : "Customize Group"}
               </div>
               <button

@@ -631,6 +631,7 @@ export function computeCanvasLayout(params: {
   pinnedSpots: Record<string, PinnedSpot>;
   collapsedFrames: Record<string, boolean>;
   cardSizes?: Record<string, { w: number; h: number }>;
+  includeEmptyGroupIds?: ReadonlySet<string>;
 }): CanvasLayoutResult {
   const {
     mode,
@@ -647,6 +648,7 @@ export function computeCanvasLayout(params: {
     pinnedSpots,
     collapsedFrames,
     cardSizes = {},
+    includeEmptyGroupIds,
   } = params;
   const sizeOf = (key: string) => {
     const custom = cardSizes[key];
@@ -673,12 +675,15 @@ export function computeCanvasLayout(params: {
       }
     }
     for (const g of groups) {
-      const list = byGroup.get(g.id);
-      if (!list || list.length === 0) continue;
+      const list = byGroup.get(g.id) ?? [];
+      if (list.length === 0 && !includeEmptyGroupIds?.has(g.id)) continue;
       buckets.push({
         id: `grp:${g.id}`,
         title: g.name,
-        subtitle: `${list.length} ${list.length === 1 ? "thread" : "threads"}`,
+        subtitle:
+          list.length === 0
+            ? "empty group"
+            : `${list.length} ${list.length === 1 ? "thread" : "threads"}`,
         color: g.color,
         ...(g.icon ? { icon: g.icon } : {}),
         kind: "group",

@@ -5,6 +5,9 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-14
 
 ### Added
+- **Direct Project & Group Creation in Sidebar and Fleet Canvas**:
+  - **Add Project**: Wired T3 Code's native multi-machine Add Project picker (`openCommandPalette({ open: "add-project" })`) into the Custom Sidebar top quick-action bar, `Projects` and `Envs` section headers (`+ Project`), Fleet Canvas toolbar (`+ Project`), Canvas `+ New` dropdown (`Add project / repository…`), and empty-canvas right-click menu (`Add project…`).
+  - **Create Group on Canvas**: Added `+ Group` in the Fleet Canvas toolbar and `New group…` in the empty-canvas right-click menu (opening the presentation-style icon/color/subgroup modal); newly created empty groups immediately render as drop-ready frames on Canvas (`Drop threads here or click + New`) without cluttering filtered views with older empty groups.
 - **Two-Finger Touchpad 2D Panning on Fleet Canvas**: Two-finger trackpad swipes (horizontal, vertical, and diagonal) now smoothly pan the infinite canvas via a native non-passive wheel listener with `overscroll-none` (preventing accidental browser zoom or history swipe navigation), while two-finger pinch-in/pinch-out (`ctrlKey`) and `Ctrl`/`Cmd`+scroll remain zoom-toward-cursor. Scrollable panels inside the canvas (Ghostty PTY terminals, web preview iframes, note textareas, and scrollable drawers/popovers) pass wheel events through naturally.
 
 ### Fixed
