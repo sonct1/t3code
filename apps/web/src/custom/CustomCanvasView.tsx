@@ -67,7 +67,7 @@ import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { openThreadPopout } from "../threadPopoutStore";
+import { popOutThread } from "../threadPopoutActions";
 import {
   type CanvasArrangement,
   type CanvasEdge,
@@ -5141,7 +5141,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (realRef) void openThreadPopout(realRef);
+                      if (realRef) popOutThread(realRef);
                       else flash("Pop out window (real threads on desktop)");
                       setContextMenu(null);
                     }}

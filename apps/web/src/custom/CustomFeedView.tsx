@@ -62,7 +62,7 @@ import { startAttachmentUpload } from "../lib/attachmentUploadQueue";
 import { cn, newMessageId, randomUUID } from "../lib/utils";
 import { useEnvironmentScope } from "../state/session";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
-import { openThreadPopout } from "../threadPopoutStore";
+import { popOutThread } from "../threadPopoutActions";
 import {
   environmentThreadDetails,
   threadEnvironment,
@@ -697,7 +697,7 @@ function ActiveFeedCard({
                     type="button"
                     onClick={() => {
                       setMoreMenuOpen(false);
-                      void openThreadPopout(ref);
+                      popOutThread(ref);
                     }}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
                   >

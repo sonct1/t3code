@@ -55,7 +55,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
-import { openThreadPopout } from "../threadPopoutStore";
+import { popOutThread } from "../threadPopoutActions";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { threadEnvironment } from "../state/threads";
@@ -2834,7 +2834,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 type="button"
                 onClick={() => {
                   if (realRef) {
-                    void openThreadPopout(realRef);
+                    popOutThread(realRef);
                   } else {
                     flash("Pop out into window (real threads on desktop)");
                   }
