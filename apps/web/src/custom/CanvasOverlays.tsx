@@ -44,7 +44,7 @@ import {
   percentOf,
   summarizeHostStorage,
 } from "../components/chat/ThreadDetailsMachineLoad.logic";
-import { UsageLimitsSection } from "../components/usage/UsageLimits";
+import { UsageLimitsSection } from "../components/usage/UsageLimitsPooled";
 import { PROVIDER_PRESENTATION } from "../components/usage/usageProviders";
 import { formatBytes } from "../lib/formatBytes";
 import { cn } from "../lib/utils";
@@ -73,6 +73,7 @@ const IDLE_HOST_RESOURCES_ATOM = Atom.make(
 ).pipe(Atom.withLabel("custom-canvas:host-resources:idle"));
 
 const EMPTY_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
+const EMPTY_ACCESS_PROMPTS: ReadonlyArray<never> = [];
 
 function barFillColor(pct: number): string {
   if (pct >= 88) return "bg-rose-400";
@@ -515,9 +516,8 @@ export function CanvasUsagePopover({
       {tab === "limits" ? (
         <div className="max-h-80 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
           <UsageLimitsSection
-            selectedEnvironmentIds={null}
-            hiddenProviders={EMPTY_HIDDEN_PROVIDERS}
             now={limitsNow}
+            accessPrompts={EMPTY_ACCESS_PROMPTS}
           />
         </div>
       ) : (
