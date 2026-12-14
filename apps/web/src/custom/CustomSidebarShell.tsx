@@ -88,6 +88,7 @@ import {
   matchesStatusFilter,
   matchesTimeWindow,
   resolveAutoGroupId,
+  resolveThreadActivityMs,
   resolveTimeWindowMs,
 } from "./filterUtils";
 import type {
@@ -414,7 +415,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           status: deriveRealStatus(s),
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
-          updatedAtMs: Date.parse(s.updatedAt) || Date.parse(s.createdAt) || Date.now(),
+          updatedAtMs: resolveThreadActivityMs(s),
           nativeParentKey,
           isDemo: false,
         };
@@ -562,7 +563,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
       if (!filters.labelIds.some((lid) => tLabels.includes(lid))) return false;
     }
-    if (!matchesTimeWindow(t.updatedAtMs, filters.timeWindow, filters.customHours, filters.timeDirection)) {
+    if (
+      !matchesTimeWindow(
+        t.updatedAtMs,
+        filters.timeWindow,
+        filters.customHours,
+        filters.timeDirection,
+        Date.now(),
+        t.status === "working",
+      )
+    ) {
       return false;
     }
     if (filters.query.trim()) {

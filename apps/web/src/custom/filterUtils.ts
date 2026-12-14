@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import type { CSSProperties } from "react";
 
 import type {
@@ -8,6 +9,86 @@ import type {
   TimeDirection,
   TimeWindowFilter,
 } from "./types";
+
+export interface ThreadActivityTimestampInput {
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly latestUserMessageAt?: string | null | undefined;
+  readonly latestUserAuthoredMessageAt?: string | null | undefined;
+  readonly pendingUserInputAt?: string | null | undefined;
+  readonly latestRun?: {
+    readonly requestedAt?: string | null | undefined;
+    readonly startedAt?: string | null | undefined;
+    readonly completedAt?: string | null | undefined;
+  } | null | undefined;
+  readonly runtime?: {
+    readonly activityStartedAt?: string | null | undefined;
+  } | null | undefined;
+  readonly source?: {
+    readonly latestRunCompletedAt?: DateTime.Utc | null | undefined;
+    readonly latestVisibleMessage?: {
+      readonly updatedAt: DateTime.Utc;
+    } | null | undefined;
+    readonly pendingRuntimeRequest?: {
+      readonly createdAt: DateTime.Utc;
+    } | null | undefined;
+  } | null | undefined;
+}
+
+function parseTimestampMs(value: string | DateTime.Utc | null | undefined): number | null {
+  if (value == null) return null;
+  if (typeof value === "string") {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const ms = DateTime.toEpochMillis(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Resolves a thread's last real user or agent activity timestamp in epoch ms.
+ * Ignores shell `updatedAt`, which server-side metadata mutations (auto-settle,
+ * settle, archive, snooze, pin, reorder) bump to `now` without any real activity.
+ * Falls back to `createdAt` for brand-new threads with no messages or runs yet.
+ */
+export function resolveThreadActivityMs(
+  shell: ThreadActivityTimestampInput,
+  fallbackNowMs = Date.now(),
+): number {
+  // On older servers that omit `source.latestRunCompletedAt`, presentThreadShell fills
+  // `latestRun.completedAt` with `updatedAt`. Only trust `completedAt` when the server
+  // explicitly provided it (or when `source` is absent in unit tests / synthetic shells).
+  const hasExplicitCompletedAt =
+    shell.source === undefined ||
+    shell.source === null ||
+    shell.source.latestRunCompletedAt !== undefined;
+  const runCompletedAt = hasExplicitCompletedAt
+    ? (shell.source?.latestRunCompletedAt ?? shell.latestRun?.completedAt)
+    : null;
+
+  const candidates: Array<string | DateTime.Utc | null | undefined> = [
+    shell.latestUserMessageAt,
+    shell.latestUserAuthoredMessageAt,
+    shell.latestRun?.requestedAt,
+    shell.latestRun?.startedAt,
+    runCompletedAt,
+    shell.runtime?.activityStartedAt,
+    shell.source?.latestVisibleMessage?.updatedAt,
+    shell.pendingUserInputAt,
+    shell.source?.pendingRuntimeRequest?.createdAt,
+  ];
+
+  let latestMs: number | null = null;
+  for (const candidate of candidates) {
+    const ms = parseTimestampMs(candidate);
+    if (ms !== null && (latestMs === null || ms > latestMs)) {
+      latestMs = ms;
+    }
+  }
+  if (latestMs !== null) return latestMs;
+
+  return parseTimestampMs(shell.createdAt) ?? parseTimestampMs(shell.updatedAt) ?? fallbackNowMs;
+}
 
 const PRESET_TIME_WINDOW_MS: Record<Exclude<TimeWindowFilter, "all" | "custom">, number> = {
   "1h": 60 * 60_000,
@@ -57,16 +138,18 @@ export function resolveTimeWindowMs(
 }
 
 export function matchesTimeWindow(
-  updatedAtMs: number,
+  activityAtMs: number,
   timeWindow: TimeWindowFilter,
   customHours: string,
   timeDirection: TimeDirection,
   nowMs = Date.now(),
+  isWorking = false,
 ): boolean {
   const windowMs = resolveTimeWindowMs(timeWindow, customHours);
   if (windowMs === null) return true;
+  const effectiveMs = isWorking ? nowMs : activityAtMs;
   const cutoff = nowMs - windowMs;
-  return timeDirection === "older" ? updatedAtMs <= cutoff : updatedAtMs >= cutoff;
+  return timeDirection === "older" ? effectiveMs <= cutoff : effectiveMs >= cutoff;
 }
 
 export function formatTimeFilterChip(

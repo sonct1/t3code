@@ -495,6 +495,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           activeFilters.customHours,
           activeFilters.timeDirection,
           now,
+          t.status === "working",
         )
       ) {
         return false;

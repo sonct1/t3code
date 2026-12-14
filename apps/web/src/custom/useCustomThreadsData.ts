@@ -7,7 +7,7 @@ import {
 } from "../state/environments";
 import { useProjects, useThreadShells } from "../state/entities";
 import { createInitialDemoEnvironments } from "./demoData";
-import { resolveAutoGroupId } from "./filterUtils";
+import { resolveAutoGroupId, resolveThreadActivityMs } from "./filterUtils";
 import type { CustomEnvironmentItem, CustomThreadItem, CustomThreadStatus } from "./types";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
@@ -128,7 +128,7 @@ export function useCustomThreadsData() {
           status: deriveRealStatus(s),
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
-          updatedAtMs: Date.parse(s.updatedAt) || Date.parse(s.createdAt) || Date.now(),
+          updatedAtMs: resolveThreadActivityMs(s),
           nativeParentKey,
           providerInstanceId: String(s.runtime?.providerInstanceId ?? s.modelSelection.instanceId),
           modelSlug: s.modelSelection.model,

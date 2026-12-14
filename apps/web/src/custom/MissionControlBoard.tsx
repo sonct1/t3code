@@ -129,6 +129,7 @@ export function MissionControlBoard() {
           filters.customHours,
           filters.timeDirection,
           nowMs,
+          t.status === "working",
         )
       ) {
         return false;
