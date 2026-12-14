@@ -1286,3 +1286,69 @@ export function buildJumpHintMap(nodes: readonly CanvasNodeLayout[]): {
   });
   return { keyToHint, hintToKey };
 }
+
+export interface CanvasCamera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface CanvasWheelInput {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  /** Cursor X relative to stage left edge (px). */
+  cursorX: number;
+  /** Cursor Y relative to stage top edge (px). */
+  cursorY: number;
+  /** Stage viewport height (px), used only when deltaMode === DOM_DELTA_PAGE (2). */
+  viewportHeight: number;
+}
+
+export const CANVAS_MIN_ZOOM = 0.28;
+export const CANVAS_MAX_ZOOM = 2.2;
+
+/**
+ * Computes the next canvas camera state for a wheel/trackpad gesture:
+ * - Pinch-to-zoom (`ctrlKey`) or `Ctrl`/`Cmd`+scroll zooms smoothly toward the cursor.
+ * - Two-finger swipe / plain scroll pans in 2D (`x -= dx`, `y -= dy`), including diagonals.
+ * - `Shift` + vertical-only scroll pans horizontally (for 1D mouse wheels).
+ */
+export function applyCanvasWheelCamera(
+  prev: CanvasCamera,
+  input: CanvasWheelInput,
+): CanvasCamera {
+  const unitScale =
+    input.deltaMode === 1
+      ? 16
+      : input.deltaMode === 2
+        ? Math.max(input.viewportHeight * 0.85, 400)
+        : 1;
+  const dx = input.deltaX * unitScale;
+  const dy = input.deltaY * unitScale;
+
+  if (input.ctrlKey || input.metaKey) {
+    const clampedDy = Math.max(-120, Math.min(120, dy));
+    const factor = Math.exp(-clampedDy * 0.008);
+    const nextZoom = Math.max(CANVAS_MIN_ZOOM, Math.min(CANVAS_MAX_ZOOM, prev.zoom * factor));
+    const scale = nextZoom / prev.zoom;
+    return {
+      zoom: nextZoom,
+      x: input.cursorX - (input.cursorX - prev.x) * scale,
+      y: input.cursorY - (input.cursorY - prev.y) * scale,
+    };
+  }
+
+  if (input.shiftKey && dx === 0 && dy !== 0) {
+    return { ...prev, x: prev.x - dy };
+  }
+
+  return {
+    ...prev,
+    x: prev.x - dx,
+    y: prev.y - dy,
+  };
+}

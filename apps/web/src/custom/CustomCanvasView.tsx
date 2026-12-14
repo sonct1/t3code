@@ -89,6 +89,7 @@ import {
   type Rect,
   type SnapGuide,
   type SpatialDirection,
+  applyCanvasWheelCamera,
   buildJumpHintMap,
   computeCanvasLayout,
   computeEdgePath,
@@ -1852,30 +1853,84 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     setHoverNewGroupDrop(false);
   };
 
-  const onStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (quickView) return;
+  const quickViewOpenRef = useRef(false);
+  quickViewOpenRef.current = Boolean(quickView);
+
+  // Native non-passive wheel listener so two-finger trackpad swipes pan smoothly in 2D
+  // (including diagonals) while pinch-to-zoom (ctrlKey) / Ctrl+scroll zooms toward cursor,
+  // without triggering Chromium/Electron browser zoom or history back/forward swipes.
+  useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
 
-    if (e.shiftKey && !e.ctrlKey) {
-      setCamera((prev) => ({ ...prev, x: prev.x - e.deltaX - e.deltaY, y: prev.y }));
-      return;
-    }
-    e.preventDefault();
-    const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0018));
-    setCamera((prev) => {
-      const nextZoom = Math.max(0.28, Math.min(2.2, prev.zoom * factor));
-      const scale = nextZoom / prev.zoom;
-      return {
-        zoom: nextZoom,
-        x: mx - (mx - prev.x) * scale,
-        y: my - (my - prev.y) * scale,
-      };
-    });
-  };
+    const isInsideScrollableDescendant = (
+      target: EventTarget | null,
+      dx: number,
+      dy: number,
+    ): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.closest(".xterm, iframe")) return true;
+      let cur: HTMLElement | null = target;
+      while (cur && cur !== el) {
+        const style = window.getComputedStyle(cur);
+        const canScrollY =
+          (style.overflowY === "auto" || style.overflowY === "scroll") &&
+          cur.scrollHeight > cur.clientHeight + 1;
+        const canScrollX =
+          (style.overflowX === "auto" || style.overflowX === "scroll") &&
+          cur.scrollWidth > cur.clientWidth + 1;
+        if (canScrollY && Math.abs(dy) >= Math.abs(dx)) {
+          if (
+            (dy < 0 && cur.scrollTop > 0) ||
+            (dy > 0 && cur.scrollTop + cur.clientHeight < cur.scrollHeight - 1) ||
+            cur.tagName === "TEXTAREA"
+          ) {
+            return true;
+          }
+        }
+        if (canScrollX && Math.abs(dx) > Math.abs(dy)) {
+          if (
+            (dx < 0 && cur.scrollLeft > 0) ||
+            (dx > 0 && cur.scrollLeft + cur.clientWidth < cur.scrollWidth - 1) ||
+            cur.tagName === "TEXTAREA"
+          ) {
+            return true;
+          }
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (quickViewOpenRef.current) return;
+      const isZoomGesture = e.ctrlKey || e.metaKey;
+      if (!isZoomGesture && isInsideScrollableDescendant(e.target, e.deltaX, e.deltaY)) {
+        return;
+      }
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+      const viewportHeight = el.clientHeight;
+      setCamera((prev) =>
+        applyCanvasWheelCamera(prev, {
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          deltaMode: e.deltaMode,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          shiftKey: e.shiftKey,
+          cursorX,
+          cursorY,
+          viewportHeight,
+        }),
+      );
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   // Keyboard-first navigation + airtight Escape guard so thread.stop NEVER fires from Canvas!
   useEffect(() => {
@@ -3180,7 +3235,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
-        onWheel={onStageWheel}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes("application/x-t3-shelf-thread")) {
             e.preventDefault();
@@ -3203,7 +3257,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           stageContextMenu(e, "canvas");
         }}
         className={cn(
-          "relative flex-1 overflow-hidden",
+          "relative flex-1 overflow-hidden overscroll-none",
           spaceHeld
             ? "cursor-grab active:cursor-grabbing"
             : pointerTool === "select"
@@ -4658,9 +4712,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </kbd>
               <span>Assemble selected threads into a new Group</span>
               <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-                Space+drag
+                2-finger / Space+drag
               </kbd>
-              <span>Pan canvas from anywhere (even in Select mode)</span>
+              <span>Pan canvas in any direction (even in Select mode)</span>
+              <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                Pinch / Ctrl+scroll
+              </kbd>
+              <span>Zoom in &amp; out toward cursor</span>
               <kbd className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                 / / f / Shift+F / m
               </kbd>
