@@ -4,6 +4,7 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { useLocation, useRouter } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import {
   ArchiveIcon,
   ArrowLeftIcon,
@@ -212,6 +213,7 @@ interface PlusMenuState {
 export function CustomCanvasView({ children }: { children: ReactNode }) {
   const router = useRouter();
   const location = useLocation();
+  const m = useMessages();
   const handleNewThread = useNewThreadHandler();
   const realProjects = useProjects();
   const providerEntriesByEnv = useAtomValue(sidebarProviderEntriesAtom);
@@ -7032,7 +7034,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (realRef) popOutThread(realRef);
+                      if (realRef) popOutThread(realRef, m);
                       else flash("Pop out window (real threads on desktop)");
                       setContextMenu(null);
                     }}

@@ -5,14 +5,13 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  displayLimitWindows,
+  paceOf,
+  paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import {
-  formatResetsIn,
-  ledgerCountdown,
-  ledgerTable,
-} from "@t3tools/shared/usageLimitsCopy";
+import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   AlertTriangleIcon,
@@ -174,7 +173,7 @@ export function useSubscriptionQuotas(options?: {
     const out: QuotaProviderSummary[] = [];
 
     for (const pool of pools) {
-      const table = ledgerTable(pool, now, m);
+      const poolWindows = displayLimitWindows(pool);
       const color = barColor(pool.driver);
       const label = driverDisplayLabel(pool.driver);
       const shortLabel = shortProviderLabel(pool.driver, label);
@@ -185,8 +184,8 @@ export function useSubscriptionQuotas(options?: {
       let providerReset: string | null = null;
       let oldestCheckedAtMs: number | null = null;
 
-      table.rows.forEach((row, rowIdx) => {
-        const checkedMs = Date.parse(row.account.limits.checkedAt);
+      pool.accounts.forEach((account, rowIdx) => {
+        const checkedMs = Date.parse(account.limits.checkedAt);
         if (Number.isFinite(checkedMs)) {
           oldestCheckedAtMs =
             oldestCheckedAtMs === null ? checkedMs : Math.min(oldestCheckedAtMs, checkedMs);
@@ -195,47 +194,52 @@ export function useSubscriptionQuotas(options?: {
         let accSeverity: QuotaSeverity = "ok";
         let accTightest = 100;
 
-        row.cells.forEach((cell, colIdx) => {
-          if (!cell) return;
-          const field = table.fields[colIdx];
-          const winLabel = field?.label ?? cell.window.id;
-          const isLocked = cell.locked || (!cell.stale && cell.remaining <= 0);
-          const severity: QuotaSeverity = cell.stale
+        poolWindows.forEach((poolWin, colIdx) => {
+          const col = poolWin.columns[rowIdx];
+          if (!col || !col.window) return;
+          const win = col.window;
+          const winLabel = poolWin.label || win.label || win.id;
+          const rem = remainingPercent(win);
+          const timeLeft = paceRemainingPercent(win, now);
+          const pace = paceOf(win, now);
+          const resetsAtMs = win.resetsAt ? Date.parse(win.resetsAt) : Number.NaN;
+          const stale = Number.isFinite(resetsAtMs) && resetsAtMs <= now;
+          const isLocked = !stale && rem <= 0;
+          const isLow = !stale && rem <= 20;
+          const isOverPace = !stale && pace === "ahead";
+          const severity: QuotaSeverity = stale
             ? "ok"
             : isLocked
               ? "locked"
-              : cell.low
+              : isLow
                 ? "low"
-                : cell.overPace
+                : isOverPace
                   ? "overPace"
                   : "ok";
-          const resetLabel =
-            cell.at !== null
-              ? ledgerCountdown(cell.at, now, m)
-              : formatResetsIn(cell.window, now, m) || null;
+          const resetLabel = formatResetsIn(win, now, m) || null;
 
           windows.push({
-            id: `${colIdx}:${cell.window.id}`,
+            id: `${colIdx}:${win.id}`,
             label: winLabel,
-            remaining: cell.remaining,
-            timeLeft: cell.timeLeft,
+            remaining: rem,
+            timeLeft,
             resetLabel,
             severity,
-            stale: cell.stale,
+            stale,
           });
 
-          if (!cell.stale) {
+          if (!stale) {
             accSeverity = maxQuotaSeverity(accSeverity, severity);
-            if (cell.remaining < accTightest) {
-              accTightest = cell.remaining;
+            if (rem < accTightest) {
+              accTightest = rem;
             }
             if (
               quotaSeverityRank(severity) > quotaSeverityRank(providerSeverity) ||
               (quotaSeverityRank(severity) === quotaSeverityRank(providerSeverity) &&
-                cell.remaining < providerTightest)
+                rem < providerTightest)
             ) {
               providerSeverity = severity;
-              providerTightest = cell.remaining;
+              providerTightest = rem;
               providerReset = resetLabel;
             }
           }
@@ -243,13 +247,13 @@ export function useSubscriptionQuotas(options?: {
 
         if (windows.length === 0) return;
 
-        const envNames = (row.account.readings ?? row.account.environments).map((e) => e.label);
+        const envNames = account.environments.map((e) => e.label);
         const machineLabel =
           presentations.size > 1 && envNames.length > 0 ? envNames.join(", ") : null;
 
         accounts.push({
-          id: `${pool.driver}:${rowIdx}:${row.account.key}`,
-          label: table.names.get(row.account.key) ?? row.account.displayName ?? row.account.email ?? label,
+          id: `${pool.driver}:${rowIdx}:${account.key}`,
+          label: account.displayName ?? account.email ?? label,
           machineLabel,
           windows,
           severity: accSeverity,

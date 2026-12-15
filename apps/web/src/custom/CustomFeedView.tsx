@@ -63,6 +63,7 @@ import { cn, newMessageId, randomUUID } from "../lib/utils";
 import { useEnvironmentScope } from "../state/session";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { popOutThread } from "../threadPopoutActions";
+import { useMessages } from "gt-react";
 import {
   environmentThreadDetails,
   threadEnvironment,
@@ -151,6 +152,7 @@ function ActiveFeedCard({
   const respondApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
   });
+  const m = useMessages();
   const respondUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
@@ -697,7 +699,7 @@ function ActiveFeedCard({
                     type="button"
                     onClick={() => {
                       setMoreMenuOpen(false);
-                      popOutThread(ref);
+                      popOutThread(ref, m);
                     }}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
                   >

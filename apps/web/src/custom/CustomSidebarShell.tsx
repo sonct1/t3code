@@ -58,6 +58,7 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { popOutThread } from "../threadPopoutActions";
+import { useMessages } from "gt-react";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { threadEnvironment } from "../state/threads";
@@ -160,6 +161,7 @@ function StatusDot({
 
 export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const router = useRouter();
+  const m = useMessages();
   const { isMobile, setOpenMobile } = useSidebar();
   const closeMobileIfOpen = () => {
     if (isMobile) setOpenMobile(false);
@@ -2882,7 +2884,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 type="button"
                 onClick={() => {
                   if (realRef) {
-                    popOutThread(realRef);
+                    popOutThread(realRef, m);
                   } else {
                     flash("Pop out into window (real threads on desktop)");
                   }
