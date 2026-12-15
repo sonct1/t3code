@@ -62,6 +62,7 @@ interface CustomWorkspaceState {
   missionControlOpen: boolean;
   zenMode: boolean;
   activeSurface: CustomSurface;
+  returnToCanvasAvailable: boolean;
   homeWindow: HomeWindow;
   feedTab: FeedPresetTab;
   feedFilters: CustomSidebarFilters;
@@ -103,6 +104,7 @@ interface CustomWorkspaceState {
   openCanvas: () => void;
   openSpace: (groupId: string) => void;
   closeSurface: () => void;
+  setReturnToCanvasAvailable: (available: boolean) => void;
   setHomeWindow: (window: HomeWindow) => void;
   setFeedTab: (tab: FeedPresetTab) => void;
   setFeedFilter: <K extends keyof CustomSidebarFilters>(
@@ -216,6 +218,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       missionControlOpen: false,
       zenMode: false,
       activeSurface: { kind: "chat" },
+      returnToCanvasAvailable: false,
       homeWindow: "24h",
       feedTab: "forYou",
       feedFilters: { ...DEFAULT_FILTERS, timeWindow: "24h" },
@@ -324,12 +327,32 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setPendingNewChildParentKey: (pendingNewChildParentKey) =>
         set({ pendingNewChildParentKey }),
       setActiveSurface: (activeSurface) => set({ activeSurface }),
-      openHome: () => set({ activeSurface: { kind: "home" }, missionControlOpen: false }),
-      openFeed: () => set({ activeSurface: { kind: "feed" }, missionControlOpen: false }),
-      openCanvas: () => set({ activeSurface: { kind: "canvas" }, missionControlOpen: false }),
+      openHome: () =>
+        set({
+          activeSurface: { kind: "home" },
+          missionControlOpen: false,
+          returnToCanvasAvailable: false,
+        }),
+      openFeed: () =>
+        set({
+          activeSurface: { kind: "feed" },
+          missionControlOpen: false,
+          returnToCanvasAvailable: false,
+        }),
+      openCanvas: () =>
+        set({
+          activeSurface: { kind: "canvas" },
+          missionControlOpen: false,
+          returnToCanvasAvailable: false,
+        }),
       openSpace: (groupId) =>
-        set({ activeSurface: { kind: "space", groupId }, missionControlOpen: false }),
+        set({
+          activeSurface: { kind: "space", groupId },
+          missionControlOpen: false,
+          returnToCanvasAvailable: false,
+        }),
       closeSurface: () => set({ activeSurface: { kind: "chat" } }),
+      setReturnToCanvasAvailable: (returnToCanvasAvailable) => set({ returnToCanvasAvailable }),
       setHomeWindow: (homeWindow) => set({ homeWindow }),
       setFeedTab: (feedTab) => set({ feedTab }),
       setFeedFilter: (key, value) =>

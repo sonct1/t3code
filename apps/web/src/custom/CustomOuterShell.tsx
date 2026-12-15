@@ -4,6 +4,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   HomeIcon,
   LayersIcon,
   LayoutGridIcon,
@@ -12,6 +13,7 @@ import {
   MonitorIcon,
   NetworkIcon,
   Rows3Icon,
+  XIcon,
 } from "lucide-react";
 
 import { useSidebar } from "../components/ui/sidebar";
@@ -65,6 +67,8 @@ export function CustomOuterShell() {
   const missionControlOpen = useCustomWorkspaceStore((s) => s.missionControlOpen);
   const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
+  const returnToCanvasAvailable = useCustomWorkspaceStore((s) => s.returnToCanvasAvailable);
+  const setReturnToCanvasAvailable = useCustomWorkspaceStore((s) => s.setReturnToCanvasAvailable);
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
   const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
@@ -334,6 +338,31 @@ export function CustomOuterShell() {
     <>
       <MissionControlBoard />
       <GroupContextPickerModal />
+
+      {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
+      {!zenMode && activeSurface.kind === "chat" && returnToCanvasAvailable ? (
+        <div className="fixed right-3 top-[calc(var(--workspace-topbar-height,52px)+env(safe-area-inset-top)+0.45rem)] z-40 inline-flex items-center overflow-hidden rounded-full border border-primary/50 bg-popover/95 text-[11.5px] font-semibold text-foreground shadow-lg backdrop-blur">
+          <button
+            type="button"
+            onClick={() => openCanvas()}
+            className="inline-flex items-center gap-1.5 py-1.5 pl-3 pr-2 hover:bg-accent active:bg-accent"
+            title="Return to Fleet Canvas"
+          >
+            <ArrowLeftIcon className="size-3.5 text-primary" />
+            <NetworkIcon className="size-3.5 text-primary" />
+            <span>Canvas</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setReturnToCanvasAvailable(false)}
+            className="inline-flex items-center justify-center border-l border-border/60 px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label="Dismiss return to canvas"
+            title="Dismiss"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
 
       {/* Floating Exit Zen pill when Zen Mode is active */}
       {zenMode ? (

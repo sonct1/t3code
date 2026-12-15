@@ -247,6 +247,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const togglePinOverride = useCustomWorkspaceStore((s) => s.togglePinOverride);
   const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const setReturnToCanvasAvailable = useCustomWorkspaceStore((s) => s.setReturnToCanvasAvailable);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
 
@@ -916,6 +917,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     (thread: CustomThreadItem, asTab = false) => {
       if (asTab) openTab(thread.key);
       setQuickView(null);
+      setReturnToCanvasAvailable(true);
       closeSurface();
       if (thread.isDemo) {
         setSelectedDemoThreadKey(thread.key);
@@ -926,7 +928,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         });
       }
     },
-    [openTab, closeSurface, setSelectedDemoThreadKey, router],
+    [openTab, setReturnToCanvasAvailable, closeSurface, setSelectedDemoThreadKey, router],
   );
 
   const launchDraftInQuickView = useCallback(
@@ -2987,9 +2989,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       {/* Top Floating Toolbar (Mobile 2-row compact chrome vs Desktop full bar) */}
       {isMobile ? (
         <header className="relative z-30 flex flex-col border-b border-border/50 bg-sidebar/95 backdrop-blur">
-          {/* Mobile Row 1: Primary navigation, Map/List switch, Search, Filters, +, More */}
+          {/* Mobile Row 1: Aligned clear of T3's global top-left SidebarTrigger */}
           {mobileSearchOpen ? (
-            <div className="flex h-11 items-center gap-2 px-2.5">
+            <div className="flex h-[var(--workspace-topbar-height,52px)] items-center gap-2 pl-[calc(var(--workspace-controls-left,0.75rem)+2.5rem)] pr-2.5">
               <div className="relative flex flex-1 items-center">
                 <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
                 <input
@@ -3036,17 +3038,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </button>
             </div>
           ) : (
-            <div className="flex h-11 items-center justify-between gap-1.5 px-2.5">
+            <div className="flex h-[var(--workspace-topbar-height,52px)] items-center justify-between gap-1.5 pl-[calc(var(--workspace-controls-left,0.75rem)+2.5rem)] pr-2.5">
               <div className="flex min-w-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={closeSurface}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 text-[11.5px] font-medium text-foreground/90 active:bg-accent"
-                  aria-label="Back to Chat"
-                >
-                  <ArrowLeftIcon className="size-3.5" />
-                </button>
-
                 {/* Mobile Map vs List Outline segmented toggle */}
                 <div className="inline-flex items-center rounded-full border border-border/60 bg-background/70 p-0.5 text-[11px]">
                   <button
@@ -8283,7 +8276,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       {/* Little Arc-style Quick View Overlay hosting T3's REAL Chat / Draft Composer */}
       {quickView ? (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:p-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setQuickView(null);
           }}
@@ -8292,17 +8285,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             aria-label="Quick view"
             className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-background shadow-2xl sm:h-[88vh] sm:w-[min(1120px,92vw)] sm:rounded-2xl sm:border sm:border-border"
           >
-            {/* Quick View Top Bar */}
-            <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-sidebar px-2.5 py-2 sm:flex-wrap sm:px-3.5">
+            {/* Quick View Top Bar (z-[60] clears SidebarTrigger; safe-area aware on mobile PWA) */}
+            <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-sidebar px-2.5 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:flex-wrap sm:px-3.5 sm:py-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 {isMobile ? (
                   <button
                     type="button"
                     onClick={() => setQuickView(null)}
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/70 text-foreground active:bg-accent"
-                    aria-label="Back to Canvas"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/85 px-2.5 text-[11.5px] font-semibold text-foreground active:bg-accent"
+                    aria-label="Return to Canvas"
                   >
-                    <ArrowLeftIcon className="size-4" />
+                    <ArrowLeftIcon className="size-3.5" />
+                    <span>Canvas</span>
                   </button>
                 ) : (
                   <span className="size-2 shrink-0 rounded-full bg-primary" />
@@ -8339,10 +8333,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       assignThreadToGroup(quickView.threadKey, nextGid);
                     }
                   }}
-                  className="h-7 max-w-[110px] rounded-full border border-border/70 bg-background px-2 text-[11px] text-foreground outline-none hover:border-border sm:max-w-none sm:px-2.5"
+                  className="h-8 max-w-[100px] rounded-full border border-border/70 bg-background px-2 text-[11px] text-foreground outline-none hover:border-border sm:h-7 sm:max-w-none sm:px-2.5"
                   title="Assign thread to Group"
                 >
-                  <option value="">{isMobile ? "No group" : "Group: None"}</option>
+                  <option value="">{isMobile ? "Group" : "Group: None"}</option>
                   {hierarchicalGroupOptions.map((g) => (
                     <option key={g.id} value={g.id}>
                       {isMobile ? g.label : `Group: ${g.label}`}
@@ -8354,29 +8348,29 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => {
                     setQuickView(null);
+                    setReturnToCanvasAvailable(true);
                     closeSurface();
                   }}
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent sm:px-2.5"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent sm:h-7 sm:px-2.5"
                   title="Keep open as full-screen thread"
                 >
                   <ArrowUpRightIcon className="size-3.5" />
                   <span className="hidden sm:inline">Open full</span>
                 </button>
-                {!isMobile ? (
-                  <button
-                    type="button"
-                    onClick={() => setQuickView(null)}
-                    className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                    title="Close Quick View (Esc)"
-                  >
-                    <XIcon className="size-4" />
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setQuickView(null)}
+                  className="inline-flex size-8 items-center justify-center rounded-full border border-border/70 bg-background text-foreground hover:bg-accent active:bg-accent sm:size-7 sm:border-transparent sm:bg-transparent sm:text-muted-foreground sm:hover:text-foreground"
+                  aria-label="Close thread and return to Canvas"
+                  title="Close Quick View and return to Canvas (Esc)"
+                >
+                  <XIcon className="size-4" />
+                </button>
               </div>
             </div>
 
-            {/* Real T3 Code Chat / Draft Composer Surface */}
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden select-text">
+            {/* Real T3 Code Chat / Draft Composer Surface (translateZ traps ChatView's fixed topbar controls inside this pane) */}
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden select-text [transform:translateZ(0)]">
               {children}
             </div>
           </section>
