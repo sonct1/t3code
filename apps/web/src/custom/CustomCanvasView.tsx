@@ -60,6 +60,7 @@ import {
   Trash2Icon,
   Unlink2Icon,
   UsersIcon,
+  WorkflowIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -253,6 +254,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
+  const openSwarmLaunchModal = useCustomWorkspaceStore((s) => s.openSwarmLaunchModal);
   const setReturnToCanvasAvailable = useCustomWorkspaceStore((s) => s.setReturnToCanvasAvailable);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
@@ -3972,6 +3974,17 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 )}
               </div>
               <div className="mt-2 space-y-1 border-t border-border/60 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewThreadMenuOpen(false);
+                    openSwarmLaunchModal({ groupId: newThreadGroupId || null });
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium text-sky-400 hover:bg-sky-500/15"
+                >
+                  <WorkflowIcon className="size-3.5" />
+                  <span>New Agent Swarm…</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {

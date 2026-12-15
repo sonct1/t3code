@@ -45,6 +45,7 @@ import {
   SparklesIcon,
   UploadIcon,
   UsersIcon,
+  WorkflowIcon,
   XIcon,
 } from "lucide-react";
 
@@ -78,6 +79,7 @@ import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
 import { extractCouncilThreadKeys, formatCouncilPhaseLabel } from "./councilEngine";
+import { extractSwarmOrchestratorKeys, formatSwarmPhaseLabel } from "./swarmEngine";
 import { GroupIcon } from "./GroupIconBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { createInitialDemoEnvironments } from "./demoData";
@@ -220,6 +222,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     openCouncil,
     openCouncilLaunchModal,
     councils,
+    openSwarm,
+    openSwarmOverview,
+    openSwarmLaunchModal,
+    swarms,
     closeSurface,
     openGroupContextPicker,
     setPendingNewGroup,
@@ -598,11 +604,18 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   const councilThreadKeys = useMemo(() => extractCouncilThreadKeys(councils), [councils]);
   const activeCouncils = useMemo(() => councils.filter((c) => !c.archived), [councils]);
+  const swarmOrchKeys = useMemo(() => extractSwarmOrchestratorKeys(swarms), [swarms]);
+  const activeSwarms = useMemo(() => swarms.filter((s) => !s.archived), [swarms]);
+
+  const isCollapsedIntoSurface = (t: CustomThreadItem): boolean =>
+    councilThreadKeys.has(t.key) ||
+    swarmOrchKeys.has(t.key) ||
+    (t.nativeParentKey !== null && swarmOrchKeys.has(t.nativeParentKey));
 
   const filteredThreads = useMemo(() => {
     const directlyMatching = new Set(
       allThreads
-        .filter((t) => !councilThreadKeys.has(t.key) && matchesFilter(t))
+        .filter((t) => !isCollapsedIntoSurface(t) && matchesFilter(t))
         .map((t) => t.key),
     );
     // Keep parent visible if any child matches so nested hierarchy stays intact
@@ -610,7 +623,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     for (const k of directlyMatching) {
       let cur = effectiveParentOf.get(k);
       while (cur) {
-        if (!councilThreadKeys.has(cur)) visible.add(cur);
+        if (!councilThreadKeys.has(cur) && !swarmOrchKeys.has(cur)) visible.add(cur);
         cur = effectiveParentOf.get(cur);
       }
     }
@@ -1366,6 +1379,24 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             type="button"
             onClick={() => {
               closeMobileIfOpen();
+              openSwarmLaunchModal();
+            }}
+            className={cn(
+              "inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
+              activeSurface.kind === "swarm"
+                ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
+                : "border-sky-500/35 bg-sky-500/[0.07] text-sky-400 hover:bg-sky-500/15",
+            )}
+            title="Launch Agent Swarm (Alt+S to view Swarms)"
+          >
+            <WorkflowIcon className="size-3" />
+            Swarm
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              closeMobileIfOpen();
               openCouncilLaunchModal();
             }}
             className={cn(
@@ -1907,6 +1938,102 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
       {/* Main Scrollable Area */}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1.5 py-2">
+        {/* 0a. SWARMS (collapsible, shows active multi-provider agent swarms) */}
+        {activeSwarms.length > 0 ? (
+          <section>
+            <div className="mb-1 flex items-center gap-1 px-2 py-0.5">
+              <button
+                type="button"
+                onClick={() => toggleSectionCollapsed("swarms")}
+                className="flex flex-1 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400/90 hover:text-sky-300"
+              >
+                {collapsedSections["swarms"] ? (
+                  <ChevronRightIcon className="size-3" />
+                ) : (
+                  <ChevronDownIcon className="size-3" />
+                )}
+                <WorkflowIcon className="size-2.5" />
+                <span>Swarms</span>
+                <span className="ml-auto text-[10px] font-normal">{activeSwarms.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileIfOpen();
+                  openSwarmOverview();
+                }}
+                className="rounded px-1 py-0.5 text-[9.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Open All Swarms Overview"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileIfOpen();
+                  openSwarmLaunchModal();
+                }}
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Launch new Swarm"
+              >
+                <PlusIcon className="size-3" />
+              </button>
+            </div>
+            {!collapsedSections["swarms"] ? (
+              <div className="space-y-0.5">
+                {activeSwarms.map((room) => {
+                  const activeWorkerCount = allThreads.filter(
+                    (t) =>
+                      t.status === "working" && t.nativeParentKey === room.orchestratorThreadKey,
+                  ).length;
+                  const needsApproval = allThreads.some(
+                    (t) =>
+                      t.hasPendingApproval &&
+                      (t.key === room.orchestratorThreadKey ||
+                        t.nativeParentKey === room.orchestratorThreadKey),
+                  );
+                  const isActive =
+                    activeSurface.kind === "swarm" && activeSurface.swarmId === room.id;
+                  return (
+                    <button
+                      key={room.id}
+                      type="button"
+                      onClick={() => {
+                        openSwarm(room.id);
+                        closeMobileIfOpen();
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors",
+                        isActive
+                          ? "bg-sky-500/15 text-foreground ring-1 ring-sky-500/35"
+                          : "text-foreground/85 hover:bg-accent/70 hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          needsApproval
+                            ? "bg-amber-400"
+                            : activeWorkerCount > 0
+                              ? "animate-pulse bg-emerald-400"
+                              : "bg-sky-400/80",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">{room.title}</span>
+                      <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
+                        {activeWorkerCount}/{room.maxActiveWorkers}
+                      </span>
+                      <span className="shrink-0 text-[9.5px] text-muted-foreground">
+                        {formatSwarmPhaseLabel(room.phase)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* 0. COUNCILS (collapsible, shows active multi-model advisory councils) */}
         {activeCouncils.length > 0 ? (
           <section>

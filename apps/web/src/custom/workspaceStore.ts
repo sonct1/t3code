@@ -10,6 +10,17 @@ import {
   type CouncilRoom,
 } from "./councilEngine";
 import {
+  clampLaneCap,
+  DEFAULT_SWARM_PRESETS,
+  normalizeSharedLaneLimits,
+  normalizeSwarmPresets,
+  normalizeSwarmRooms,
+  providerModelKey,
+  type SwarmContextRef,
+  type SwarmPreset,
+  type SwarmRoom,
+} from "./swarmEngine";
+import {
   INITIAL_CUSTOM_GROUPS,
   INITIAL_CUSTOM_LABELS,
   INITIAL_THREAD_LABELS,
@@ -85,6 +96,13 @@ interface CustomWorkspaceState {
   councilLaunchGroupNote: string | null;
   councilPresets: CouncilPreset[];
   councils: CouncilRoom[];
+  swarmLaunchModalOpen: boolean;
+  swarmLaunchGroupId: string | null;
+  swarmLaunchContextRefs: SwarmContextRef[];
+  swarmLaunchGroupNote: string | null;
+  swarmPresets: SwarmPreset[];
+  swarms: SwarmRoom[];
+  sharedSwarmLaneLimits: Record<string, number>;
   pendingNewGroupId: string | null;
   pendingAttachGroupId: string | null;
   openTabKeys: string[];
@@ -128,6 +146,21 @@ interface CustomWorkspaceState {
   updateCouncilRoom: (councilId: string, updater: (room: CouncilRoom) => CouncilRoom) => void;
   archiveCouncilRoom: (councilId: string, archived?: boolean) => void;
   deleteCouncilRoom: (councilId: string) => void;
+  openSwarm: (swarmId?: string | null) => void;
+  openSwarmOverview: () => void;
+  openSwarmLaunchModal: (opts?: {
+    groupId?: string | null;
+    contextRefs?: SwarmContextRef[];
+    groupNote?: string | null;
+  }) => void;
+  closeSwarmLaunchModal: () => void;
+  saveSwarmPreset: (preset: SwarmPreset) => void;
+  deleteSwarmPreset: (presetId: string) => void;
+  setSharedSwarmLaneLimit: (providerInstanceId: string, model: string, cap: number) => void;
+  createSwarmRoom: (room: SwarmRoom) => void;
+  updateSwarmRoom: (swarmId: string, updater: (room: SwarmRoom) => SwarmRoom) => void;
+  archiveSwarmRoom: (swarmId: string, archived?: boolean) => void;
+  deleteSwarmRoom: (swarmId: string) => void;
   closeSurface: () => void;
   setReturnToCanvasAvailable: (available: boolean) => void;
   setHomeWindow: (window: HomeWindow) => void;
@@ -258,6 +291,13 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       councilLaunchGroupNote: null,
       councilPresets: DEFAULT_COUNCIL_PRESETS,
       councils: [],
+      swarmLaunchModalOpen: false,
+      swarmLaunchGroupId: null,
+      swarmLaunchContextRefs: [],
+      swarmLaunchGroupNote: null,
+      swarmPresets: DEFAULT_SWARM_PRESETS,
+      swarms: [],
+      sharedSwarmLaneLimits: {},
       pendingNewGroupId: null,
       pendingAttachGroupId: null,
       openTabKeys: [],
@@ -448,6 +488,103 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             c.id === councilId ? { ...c, archived, updatedAtMs: Date.now() } : c,
           ),
         })),
+      openSwarm: (swarmId) =>
+        set((state) => {
+          const resolvedId =
+            swarmId === null
+              ? null
+              : swarmId !== undefined
+                ? swarmId
+                : (state.swarms.find((s) => !s.archived)?.id ?? null);
+          return {
+            activeSurface: { kind: "swarm", swarmId: resolvedId },
+            returnToCanvasAvailable: false,
+          };
+        }),
+      openSwarmOverview: () =>
+        set({
+          activeSurface: { kind: "swarm", swarmId: null },
+          returnToCanvasAvailable: false,
+        }),
+      openSwarmLaunchModal: (opts) =>
+        set({
+          swarmLaunchModalOpen: true,
+          swarmLaunchGroupId: opts?.groupId ?? null,
+          swarmLaunchContextRefs: opts?.contextRefs ?? [],
+          swarmLaunchGroupNote: opts?.groupNote ?? null,
+        }),
+      closeSwarmLaunchModal: () =>
+        set({
+          swarmLaunchModalOpen: false,
+          swarmLaunchGroupId: null,
+          swarmLaunchContextRefs: [],
+          swarmLaunchGroupNote: null,
+        }),
+      saveSwarmPreset: (preset) =>
+        set((state) => {
+          const exists = state.swarmPresets.some((p) => p.id === preset.id);
+          return {
+            swarmPresets: exists
+              ? state.swarmPresets.map((p) => (p.id === preset.id ? preset : p))
+              : [...state.swarmPresets, preset],
+          };
+        }),
+      deleteSwarmPreset: (presetId) =>
+        set((state) => {
+          const remaining = state.swarmPresets.filter((p) => p.id !== presetId);
+          return {
+            swarmPresets: remaining.length > 0 ? remaining : DEFAULT_SWARM_PRESETS,
+          };
+        }),
+      setSharedSwarmLaneLimit: (providerInstanceId, model, cap) =>
+        set((state) => ({
+          sharedSwarmLaneLimits: {
+            ...state.sharedSwarmLaneLimits,
+            [providerModelKey(providerInstanceId, model)]: clampLaneCap(cap),
+          },
+        })),
+      createSwarmRoom: (room) =>
+        set((state) => {
+          const nextGroups = room.groupId
+            ? state.groups.map((g) => {
+                if (g.id !== room.groupId) return g;
+                const keys = new Set(g.memberThreadKeys);
+                keys.add(room.orchestratorThreadKey);
+                return { ...g, memberThreadKeys: [...keys] };
+              })
+            : state.groups;
+          return {
+            swarms: [room, ...state.swarms.filter((s) => s.id !== room.id)],
+            groups: nextGroups,
+            activeSurface: { kind: "swarm", swarmId: room.id },
+            swarmLaunchModalOpen: false,
+            swarmLaunchGroupId: null,
+            swarmLaunchContextRefs: [],
+            swarmLaunchGroupNote: null,
+          };
+        }),
+      updateSwarmRoom: (swarmId, updater) =>
+        set((state) => ({
+          swarms: state.swarms.map((s) => (s.id === swarmId ? updater(s) : s)),
+        })),
+      archiveSwarmRoom: (swarmId, archived = true) =>
+        set((state) => ({
+          swarms: state.swarms.map((s) =>
+            s.id === swarmId ? { ...s, archived, updatedAtMs: Date.now() } : s,
+          ),
+        })),
+      deleteSwarmRoom: (swarmId) =>
+        set((state) => {
+          const nextSwarms = state.swarms.filter((s) => s.id !== swarmId);
+          const nextSurface =
+            state.activeSurface.kind === "swarm" && state.activeSurface.swarmId === swarmId
+              ? { kind: "swarm" as const, swarmId: nextSwarms.find((s) => !s.archived)?.id ?? null }
+              : state.activeSurface;
+          return {
+            swarms: nextSwarms,
+            activeSurface: nextSurface,
+          };
+        }),
       deleteCouncilRoom: (councilId) =>
         set((state) => {
           const next = state.councils.filter((c) => c.id !== councilId);
@@ -966,6 +1103,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             pinnedOverrides: s.pinnedOverrides,
             councilPresets: s.councilPresets,
             councils: s.councils,
+            swarmPresets: s.swarmPresets,
+            swarms: s.swarms,
+            sharedSwarmLaneLimits: s.sharedSwarmLaneLimits,
           },
           null,
           2,
@@ -991,6 +1131,16 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             councils: Array.isArray(parsed.councils)
               ? normalizeCouncilRooms(parsed.councils)
               : state.councils,
+            swarmPresets: Array.isArray(parsed.swarmPresets)
+              ? normalizeSwarmPresets(parsed.swarmPresets)
+              : state.swarmPresets,
+            swarms: Array.isArray(parsed.swarms)
+              ? normalizeSwarmRooms(parsed.swarms)
+              : state.swarms,
+            sharedSwarmLaneLimits:
+              parsed.sharedSwarmLaneLimits && typeof parsed.sharedSwarmLaneLimits === "object"
+                ? normalizeSharedLaneLimits(parsed.sharedSwarmLaneLimits)
+                : state.sharedSwarmLaneLimits,
           }));
           return true;
         } catch {
@@ -1056,6 +1206,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           threadLinks: Array.isArray(persisted.threadLinks) ? persisted.threadLinks : [],
           councilPresets: normalizeCouncilPresets(persisted.councilPresets),
           councils: normalizeCouncilRooms(persisted.councils),
+          swarmPresets: normalizeSwarmPresets(persisted.swarmPresets),
+          swarms: normalizeSwarmRooms(persisted.swarms),
+          sharedSwarmLaneLimits: normalizeSharedLaneLimits(persisted.sharedSwarmLaneLimits),
         };
       },
       partialize: (state) => ({
@@ -1083,6 +1236,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         canvasSyncSidebarFilters: state.canvasSyncSidebarFilters,
         councilPresets: state.councilPresets,
         councils: state.councils,
+        swarmPresets: state.swarmPresets,
+        swarms: state.swarms,
+        sharedSwarmLaneLimits: state.sharedSwarmLaneLimits,
       }),
     },
   ),

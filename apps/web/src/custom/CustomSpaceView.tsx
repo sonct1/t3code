@@ -14,6 +14,7 @@ import {
   PinIcon,
   PlusIcon,
   UsersIcon,
+  WorkflowIcon,
 } from "lucide-react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
@@ -46,6 +47,7 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
   const setGroupNote = useCustomWorkspaceStore((s) => s.setGroupNote);
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
   const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
+  const openSwarmLaunchModal = useCustomWorkspaceStore((s) => s.openSwarmLaunchModal);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
@@ -309,6 +311,27 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           >
             <LayersIcon className="size-3 text-muted-foreground" />
             Attach
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openSwarmLaunchModal({
+                groupId: group.id,
+                contextRefs: (visibleThreads.length > 0 ? visibleThreads : spaceThreads)
+                  .slice(0, 8)
+                  .map((t) => ({
+                    environmentId: t.environmentId,
+                    threadId: t.id,
+                    title: t.title,
+                  })),
+                groupNote: groupNotes[group.id] ?? null,
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-400 hover:bg-sky-500/25"
+            title="Launch an Agent Swarm scoped to this group with its context attached"
+          >
+            <WorkflowIcon className="size-3" />
+            Swarm
           </button>
           <button
             type="button"

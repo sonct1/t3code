@@ -138,7 +138,10 @@ export function useWorkspaceSync(): void {
         state.canvasSavedLenses !== prev.canvasSavedLenses ||
         state.pinnedOverrides !== prev.pinnedOverrides ||
         state.councilPresets !== prev.councilPresets ||
-        state.councils !== prev.councils;
+        state.councils !== prev.councils ||
+        state.swarmPresets !== prev.swarmPresets ||
+        state.swarms !== prev.swarms ||
+        state.sharedSwarmLaneLimits !== prev.sharedSwarmLaneLimits;
       if (!changed) return;
 
       const now = Date.now();

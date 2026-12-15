@@ -6,6 +6,7 @@ import { CustomCouncilView } from "./CustomCouncilView";
 import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
 import { CustomSpaceView } from "./CustomSpaceView";
+import { CustomSwarmView } from "./CustomSwarmView";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 export function CustomMainSurface({ children }: { children: ReactNode }) {
@@ -37,6 +38,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "council") {
     return <CustomCouncilView councilId={activeSurface.councilId} />;
+  }
+
+  if (activeSurface.kind === "swarm") {
+    return <CustomSwarmView swarmId={activeSurface.swarmId} />;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

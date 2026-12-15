@@ -13,6 +13,7 @@ import {
   NetworkIcon,
   Rows3Icon,
   UsersIcon,
+  WorkflowIcon,
   XIcon,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ import "./glasshouse.css";
 import { CouncilLaunchModal } from "./CouncilLaunchModal";
 import { CouncilAutoRunner } from "./CustomCouncilView";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
+import { SwarmLaunchModal } from "./SwarmLaunchModal";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { BottomBarSubscriptionQuotas } from "./SubscriptionQuotas";
 import { useCustomThreadsData } from "./useCustomThreadsData";
@@ -75,6 +77,10 @@ export function CustomOuterShell() {
   const councils = useCustomWorkspaceStore((s) => s.councils);
   const councilLaunchModalOpen = useCustomWorkspaceStore((s) => s.councilLaunchModalOpen);
   const closeCouncilLaunchModal = useCustomWorkspaceStore((s) => s.closeCouncilLaunchModal);
+  const openSwarm = useCustomWorkspaceStore((s) => s.openSwarm);
+  const swarms = useCustomWorkspaceStore((s) => s.swarms);
+  const swarmLaunchModalOpen = useCustomWorkspaceStore((s) => s.swarmLaunchModalOpen);
+  const closeSwarmLaunchModal = useCustomWorkspaceStore((s) => s.closeSwarmLaunchModal);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
@@ -166,6 +172,12 @@ export function CustomOuterShell() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (swarmLaunchModalOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closeSwarmLaunchModal();
+          return;
+        }
         if (councilLaunchModalOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -239,6 +251,32 @@ export function CustomOuterShell() {
         else openCouncil();
         return;
       }
+      if (lower === "s" || code === "KeyS") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (activeSurface.kind === "swarm") closeSurface();
+        else openSwarm();
+        return;
+      }
+      if (
+        e.shiftKey &&
+        activeSurface.kind === "swarm" &&
+        (e.key === "{" || e.key === "}" || e.code === "BracketLeft" || e.code === "BracketRight")
+      ) {
+        const activeSwarms = swarms.filter((s) => !s.archived);
+        if (activeSwarms.length > 1) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const curIdx = activeSwarms.findIndex((s) => s.id === activeSurface.swarmId);
+          const delta = e.key === "}" || e.code === "BracketRight" ? 1 : -1;
+          const next =
+            activeSwarms[
+              ((curIdx < 0 ? 0 : curIdx) + delta + activeSwarms.length) % activeSwarms.length
+            ];
+          if (next) openSwarm(next.id);
+          return;
+        }
+      }
       if (lower === "z" || code === "KeyZ") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -299,16 +337,20 @@ export function CustomOuterShell() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    swarmLaunchModalOpen,
+    closeSwarmLaunchModal,
     councilLaunchModalOpen,
     closeCouncilLaunchModal,
     groupContextPickerOpen,
     activeSurface,
     zenMode,
     groups,
+    swarms,
     openHome,
     openFeed,
     openCanvas,
     openCouncil,
+    openSwarm,
     closeSurface,
     openGroupContextPicker,
     closeGroupContextPicker,
@@ -343,6 +385,7 @@ export function CustomOuterShell() {
     <>
       <GroupContextPickerModal />
       <CouncilLaunchModal />
+      <SwarmLaunchModal />
       <CouncilAutoRunner />
 
       {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
@@ -503,6 +546,50 @@ export function CustomOuterShell() {
             >
               <NetworkIcon className="size-3.5 sm:size-3" />
               Canvas
+            </button>
+
+            {/* Swarm button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "swarm" ? closeSurface() : openSwarm())}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
+                activeSurface.kind === "swarm"
+                  ? "bg-sky-500/20 text-sky-400"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              title="Agent Swarms (Alt+S)"
+            >
+              <WorkflowIcon className="size-3.5 sm:size-3" />
+              Swarm
+              {(() => {
+                const activeSwarms = swarms.filter((s) => !s.archived);
+                if (activeSwarms.length === 0) return null;
+                const orchKeys = new Set(activeSwarms.map((s) => s.orchestratorThreadKey));
+                const activeWorkers = allThreads.filter(
+                  (t) =>
+                    t.status === "working" &&
+                    t.nativeParentKey !== null &&
+                    orchKeys.has(t.nativeParentKey),
+                ).length;
+                const hasApproval = allThreads.some(
+                  (t) =>
+                    t.hasPendingApproval &&
+                    (orchKeys.has(t.key) ||
+                      (t.nativeParentKey !== null && orchKeys.has(t.nativeParentKey))),
+                );
+                if (hasApproval) {
+                  return <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />;
+                }
+                if (activeWorkers > 0) {
+                  return (
+                    <span className="rounded-full bg-emerald-500/20 px-1 font-mono text-[9.5px] font-semibold text-emerald-400">
+                      {activeWorkers}
+                    </span>
+                  );
+                }
+                return null;
+              })()}
             </button>
 
             {/* Council button */}

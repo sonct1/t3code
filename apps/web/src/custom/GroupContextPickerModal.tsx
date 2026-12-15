@@ -11,6 +11,7 @@ import {
   MonitorIcon,
   PlusIcon,
   UsersIcon,
+  WorkflowIcon,
   XIcon,
 } from "lucide-react";
 
@@ -66,6 +67,7 @@ export function GroupContextPickerModal() {
   const preselectedGroupId = useCustomWorkspaceStore((s) => s.groupContextPickerGroupId);
   const closePicker = useCustomWorkspaceStore((s) => s.closeGroupContextPicker);
   const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
+  const openSwarmLaunchModal = useCustomWorkspaceStore((s) => s.openSwarmLaunchModal);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
@@ -350,6 +352,28 @@ export function GroupContextPickerModal() {
           </button>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!selectedGroup}
+              onClick={() => {
+                if (!selectedGroup) return;
+                closePicker();
+                openSwarmLaunchModal({
+                  groupId: selectedGroup.id,
+                  contextRefs: selectedThreads.map((t) => ({
+                    environmentId: t.environmentId,
+                    threadId: t.id,
+                    title: t.title,
+                  })),
+                  groupNote: includeNote ? (groupNotes[selectedGroup.id] ?? null) : null,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11.5px] font-medium text-sky-400 hover:bg-sky-500/25 disabled:opacity-50"
+              title="Launch an Agent Swarm with this group and selected threads pre-attached"
+            >
+              <WorkflowIcon className="size-3.5" />
+              Swarm ({selectedThreads.length} ctx)
+            </button>
             <button
               type="button"
               disabled={!selectedGroup}

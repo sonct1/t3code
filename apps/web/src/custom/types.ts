@@ -10,7 +10,8 @@ export type CustomSurface =
   | { kind: "feed" }
   | { kind: "canvas" }
   | { kind: "space"; groupId: string }
-  | { kind: "council"; councilId: string | null };
+  | { kind: "council"; councilId: string | null }
+  | { kind: "swarm"; swarmId: string | null };
 
 export type CustomThreadLinkKind = "branch" | "related";
 
