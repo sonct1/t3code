@@ -15,6 +15,7 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   CopyIcon,
@@ -110,6 +111,7 @@ import {
   findSpatialNeighbor,
   getLinkedNeighbors,
   loadCanvasState,
+  pickPriorityFrame,
   pointInRect,
   rectsIntersect,
   resolveNonOverlappingRelPosition,
@@ -283,6 +285,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     null | "create" | "more" | "districts" | "shelf"
   >(null);
   const [mobileTouchDragMode, setMobileTouchDragMode] = useState(false);
+  const [activeMobileFrameId, setActiveMobileFrameId] = useState<string | null>(null);
+  const cameraAnimRafRef = useRef<number | null>(null);
+  const pagerTouchStartXRef = useRef<number | null>(null);
   const [liveOnly, setLiveOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [newLensName, setNewLensName] = useState("");
@@ -675,6 +680,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         frameSizes: activeFrameSizes,
         attachedFootprints,
         includeEmptyGroupIds: includeEmptyGroupIdSet,
+        mobileCompact: isMobile,
       }),
     [
       persisted.mode,
@@ -696,6 +702,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       activeFrameSizes,
       attachedFootprints,
       includeEmptyGroupIdSet,
+      isMobile,
     ],
   );
 
@@ -742,29 +749,141 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     }
   }, [focusedKey, layout.nodeByKey, layout.nodes]);
 
-  const fitView = useCallback(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    if (vw <= 0 || vh <= 0) return;
-    const pad = isMobile ? 24 : 72;
-    const bw = layout.bounds.w + pad * 2;
-    const bh = layout.bounds.h + pad * 2;
-    const minFitZoom = isMobile ? CANVAS_MOBILE_MIN_ZOOM : 0.35;
-    const maxFitZoom = isMobile ? 1.0 : 1.05;
-    const zoom = Math.max(minFitZoom, Math.min(maxFitZoom, Math.min(vw / bw, vh / bh)));
-    const x = (vw - layout.bounds.w * zoom) / 2 - layout.bounds.x * zoom;
-    const y = (vh - layout.bounds.h * zoom) / 2 - layout.bounds.y * zoom;
-    setCamera({ x, y, zoom });
-  }, [layout.bounds, isMobile]);
+  const cancelCameraAnimation = useCallback(() => {
+    if (cameraAnimRafRef.current !== null) {
+      window.cancelAnimationFrame(cameraAnimRafRef.current);
+      cameraAnimRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cancelCameraAnimation(), [cancelCameraAnimation]);
+
+  const animateCameraTo = useCallback(
+    (target: { x: number; y: number; zoom: number }, durationMs = 240) => {
+      cancelCameraAnimation();
+      const start = { ...cameraRef.current };
+      const startTime = performance.now();
+      const step = (now: number) => {
+        const rawT = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        setCamera({
+          x: start.x + (target.x - start.x) * ease,
+          y: start.y + (target.y - start.y) * ease,
+          zoom: start.zoom + (target.zoom - start.zoom) * ease,
+        });
+        if (rawT < 1) {
+          cameraAnimRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          cameraAnimRafRef.current = null;
+        }
+      };
+      cameraAnimRafRef.current = window.requestAnimationFrame(step);
+    },
+    [cancelCameraAnimation],
+  );
+
+  const runFitView = useCallback(
+    (animated: boolean) => {
+      const el = stageRef.current;
+      if (!el) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      const pad = isMobile ? 24 : 72;
+      const bw = layout.bounds.w + pad * 2;
+      const bh = layout.bounds.h + pad * 2;
+      const minFitZoom = isMobile ? CANVAS_MOBILE_MIN_ZOOM : 0.35;
+      const maxFitZoom = isMobile ? 1.0 : 1.05;
+      const zoom = Math.max(minFitZoom, Math.min(maxFitZoom, Math.min(vw / bw, vh / bh)));
+      const x = (vw - layout.bounds.w * zoom) / 2 - layout.bounds.x * zoom;
+      const y = (vh - layout.bounds.h * zoom) / 2 - layout.bounds.y * zoom;
+      if (animated) {
+        animateCameraTo({ x, y, zoom }, 240);
+      } else {
+        cancelCameraAnimation();
+        setCamera({ x, y, zoom });
+      }
+    },
+    [layout.bounds, isMobile, animateCameraTo, cancelCameraAnimation],
+  );
+
+  const fitView = useCallback(() => runFitView(false), [runFitView]);
+  const fitViewAnimated = useCallback(() => runFitView(true), [runFitView]);
+
+  const focusFrame = useCallback(
+    (frame: CanvasFrame, opts?: { animated?: boolean }) => {
+      const el = stageRef.current;
+      if (!el) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      let zoom: number;
+      let x: number;
+      let y: number;
+      if (isMobile) {
+        // Fit island width cleanly at readable scale; top-align tall islands so users scroll down naturally
+        const padX = 16;
+        zoom = Math.max(0.72, Math.min(1.08, vw / (frame.rect.w + padX * 2)));
+        x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
+        const scaledH = frame.rect.h * zoom;
+        const bottomDockReserve = 72;
+        if (scaledH <= vh - bottomDockReserve - 16) {
+          y = (vh - bottomDockReserve - scaledH) / 2 - frame.rect.y * zoom;
+        } else {
+          y = 14 - frame.rect.y * zoom;
+        }
+      } else {
+        const pad = 64;
+        zoom = Math.max(
+          0.42,
+          Math.min(1.12, Math.min(vw / (frame.rect.w + pad * 2), vh / (frame.rect.h + pad * 2))),
+        );
+        x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
+        y = (vh - frame.rect.h * zoom) / 2 - frame.rect.y * zoom;
+      }
+      setActiveMobileFrameId(frame.id);
+      if (opts?.animated) {
+        animateCameraTo({ x, y, zoom }, 240);
+      } else {
+        cancelCameraAnimation();
+        setCamera({ x, y, zoom });
+      }
+      if (frame.threadKeys[0]) setFocusedKey(frame.threadKeys[0]);
+    },
+    [isMobile, animateCameraTo, cancelCameraAnimation],
+  );
+
+  const stepMobileIsland = useCallback(
+    (delta: -1 | 1) => {
+      if (layout.frames.length === 0) return;
+      const curIdx = layout.frames.findIndex((f) => f.id === activeMobileFrameId);
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + layout.frames.length) % layout.frames.length;
+      const target = layout.frames[nextIdx];
+      if (!target) return;
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(8);
+      }
+      focusFrame(target, { animated: true });
+    },
+    [layout.frames, activeMobileFrameId, focusFrame],
+  );
 
   useEffect(() => {
     if (hasAutoFittedRef.current || layout.nodes.length === 0) return;
     hasAutoFittedRef.current = true;
-    const id = requestAnimationFrame(() => fitView());
+    const id = requestAnimationFrame(() => {
+      if (isMobile && layout.frames.length > 0) {
+        const priority = pickPriorityFrame(layout.frames, layout.nodeByKey);
+        if (priority) {
+          focusFrame(priority, { animated: false });
+          return;
+        }
+      }
+      fitView();
+    });
     return () => cancelAnimationFrame(id);
-  }, [layout.nodes.length, fitView]);
+  }, [layout.nodes.length, layout.frames, layout.nodeByKey, isMobile, focusFrame, fitView]);
 
   const centerOnNode = useCallback(
     (key: string) => {
@@ -773,33 +892,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       if (!node || !el) return;
       const vw = el.clientWidth;
       const vh = el.clientHeight;
+      cancelCameraAnimation();
       setCamera((prev) => ({
         ...prev,
         x: vw / 2 - (node.rect.x + node.rect.w / 2) * prev.zoom,
         y: vh / 2 - (node.rect.y + node.rect.h / 2) * prev.zoom,
       }));
     },
-    [layout.nodeByKey],
-  );
-
-  const focusFrame = useCallback(
-    (frame: CanvasFrame) => {
-      const el = stageRef.current;
-      if (!el) return;
-      const vw = el.clientWidth;
-      const vh = el.clientHeight;
-      if (vw <= 0 || vh <= 0) return;
-      const pad = isMobile ? 16 : 64;
-      const zoom = Math.max(
-        isMobile ? 0.36 : 0.42,
-        Math.min(1.12, Math.min(vw / (frame.rect.w + pad * 2), vh / (frame.rect.h + pad * 2))),
-      );
-      const x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
-      const y = (vh - frame.rect.h * zoom) / 2 - frame.rect.y * zoom;
-      setCamera({ x, y, zoom });
-      if (frame.threadKeys[0]) setFocusedKey(frame.threadKeys[0]);
-    },
-    [isMobile],
+    [layout.nodeByKey, cancelCameraAnimation],
   );
 
   const togglePinQuotasTile = useCallback(
@@ -1497,6 +1597,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         startY: number;
         origX: number;
         origY: number;
+        startTime?: number;
         moved?: boolean;
         isTouch?: boolean;
         startedOnCardOrFrame?: boolean;
@@ -1705,6 +1806,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   };
 
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelCameraAnimation();
     const isTouch = e.pointerType === "touch";
     if (!isTouch && e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -1770,6 +1872,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         startY: e.clientY,
         origX: camera.x,
         origY: camera.y,
+        startTime: Date.now(),
         moved: false,
         isTouch: true,
         startedOnCardOrFrame: Boolean(cardKey || frameId),
@@ -2225,6 +2328,21 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     if (drag?.kind === "pan" && drag.isTouch) {
       if (drag.moved) {
         lastTouchPanEndedAtRef.current = Date.now();
+        // Crisp horizontal flick while focused on a mobile island glides smoothly to next/prev island
+        if (
+          isMobile &&
+          !mobileTouchDragMode &&
+          layout.frames.length >= 2 &&
+          cameraRef.current.zoom >= 0.62 &&
+          drag.startTime !== undefined
+        ) {
+          const dt = Date.now() - drag.startTime;
+          const dx = e.clientX - drag.startX;
+          const dy = e.clientY - drag.startY;
+          if (dt < 380 && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            stepMobileIsland(dx < 0 ? 1 : -1);
+          }
+        }
         return;
       }
       // Double-tap empty background on touch toggles Fit <-> 100% zoom centered on tap
@@ -2425,6 +2543,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
     const onWheel = (e: WheelEvent) => {
       if (quickViewOpenRef.current) return;
+      cancelCameraAnimation();
       const isZoomGesture = e.ctrlKey || e.metaKey;
       if (!isZoomGesture && isInsideScrollableDescendant(e.target, e.deltaX, e.deltaY)) {
         return;
@@ -2970,6 +3089,29 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       ) ?? null
     );
   }, [layout.frames, stageSize.w, stageSize.h, camera]);
+
+  // Keep activeMobileFrameId aligned when panning manually into another district
+  useEffect(() => {
+    if (activeDistrictFrame && activeDistrictFrame.id !== activeMobileFrameId) {
+      setActiveMobileFrameId(activeDistrictFrame.id);
+    }
+  }, [activeDistrictFrame, activeMobileFrameId]);
+
+  const currentMobileFrame = useMemo(() => {
+    if (layout.frames.length === 0) return null;
+    return (
+      activeDistrictFrame ??
+      layout.frames.find((f) => f.id === activeMobileFrameId) ??
+      layout.frames[0] ??
+      null
+    );
+  }, [layout.frames, activeDistrictFrame, activeMobileFrameId]);
+
+  const currentMobileFrameIndex = currentMobileFrame
+    ? Math.max(0, layout.frames.findIndex((f) => f.id === currentMobileFrame.id))
+    : 0;
+
+  const semanticZoomActive = isMobile && camera.zoom < 0.56 && layout.frames.length > 0;
 
   const canvasModeLabel =
     persisted.mode === "groups"
@@ -4616,6 +4758,121 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     />
                   </div>
                 ) : null}
+
+                {/* Mobile Semantic Zoom: High-contrast tappable Island Tile when zoomed out (< 56%) */}
+                {semanticZoomActive ? (() => {
+                  let fWorking = 0;
+                  let fPending = 0;
+                  const statusDots: Array<"approval" | "working" | "settled" | "idle"> = [];
+                  for (const key of frame.threadKeys) {
+                    const nd = layout.nodeByKey.get(key);
+                    if (!nd) continue;
+                    if (nd.thread.hasPendingApproval) {
+                      fPending += 1;
+                      statusDots.push("approval");
+                    } else if (nd.thread.status === "working") {
+                      fWorking += 1;
+                      statusDots.push("working");
+                    } else if (nd.thread.status === "settled") {
+                      statusDots.push("settled");
+                    } else {
+                      statusDots.push("idle");
+                    }
+                  }
+                  const safeZoom = Math.max(0.2, camera.zoom);
+                  const titlePx = Math.round(Math.min(44, Math.max(20, 15 / safeZoom)));
+                  const metaPx = Math.round(Math.min(26, Math.max(13, 10.5 / safeZoom)));
+                  const iconPx = Math.round(Math.min(40, Math.max(18, 14 / safeZoom)));
+                  const isCurrentIsland = currentMobileFrame?.id === frame.id;
+                  return (
+                    <div
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        if (Date.now() - lastTouchPanEndedAtRef.current < 240) return;
+                        if (Date.now() - lastLongPressAtRef.current < 450) return;
+                        focusFrame(frame, { animated: true });
+                      }}
+                      className="absolute inset-0 z-30 flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-2 p-5 backdrop-blur-md transition-opacity"
+                      style={{
+                        borderColor: isCurrentIsland ? frame.color : `color-mix(in srgb, ${frame.color} 78%, transparent)`,
+                        backgroundColor: `color-mix(in srgb, var(--popover) 84%, ${frame.color} 16%)`,
+                        boxShadow: isCurrentIsland
+                          ? `0 0 0 4px color-mix(in srgb, ${frame.color} 35%, transparent)`
+                          : undefined,
+                      }}
+                    >
+                      <div className="flex flex-col gap-2">
+                        <div
+                          className="flex items-center gap-2.5 font-bold leading-tight"
+                          style={{ color: frame.color, fontSize: `${titlePx}px` }}
+                        >
+                          {frame.icon ? (
+                            <span style={{ width: iconPx, height: iconPx }} className="inline-flex shrink-0 items-center justify-center">
+                              <GroupIcon icon={frame.icon} className="size-full" />
+                            </span>
+                          ) : (
+                            <span
+                              className="shrink-0 rounded-full"
+                              style={{
+                                width: Math.round(iconPx * 0.6),
+                                height: Math.round(iconPx * 0.6),
+                                backgroundColor: frame.color,
+                              }}
+                            />
+                          )}
+                          <span className="line-clamp-2 break-words">{frame.title}</span>
+                        </div>
+
+                        <div
+                          className="flex flex-wrap items-center gap-2 font-semibold"
+                          style={{ fontSize: `${metaPx}px` }}
+                        >
+                          <span className="rounded-full bg-background/80 px-2.5 py-0.5 text-foreground">
+                            {frame.threadKeys.length}{" "}
+                            {frame.threadKeys.length === 1 ? "thread" : "threads"}
+                          </span>
+                          {fWorking > 0 ? (
+                            <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-emerald-300">
+                              {fWorking} working
+                            </span>
+                          ) : null}
+                          {fPending > 0 ? (
+                            <span className="rounded-full bg-amber-500/30 px-2.5 py-0.5 text-amber-300">
+                              {fPending} approval
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {statusDots.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 py-2">
+                          {statusDots.slice(0, 18).map((st, idx) => (
+                            <span
+                              key={idx}
+                              className={cn(
+                                "h-3 w-7 rounded-full",
+                                st === "approval"
+                                  ? "bg-amber-400"
+                                  : st === "working"
+                                    ? "bg-emerald-400"
+                                    : st === "settled"
+                                      ? "bg-muted-foreground/35"
+                                      : "bg-foreground/35",
+                              )}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+
+                      <div
+                        className="font-medium text-muted-foreground"
+                        style={{ fontSize: `${Math.max(12, Math.round(metaPx * 0.85))}px` }}
+                      >
+                        Tap to open island
+                      </div>
+                    </div>
+                  );
+                })() : null}
               </div>
             );
           })}
@@ -4904,7 +5161,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 }}
                 onContextMenu={(e) => stageContextMenu(e, "card", { threadKey: thread.key })}
                 className={cn(
-                  "group absolute flex flex-col justify-between rounded-xl border bg-popover/95 px-3 py-2.5 shadow-md transition-shadow cursor-pointer",
+                  "group absolute flex flex-col justify-between rounded-xl border bg-popover/95 px-3 py-2.5 shadow-md transition-[opacity,box-shadow] cursor-pointer",
+                  semanticZoomActive && "pointer-events-none opacity-10",
                   isMultiSelected
                     ? "border-sky-400 ring-2 ring-sky-400/50 bg-sky-500/8 shadow-lg"
                     : isFocused
@@ -5683,25 +5941,73 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             data-canvas-interactive
             className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-20 flex items-center justify-between gap-2"
           >
-            {/* Left cluster: District Atlas jump pill + optional Off-Canvas Shelf pill */}
+            {/* Left cluster: Swipeable Island Pager (‹ District 2/5 ›) + optional Off-Canvas Shelf */}
             <div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMobileSheet((cur) => (cur === "districts" ? null : "districts"))}
-                className="inline-flex h-9 max-w-[160px] items-center gap-1.5 rounded-full border border-border/75 bg-popover/94 px-3 text-[11.5px] font-medium text-foreground shadow-lg backdrop-blur active:bg-accent"
-                aria-label="Open District Atlas"
+              <div
+                onTouchStart={(ev) => {
+                  const t = ev.touches[0];
+                  if (t) pagerTouchStartXRef.current = t.clientX;
+                }}
+                onTouchEnd={(ev) => {
+                  const startX = pagerTouchStartXRef.current;
+                  pagerTouchStartXRef.current = null;
+                  const t = ev.changedTouches[0];
+                  if (startX === null || !t || layout.frames.length < 2) return;
+                  const dx = t.clientX - startX;
+                  if (Math.abs(dx) >= 26) {
+                    ev.preventDefault();
+                    stepMobileIsland(dx < 0 ? 1 : -1);
+                  }
+                }}
+                className="inline-flex h-9 max-w-[205px] items-center overflow-hidden rounded-full border border-border/75 bg-popover/94 text-[11.5px] font-medium text-foreground shadow-lg backdrop-blur"
               >
-                <span
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: activeDistrictFrame?.color ?? "var(--primary)" }}
-                />
-                <span className="truncate">
-                  {activeDistrictFrame
-                    ? activeDistrictFrame.title
-                    : `${layout.frames.length || 1} ${layout.frames.length === 1 ? "district" : "districts"}`}
-                </span>
-                <ChevronDownIcon className="size-3 shrink-0 opacity-70" />
-              </button>
+                {layout.frames.length >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => stepMobileIsland(-1)}
+                    className="inline-flex h-full w-7 shrink-0 items-center justify-center text-muted-foreground active:bg-accent active:text-foreground"
+                    aria-label="Previous island"
+                  >
+                    <ChevronLeftIcon className="size-3.5" />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setMobileSheet((cur) => (cur === "districts" ? null : "districts"))}
+                  className={cn(
+                    "inline-flex h-full min-w-0 flex-1 items-center gap-1.5 active:bg-accent",
+                    layout.frames.length >= 2 ? "px-1.5" : "px-3",
+                  )}
+                  aria-label="Open District Atlas"
+                >
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: currentMobileFrame?.color ?? "var(--primary)" }}
+                  />
+                  <span className="truncate">
+                    {currentMobileFrame
+                      ? currentMobileFrame.title
+                      : `${layout.frames.length || 1} ${layout.frames.length === 1 ? "district" : "districts"}`}
+                  </span>
+                  {layout.frames.length >= 2 ? (
+                    <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
+                      {currentMobileFrameIndex + 1}/{layout.frames.length}
+                    </span>
+                  ) : (
+                    <ChevronDownIcon className="size-3 shrink-0 opacity-70" />
+                  )}
+                </button>
+                {layout.frames.length >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => stepMobileIsland(1)}
+                    className="inline-flex h-full w-7 shrink-0 items-center justify-center text-muted-foreground active:bg-accent active:text-foreground"
+                    aria-label="Next island"
+                  >
+                    <ChevronRightIcon className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
 
               {shelfThreads.length > 0 ? (
                 <button
@@ -5715,25 +6021,38 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               ) : null}
             </div>
 
-            {/* Right cluster: Compact touch-friendly Fit & Zoom capsule */}
+            {/* Right cluster: Overview/Focus toggle + Compact Zoom capsule */}
             <div className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-border/75 bg-popover/94 px-1 text-[11px] shadow-lg backdrop-blur">
               <button
                 type="button"
-                onClick={fitView}
-                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
-                aria-label="Fit canvas"
+                onClick={() => {
+                  if (semanticZoomActive && currentMobileFrame) {
+                    focusFrame(currentMobileFrame, { animated: true });
+                  } else {
+                    fitViewAnimated();
+                  }
+                }}
+                className={cn(
+                  "inline-flex h-7 items-center justify-center rounded-full px-1.5 text-[10.5px] font-medium transition-colors",
+                  semanticZoomActive
+                    ? "bg-primary/20 text-primary"
+                    : "text-muted-foreground active:bg-accent active:text-foreground",
+                )}
+                aria-label={semanticZoomActive ? "Focus current island" : "Overview all islands"}
+                title={semanticZoomActive ? "Zoom into island" : "Overview map"}
               >
                 <Maximize2Icon className="size-3.5" />
               </button>
               <span className="h-3.5 w-px bg-border/80" />
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  cancelCameraAnimation();
                   setCamera((p) => ({
                     ...p,
                     zoom: Math.max(CANVAS_MOBILE_MIN_ZOOM, p.zoom / 1.2),
-                  }))
-                }
+                  }));
+                }}
                 className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
                 aria-label="Zoom out"
               >
@@ -5741,24 +6060,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  camera.zoom < 0.9 || camera.zoom > 1.1
-                    ? setCamera((p) => ({ ...p, zoom: 1 }))
-                    : fitView()
-                }
-                className="min-w-10 rounded-full px-1 py-0.5 text-center font-mono text-[10.5px] font-medium text-foreground active:bg-accent"
-                aria-label="Reset zoom"
+                onClick={() => {
+                  if (semanticZoomActive && currentMobileFrame) {
+                    focusFrame(currentMobileFrame, { animated: true });
+                  } else {
+                    fitViewAnimated();
+                  }
+                }}
+                className="min-w-9 rounded-full px-1 py-0.5 text-center font-mono text-[10.5px] font-medium text-foreground active:bg-accent"
+                aria-label="Toggle overview and focus zoom"
               >
                 {Math.round(camera.zoom * 100)}%
               </button>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  cancelCameraAnimation();
                   setCamera((p) => ({
                     ...p,
                     zoom: Math.min(CANVAS_MAX_ZOOM, p.zoom * 1.2),
-                  }))
-                }
+                  }));
+                }}
                 className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
                 aria-label="Zoom in"
               >
@@ -7965,11 +8287,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             }}
             onFocusFrame={(frame) => {
               setMobileSheet(null);
-              focusFrame(frame);
+              focusFrame(frame, { animated: true });
             }}
             onFitAll={() => {
               setMobileSheet(null);
-              fitView();
+              fitViewAnimated();
             }}
             onPanToWorldPoint={panToWorldPoint}
           />

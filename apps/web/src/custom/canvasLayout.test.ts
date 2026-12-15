@@ -13,6 +13,7 @@ import {
   applyCanvasPinchCamera,
   applyCanvasWheelCamera,
   computeCanvasLayout,
+  pickPriorityFrame,
   rectsIntersect,
   resolveFrameCollisions,
   type CanvasCamera,
@@ -448,5 +449,103 @@ describe("applyCanvasPinchCamera", () => {
     expect(next.zoom).toBe(0.8);
     expect(next.x).toBeCloseTo(85, 6);
     expect(next.y).toBeCloseTo(85, 6);
+  });
+});
+
+describe("mobileCompact single-column islands & priority focus", () => {
+  it("stacks threads into a clean single-column island on mobileCompact while keeping desktop multi-column", () => {
+    const threads = [
+      makeThread("t1", "Alpha"),
+      makeThread("t2", "Beta"),
+      makeThread("t3", "Gamma"),
+      makeThread("t4", "Delta"),
+    ];
+    const groups = [{ id: "g1", name: "Core", color: "#38bdf8", memberThreadKeys: threads.map((t) => t.key) }];
+    const groupOfThread = new Map(threads.map((t) => [t.key, "g1"] as const));
+
+    const desktop = computeCanvasLayout({
+      mode: "groups",
+      arrangement: "auto",
+      visibleThreads: threads,
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+    });
+
+    const mobile = computeCanvasLayout({
+      mode: "groups",
+      arrangement: "auto",
+      visibleThreads: threads,
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      mobileCompact: true,
+    });
+
+    const df = desktop.frames[0]!;
+    const mf = mobile.frames[0]!;
+    expect(df.rect.w).toBeGreaterThan(CARD_W * 2);
+    expect(mf.rect.w).toBe(CARD_W + FRAME_PAD_X * 2);
+    // Every card on mobileCompact shares the exact same X column
+    const xs = new Set(mobile.nodes.map((n) => n.rect.x));
+    expect(xs.size).toBe(1);
+  });
+
+  it("pickPriorityFrame prefers districts with pending approvals, then working, then most recent", () => {
+    const idleOld = { ...makeThread("t1", "Idle Old"), updatedAtMs: 1000 };
+    const workingThread = { ...makeThread("t2", "Working"), status: "working" as const, updatedAtMs: 2000 };
+    const approvalThread = {
+      ...makeThread("t3", "Needs Approval"),
+      hasPendingApproval: true,
+      updatedAtMs: 500,
+    };
+    const groups = [
+      { id: "g1", name: "Quiet", color: "#64748b", memberThreadKeys: [idleOld.key] },
+      { id: "g2", name: "Active", color: "#10b981", memberThreadKeys: [workingThread.key] },
+      { id: "g3", name: "Urgent", color: "#f59e0b", memberThreadKeys: [approvalThread.key] },
+    ];
+    const groupOfThread = new Map([
+      [idleOld.key, "g1"],
+      [workingThread.key, "g2"],
+      [approvalThread.key, "g3"],
+    ]);
+
+    const res = computeCanvasLayout({
+      mode: "groups",
+      visibleThreads: [idleOld, workingThread, approvalThread],
+      groups,
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      mobileCompact: true,
+    });
+
+    expect(pickPriorityFrame(res.frames, res.nodeByKey)?.id).toBe("grp:g3");
+
+    // Without approvals, working district wins over idle
+    const res2 = computeCanvasLayout({
+      mode: "groups",
+      visibleThreads: [idleOld, workingThread],
+      groups: groups.slice(0, 2),
+      environments: [],
+      groupOfThread,
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      mobileCompact: true,
+    });
+    expect(pickPriorityFrame(res2.frames, res2.nodeByKey)?.id).toBe("grp:g2");
   });
 });

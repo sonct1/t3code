@@ -466,13 +466,17 @@ function layoutBucketThreads(
   edges: readonly CanvasEdge[],
   arrangement: CanvasArrangement,
   sortOrder: CanvasSortOrder,
+  mobileCompact = false,
 ): Map<string, Point> {
   const threads = sortBucketThreads(rawThreads, sortOrder);
   const positions = new Map<string, Point>();
   if (threads.length === 0) return positions;
 
-  // 1. Kanban Columns: crisp single-column vertical stack inside each swimlane frame
-  if (arrangement === "columns") {
+  // 1. Kanban Columns (or mobile single-column islands for Auto/Grid): crisp vertical stack
+  if (
+    arrangement === "columns" ||
+    (mobileCompact && (arrangement === "auto" || arrangement === "grid"))
+  ) {
     threads.forEach((t, i) => {
       positions.set(t.key, { x: 0, y: i * (CARD_H + CARD_GAP_Y) });
     });
@@ -763,6 +767,8 @@ export function computeCanvasLayout(params: {
   includeEmptyGroupIds?: ReadonlySet<string>;
   /** Attached item footprints (offsets relative to owner card top-left) per thread key. */
   attachedFootprints?: ReadonlyMap<string, ReadonlyArray<Rect>>;
+  /** Mobile narrow-viewport mode: arranges cards inside each district in a readable single column. */
+  mobileCompact?: boolean;
 }): CanvasLayoutResult {
   const {
     mode,
@@ -784,6 +790,7 @@ export function computeCanvasLayout(params: {
     cardSizes = {},
     includeEmptyGroupIds,
     attachedFootprints,
+    mobileCompact = false,
   } = params;
   const sizeOf = (key: string) => {
     const custom = cardSizes[key];
@@ -982,9 +989,10 @@ export function computeCanvasLayout(params: {
   const gapY = isIslands ? ISLAND_GAP_Y : FRAME_GAP_Y;
   const islandBreathPad = isIslands ? 28 : 0;
 
-  // Kanban Columns arranges frames side-by-side horizontally; other modes use balanced 2-column masonry
+  // Kanban Columns (and mobile Islands) arranges frames side-by-side horizontally for smooth left/right hopping;
+  // other modes use balanced 2-column masonry.
   const colCount =
-    arrangement === "columns"
+    arrangement === "columns" || (mobileCompact && isIslands)
       ? Math.max(1, buckets.length)
       : buckets.length >= 2
         ? 2
@@ -998,14 +1006,14 @@ export function computeCanvasLayout(params: {
     const collapsed = Boolean(collapsedFrames[bucket.id]);
     const relPositions = collapsed
       ? new Map<string, Point>()
-      : layoutBucketThreads(bucket.threads, edges, arrangement, sortOrder);
+      : layoutBucketThreads(bucket.threads, edges, arrangement, sortOrder, mobileCompact);
     const pinnedInFrame = new Set<string>();
 
     if (!collapsed) {
-      // Apply frame-anchored pinned spots first, then resolve any card-on-card overlaps cleanly
+      // Apply frame-anchored pinned spots first (skipped on mobileCompact so desktop wide pins don't blow out narrow mobile islands)
       const placedRects: Rect[] = [];
       for (const thread of bucket.threads) {
-        const pin = pinnedSpots[thread.key];
+        const pin = mobileCompact ? undefined : pinnedSpots[thread.key];
         if (
           pin &&
           pin.frameId === bucket.id &&
@@ -1580,6 +1588,43 @@ export function applyCanvasPinchCamera(
     x: input.nextMidX - worldX * nextZoom,
     y: input.nextMidY - worldY * nextZoom,
   };
+}
+
+/**
+ * Picks the highest-priority district/island to auto-focus on mobile open:
+ * 1. Most threads waiting for approval / input
+ * 2. Most actively working threads
+ * 3. Most recently active thread
+ */
+export function pickPriorityFrame(
+  frames: readonly CanvasFrame[],
+  nodeByKey: ReadonlyMap<string, CanvasNodeLayout>,
+): CanvasFrame | null {
+  if (frames.length === 0) return null;
+  let best: CanvasFrame = frames[0]!;
+  let bestScore = -1;
+  let bestUpdated = -1;
+
+  for (const frame of frames) {
+    let approvals = 0;
+    let working = 0;
+    let maxUpdated = 0;
+    for (const key of frame.threadKeys) {
+      const node = nodeByKey.get(key);
+      if (!node) continue;
+      if (node.thread.hasPendingApproval) approvals += 1;
+      if (node.thread.status === "working") working += 1;
+      if (node.thread.updatedAtMs > maxUpdated) maxUpdated = node.thread.updatedAtMs;
+    }
+    const nonEmptyBonus = frame.threadKeys.length > 0 ? 1 : 0;
+    const score = approvals * 10_000 + working * 100 + nonEmptyBonus;
+    if (score > bestScore || (score === bestScore && maxUpdated > bestUpdated)) {
+      best = frame;
+      bestScore = score;
+      bestUpdated = maxUpdated;
+    }
+  }
+  return best;
 }
 
 /**
