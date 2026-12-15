@@ -7,7 +7,6 @@ import {
   ArrowLeftIcon,
   HomeIcon,
   LayersIcon,
-  LayoutGridIcon,
   Maximize2Icon,
   Minimize2Icon,
   MonitorIcon,
@@ -29,7 +28,6 @@ import {
 } from "../terminalUiStateStore";
 import "./glasshouse.css";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
-import { MissionControlBoard } from "./MissionControlBoard";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { BottomBarSubscriptionQuotas } from "./SubscriptionQuotas";
 import { useCustomThreadsData } from "./useCustomThreadsData";
@@ -64,8 +62,6 @@ export function CustomOuterShell() {
   const location = useLocation();
   const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
 
-  const missionControlOpen = useCustomWorkspaceStore((s) => s.missionControlOpen);
-  const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
   const returnToCanvasAvailable = useCustomWorkspaceStore((s) => s.returnToCanvasAvailable);
   const setReturnToCanvasAvailable = useCustomWorkspaceStore((s) => s.setReturnToCanvasAvailable);
@@ -159,7 +155,7 @@ export function CustomOuterShell() {
     }
   }, [zenMode, sidebarOpen, setSidebarOpen, routeRef]);
 
-  // Global keyboard shortcuts: Alt+H (Home), Alt+G (Attach Group), Alt+B (Board), Alt+Z (Zen), Alt+1..9 (Groups), Alt+0 (Reset)
+  // Global keyboard shortcuts: Alt+H (Home), Alt+F (Feed), Alt+C (Canvas), Alt+G (Attach Group), Alt+Z (Zen), Alt+1..9 (Groups), Alt+0 (Reset)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -167,12 +163,6 @@ export function CustomOuterShell() {
           e.preventDefault();
           e.stopImmediatePropagation();
           closeGroupContextPicker();
-          return;
-        }
-        if (missionControlOpen) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          setMissionControlOpen(false);
           return;
         }
         if (activeSurface.kind === "canvas") {
@@ -227,12 +217,6 @@ export function CustomOuterShell() {
         e.stopImmediatePropagation();
         if (activeSurface.kind === "canvas") closeSurface();
         else openCanvas();
-        return;
-      }
-      if (lower === "b" || code === "KeyB") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        setMissionControlOpen(!missionControlOpen);
         return;
       }
       if (lower === "z" || code === "KeyZ") {
@@ -295,12 +279,10 @@ export function CustomOuterShell() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
-    missionControlOpen,
     groupContextPickerOpen,
     activeSurface,
     zenMode,
     groups,
-    setMissionControlOpen,
     openHome,
     openFeed,
     openCanvas,
@@ -325,7 +307,7 @@ export function CustomOuterShell() {
     if (!next) return;
     if (next.isDemo) {
       setSelectedDemoThreadKey(next.key);
-      setMissionControlOpen(true);
+      openCanvas();
     } else {
       void router.navigate({
         to: "/$environmentId/$threadId",
@@ -336,7 +318,6 @@ export function CustomOuterShell() {
 
   return (
     <>
-      <MissionControlBoard />
       <GroupContextPickerModal />
 
       {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
@@ -426,9 +407,9 @@ export function CustomOuterShell() {
             {/* Working count */}
             <button
               type="button"
-              onClick={() => setMissionControlOpen(true)}
+              onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
               className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 sm:py-0.5 font-medium text-emerald-500 hover:bg-emerald-500/15"
-              title="Open Mission Control Board (Alt+B)"
+              title="Open Fleet Canvas (Alt+C)"
             >
               <span className="size-1.5 rounded-full bg-emerald-400" />
               <span>{workingCount}</span>
@@ -510,17 +491,6 @@ export function CustomOuterShell() {
             >
               <LayersIcon className="size-3.5 sm:size-3" />
               <span className="hidden xs:inline sm:inline">Group</span>
-            </button>
-
-            {/* Board button */}
-            <button
-              type="button"
-              onClick={() => setMissionControlOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium text-foreground/85 hover:bg-accent"
-              title="Mission Control Board (Alt+B)"
-            >
-              <LayoutGridIcon className="size-3.5 sm:size-3" />
-              <span className="hidden sm:inline">Board</span>
             </button>
 
             {/* Zen button (desktop only) */}

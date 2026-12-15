@@ -14,6 +14,9 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
   - **Reliable Return-to-Canvas Navigation on Mobile (`workspaceStore.ts`, `CustomOuterShell.tsx`, `CustomCanvasView.tsx`)**: Raised full-bleed `100dvh` mobile Quick View to `z-[60]` with safe-area top padding, `[transform:translateZ(0)]` containment for `ChatView`'s internal fixed controls, and always-visible **`← Canvas`** + **`×`** close controls; added a floating **`← Canvas | ×`** return pill whenever a full-screen thread is opened from Canvas.
   - **First-Class `Subscriptions` Canvas Island (`canvasLayout.ts`, `CustomCanvasView.tsx`, `CanvasOverlays.tsx`, `CanvasMobileUI.tsx`)**: Upgraded Subscription Quotas into a dedicated, visible-by-default **`Subscriptions`** district/island on Fleet Canvas (`sys:subscriptions`) that behaves just like any group — selectable in the mobile swipeable Island Pager (`‹ Subscriptions N/M ›`), horizontal flick hopping, District Atlas jump list (with live bottleneck `%` badge), Bird's-Eye Overview tiles, and mobile `List` Outline view, with drag/resize/collision-repulsion in `Islands` mode, inline Refresh & `/usage` controls, and a 1-click **`Canvas island: On / Hidden`** toggle in the `Usage` popover (and canvas context menu).
 
+### Removed
+- **Mission Control Board (`MissionControlBoard.tsx`, `Alt+B`)**: Removed the redundant standalone Board overlay, its `CustomTabBar` and bottom status bar buttons, `Alt+B` shortcut, and `missionControlOpen` store state — Fleet Canvas (`Alt+C`) already provides a full **Kanban Columns** arrangement (`Arrange ▾ → Thread arrangement → Kanban Columns`) alongside filters, grouping, and inline approvals. Clicking the bottom status bar's working-count pill now opens Fleet Canvas directly.
+
 ## 2026-12-14
 
 ### Added

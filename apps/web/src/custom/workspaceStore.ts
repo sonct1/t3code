@@ -59,7 +59,6 @@ interface CustomWorkspaceState {
   sidebarMode: CustomSidebarMode;
   demoMode: boolean;
   filtersExpanded: boolean;
-  missionControlOpen: boolean;
   zenMode: boolean;
   activeSurface: CustomSurface;
   returnToCanvasAvailable: boolean;
@@ -96,7 +95,6 @@ interface CustomWorkspaceState {
   setSidebarMode: (mode: CustomSidebarMode) => void;
   setDemoMode: (enabled: boolean) => void;
   setFiltersExpanded: (expanded: boolean) => void;
-  setMissionControlOpen: (open: boolean) => void;
   setZenMode: (enabled: boolean) => void;
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
@@ -215,7 +213,6 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       sidebarMode: "groups",
       demoMode: false,
       filtersExpanded: false,
-      missionControlOpen: false,
       zenMode: false,
       activeSurface: { kind: "chat" },
       returnToCanvasAvailable: false,
@@ -252,7 +249,6 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setSidebarMode: (sidebarMode) => set({ sidebarMode }),
       setDemoMode: (demoMode) => set({ demoMode }),
       setFiltersExpanded: (filtersExpanded) => set({ filtersExpanded }),
-      setMissionControlOpen: (missionControlOpen) => set({ missionControlOpen }),
       setZenMode: (zenMode) => set({ zenMode }),
 
       openTab: (threadKey) =>
@@ -330,25 +326,21 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       openHome: () =>
         set({
           activeSurface: { kind: "home" },
-          missionControlOpen: false,
           returnToCanvasAvailable: false,
         }),
       openFeed: () =>
         set({
           activeSurface: { kind: "feed" },
-          missionControlOpen: false,
           returnToCanvasAvailable: false,
         }),
       openCanvas: () =>
         set({
           activeSurface: { kind: "canvas" },
-          missionControlOpen: false,
           returnToCanvasAvailable: false,
         }),
       openSpace: (groupId) =>
         set({
           activeSurface: { kind: "space", groupId },
-          missionControlOpen: false,
           returnToCanvasAvailable: false,
         }),
       closeSurface: () => set({ activeSurface: { kind: "chat" } }),

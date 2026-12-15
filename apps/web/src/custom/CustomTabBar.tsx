@@ -3,7 +3,6 @@ import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
   FolderKanbanIcon,
-  LayoutGridIcon,
   MonitorIcon,
   PlusIcon,
   XIcon,
@@ -31,7 +30,6 @@ export function CustomTabBar() {
   const closeTab = useCustomWorkspaceStore((s) => s.closeTab);
   const setActiveTabKey = useCustomWorkspaceStore((s) => s.setActiveTabKey);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
-  const setMissionControlOpen = useCustomWorkspaceStore((s) => s.setMissionControlOpen);
   const filters = useCustomWorkspaceStore((s) => s.filters);
   const groups = useCustomWorkspaceStore((s) => s.groups);
   const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
@@ -335,9 +333,9 @@ export function CustomTabBar() {
         ) : null}
       </div>
 
-      {/* Right side: Needs You queue (Alt+N) + Board (Alt+B), safely left of native top-right panel icons */}
-      <div className="flex shrink-0 items-center gap-1 pl-1">
-        {needsYouThreads.length > 0 ? (
+      {/* Right side: Needs You queue (Alt+N), safely left of native top-right panel icons */}
+      {needsYouThreads.length > 0 ? (
+        <div className="flex shrink-0 items-center gap-1 pl-1">
           <button
             type="button"
             onClick={jumpToNextNeedsYou}
@@ -347,18 +345,8 @@ export function CustomTabBar() {
             <AlertCircleIcon className="size-3" />
             Needs you ({needsYouThreads.length})
           </button>
-        ) : null}
-
-        <button
-          type="button"
-          onClick={() => setMissionControlOpen(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-          title="Mission Control Board (Alt+B)"
-        >
-          <LayoutGridIcon className="size-3" />
-          <span className="hidden sm:inline">Board</span>
-        </button>
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
