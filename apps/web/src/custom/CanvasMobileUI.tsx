@@ -144,6 +144,7 @@ export function CanvasMobileOutlineView({
   focusedKey,
   connectFromKey,
   onToggleFrameCollapsed,
+  onToggleFoldQuietFrame,
   onLocateFrameOnMap,
   onLocateThreadOnMap,
   onOpenThreadQuickView,
@@ -167,6 +168,7 @@ export function CanvasMobileOutlineView({
   focusedKey: string | null;
   connectFromKey: string | null;
   onToggleFrameCollapsed: (frameId: string) => void;
+  onToggleFoldQuietFrame?: (frameId: string) => void;
   onLocateFrameOnMap: (frame: CanvasFrame) => void;
   onLocateThreadOnMap: (threadKey: string) => void;
   onOpenThreadQuickView: (thread: CustomThreadItem) => void;
@@ -472,6 +474,24 @@ export function CanvasMobileOutlineView({
                 </button>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {!frame.collapsed &&
+                  onToggleFoldQuietFrame &&
+                  ((frame.foldedQuietCount ?? 0) > 0 || (frame.quietFoldableCount ?? 0) >= 2) ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggleFoldQuietFrame(frame.id)}
+                      className={cn(
+                        "inline-flex h-7 items-center rounded-full border px-2 text-[10px] font-semibold",
+                        (frame.foldedQuietCount ?? 0) > 0
+                          ? "border-primary/60 bg-primary/20 text-primary"
+                          : "border-border/60 bg-background/80 text-muted-foreground active:bg-accent",
+                      )}
+                    >
+                      {(frame.foldedQuietCount ?? 0) > 0
+                        ? `+${frame.foldedQuietCount} quiet`
+                        : `Fold ${frame.quietFoldableCount}`}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => onLocateFrameOnMap(frame)}

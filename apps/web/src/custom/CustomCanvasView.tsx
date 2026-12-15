@@ -286,6 +286,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   >(null);
   const [mobileTouchDragMode, setMobileTouchDragMode] = useState(false);
   const [activeMobileFrameId, setActiveMobileFrameId] = useState<string | null>(null);
+  const [foldedQuietFrameIds, setFoldedQuietFrameIds] = useState<Record<string, boolean>>({});
+  const pendingRefocusFrameIdRef = useRef<string | null>(null);
   const cameraAnimRafRef = useRef<number | null>(null);
   const pagerTouchStartXRef = useRef<number | null>(null);
   const [liveOnly, setLiveOnly] = useState(false);
@@ -658,6 +660,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     return map;
   }, [persisted.notes, persisted.previews, persisted.terminals, persisted.pinnedPanels]);
 
+  const foldedQuietFrameSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const [fid, folded] of Object.entries(foldedQuietFrameIds)) {
+      if (folded) set.add(fid);
+    }
+    return set;
+  }, [foldedQuietFrameIds]);
+
   const layout = useMemo(
     () =>
       computeCanvasLayout({
@@ -681,6 +691,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         attachedFootprints,
         includeEmptyGroupIds: includeEmptyGroupIdSet,
         mobileCompact: isMobile,
+        foldedQuietFrames: foldedQuietFrameSet,
       }),
     [
       persisted.mode,
@@ -703,6 +714,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       attachedFootprints,
       includeEmptyGroupIdSet,
       isMobile,
+      foldedQuietFrameSet,
     ],
   );
 
@@ -821,12 +833,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       let x: number;
       let y: number;
       if (isMobile) {
-        // Fit island width cleanly at readable scale; top-align tall islands so users scroll down naturally
-        const padX = 16;
-        zoom = Math.max(0.72, Math.min(1.08, vw / (frame.rect.w + padX * 2)));
+        // Fit 1-col (~1.05x), 2-col (~0.64x), or 3-col (~0.44x) adaptive islands cleanly edge-to-edge
+        const padX = 14;
+        const bottomDockReserve = 72;
+        const fitW = vw / (frame.rect.w + padX * 2);
+        const fitH = (vh - bottomDockReserve - 16) / (frame.rect.h + 16);
+        zoom = Math.max(0.38, Math.min(1.08, Math.min(fitW, Math.max(fitH, 0.44))));
         x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
         const scaledH = frame.rect.h * zoom;
-        const bottomDockReserve = 72;
         if (scaledH <= vh - bottomDockReserve - 16) {
           y = (vh - bottomDockReserve - scaledH) / 2 - frame.rect.y * zoom;
         } else {
@@ -852,6 +866,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     },
     [isMobile, animateCameraTo, cancelCameraAnimation],
   );
+
+  const toggleFoldQuietFrame = useCallback(
+    (frameId: string) => {
+      if (isMobile) pendingRefocusFrameIdRef.current = frameId;
+      setFoldedQuietFrameIds((prev) => ({
+        ...prev,
+        [frameId]: !prev[frameId],
+      }));
+    },
+    [isMobile],
+  );
+
+  useEffect(() => {
+    const targetId = pendingRefocusFrameIdRef.current;
+    if (!targetId) return;
+    pendingRefocusFrameIdRef.current = null;
+    const updated = layout.frames.find((f) => f.id === targetId);
+    if (updated) {
+      focusFrame(updated, { animated: true });
+    }
+  }, [layout.frames, focusFrame]);
 
   const stepMobileIsland = useCallback(
     (delta: -1 | 1) => {
@@ -2333,7 +2368,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           isMobile &&
           !mobileTouchDragMode &&
           layout.frames.length >= 2 &&
-          cameraRef.current.zoom >= 0.62 &&
+          cameraRef.current.zoom >= 0.36 &&
           drag.startTime !== undefined
         ) {
           const dt = Date.now() - drag.startTime;
@@ -3111,7 +3146,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     ? Math.max(0, layout.frames.findIndex((f) => f.id === currentMobileFrame.id))
     : 0;
 
-  const semanticZoomActive = isMobile && camera.zoom < 0.56 && layout.frames.length > 0;
+  const mobileClusterZoom = isMobile && camera.zoom >= 0.35 && camera.zoom < 0.65;
+  const mobileBirdseyeZoom = isMobile && camera.zoom < 0.35 && layout.frames.length > 0;
 
   const canvasModeLabel =
     persisted.mode === "groups"
@@ -4460,6 +4496,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           focusedKey={focusedKey}
           connectFromKey={connectFromKey}
           onToggleFrameCollapsed={toggleFrameCollapsed}
+          onToggleFoldQuietFrame={toggleFoldQuietFrame}
           onLocateFrameOnMap={(frame) => {
             setMobileView("map");
             window.requestAnimationFrame(() => focusFrame(frame));
@@ -4648,8 +4685,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       )}
                     </button>
                     <div
-                      className="inline-flex min-w-0 select-none items-center gap-1.5 text-left text-[12px] font-semibold"
-                      style={{ color: frame.color }}
+                      className="inline-flex min-w-0 select-none items-center gap-1.5 text-left font-semibold"
+                      style={{
+                        color: frame.color,
+                        fontSize: mobileClusterZoom
+                          ? `${Math.round(Math.min(20, Math.max(13, 9.5 / Math.max(0.35, camera.zoom))))}px`
+                          : "12px",
+                      }}
                     >
                       {frame.icon ? (
                         <GroupIcon icon={frame.icon} className="size-3.5 shrink-0" />
@@ -4660,7 +4702,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         />
                       )}
                       <span className="truncate">{frame.title}</span>
-                      {frame.subtitle ? (
+                      {frame.subtitle && !mobileClusterZoom ? (
                         <span className="truncate text-[10.5px] font-normal text-muted-foreground">
                           · {frame.subtitle}
                         </span>
@@ -4668,6 +4710,39 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {!frame.collapsed &&
+                    ((frame.foldedQuietCount ?? 0) > 0 || (frame.quietFoldableCount ?? 0) >= 2) ? (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFoldQuietFrame(frame.id);
+                        }}
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-semibold transition-colors",
+                          (frame.foldedQuietCount ?? 0) > 0
+                            ? "border-primary/60 bg-primary/20 text-primary"
+                            : "border-border/60 bg-background/80 text-muted-foreground hover:text-foreground",
+                        )}
+                        style={
+                          mobileClusterZoom
+                            ? {
+                                fontSize: `${Math.round(Math.min(16, Math.max(11, 7.5 / Math.max(0.35, camera.zoom))))}px`,
+                              }
+                            : { fontSize: "10px" }
+                        }
+                        title={
+                          (frame.foldedQuietCount ?? 0) > 0
+                            ? `Show all ${frame.totalThreadCount ?? frame.threadKeys.length} threads`
+                            : `Focus active threads & fold ${frame.quietFoldableCount} older idle threads`
+                        }
+                      >
+                        {(frame.foldedQuietCount ?? 0) > 0
+                          ? `+${frame.foldedQuietCount} quiet`
+                          : `Fold ${frame.quietFoldableCount} quiet`}
+                      </button>
+                    ) : null}
                     {(frame.attachedCount ?? 0) > 0 ? (
                       <span
                         className="rounded-full bg-background/70 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground"
@@ -4759,31 +4834,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   </div>
                 ) : null}
 
-                {/* Mobile Semantic Zoom: High-contrast tappable Island Tile when zoomed out (< 56%) */}
-                {semanticZoomActive ? (() => {
+                {/* Mobile Tier 3 Semantic Zoom (< 35%): Translucent Bird's-Eye Island Banner (keeps cards softly visible underneath!) */}
+                {mobileBirdseyeZoom ? (() => {
                   let fWorking = 0;
                   let fPending = 0;
-                  const statusDots: Array<"approval" | "working" | "settled" | "idle"> = [];
                   for (const key of frame.threadKeys) {
                     const nd = layout.nodeByKey.get(key);
                     if (!nd) continue;
-                    if (nd.thread.hasPendingApproval) {
-                      fPending += 1;
-                      statusDots.push("approval");
-                    } else if (nd.thread.status === "working") {
-                      fWorking += 1;
-                      statusDots.push("working");
-                    } else if (nd.thread.status === "settled") {
-                      statusDots.push("settled");
-                    } else {
-                      statusDots.push("idle");
-                    }
+                    if (nd.thread.hasPendingApproval) fPending += 1;
+                    else if (nd.thread.status === "working") fWorking += 1;
                   }
                   const safeZoom = Math.max(0.2, camera.zoom);
-                  const titlePx = Math.round(Math.min(44, Math.max(20, 15 / safeZoom)));
-                  const metaPx = Math.round(Math.min(26, Math.max(13, 10.5 / safeZoom)));
-                  const iconPx = Math.round(Math.min(40, Math.max(18, 14 / safeZoom)));
+                  const titlePx = Math.round(Math.min(44, Math.max(24, 15 / safeZoom)));
+                  const metaPx = Math.round(Math.min(26, Math.max(15, 10.5 / safeZoom)));
+                  const iconPx = Math.round(Math.min(40, Math.max(22, 14 / safeZoom)));
                   const isCurrentIsland = currentMobileFrame?.id === frame.id;
+                  const totalCount = frame.totalThreadCount ?? frame.threadKeys.length;
                   return (
                     <div
                       onClick={(ev) => {
@@ -4792,22 +4858,33 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         if (Date.now() - lastLongPressAtRef.current < 450) return;
                         focusFrame(frame, { animated: true });
                       }}
-                      className="absolute inset-0 z-30 flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-2 p-5 backdrop-blur-md transition-opacity"
+                      className="absolute inset-0 z-30 flex cursor-pointer flex-col items-start justify-start overflow-hidden rounded-2xl border-2 p-4 transition-opacity"
                       style={{
-                        borderColor: isCurrentIsland ? frame.color : `color-mix(in srgb, ${frame.color} 78%, transparent)`,
-                        backgroundColor: `color-mix(in srgb, var(--popover) 84%, ${frame.color} 16%)`,
+                        borderColor: isCurrentIsland
+                          ? frame.color
+                          : `color-mix(in srgb, ${frame.color} 78%, transparent)`,
+                        backgroundColor: `color-mix(in srgb, var(--popover) 28%, ${frame.color} 10%)`,
                         boxShadow: isCurrentIsland
                           ? `0 0 0 4px color-mix(in srgb, ${frame.color} 35%, transparent)`
                           : undefined,
                       }}
                     >
-                      <div className="flex flex-col gap-2">
+                      <div
+                        className="flex max-w-full flex-col gap-2 rounded-2xl border px-4 py-3 shadow-xl backdrop-blur-md"
+                        style={{
+                          borderColor: `color-mix(in srgb, ${frame.color} 65%, transparent)`,
+                          backgroundColor: `color-mix(in srgb, var(--popover) 90%, ${frame.color} 10%)`,
+                        }}
+                      >
                         <div
                           className="flex items-center gap-2.5 font-bold leading-tight"
                           style={{ color: frame.color, fontSize: `${titlePx}px` }}
                         >
                           {frame.icon ? (
-                            <span style={{ width: iconPx, height: iconPx }} className="inline-flex shrink-0 items-center justify-center">
+                            <span
+                              style={{ width: iconPx, height: iconPx }}
+                              className="inline-flex shrink-0 items-center justify-center"
+                            >
                               <GroupIcon icon={frame.icon} className="size-full" />
                             </span>
                           ) : (
@@ -4827,9 +4904,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           className="flex flex-wrap items-center gap-2 font-semibold"
                           style={{ fontSize: `${metaPx}px` }}
                         >
-                          <span className="rounded-full bg-background/80 px-2.5 py-0.5 text-foreground">
-                            {frame.threadKeys.length}{" "}
-                            {frame.threadKeys.length === 1 ? "thread" : "threads"}
+                          <span className="rounded-full bg-background/85 px-2.5 py-0.5 text-foreground">
+                            {totalCount} {totalCount === 1 ? "thread" : "threads"}
                           </span>
                           {fWorking > 0 ? (
                             <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-emerald-300">
@@ -4842,33 +4918,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                             </span>
                           ) : null}
                         </div>
-                      </div>
-
-                      {statusDots.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5 py-2">
-                          {statusDots.slice(0, 18).map((st, idx) => (
-                            <span
-                              key={idx}
-                              className={cn(
-                                "h-3 w-7 rounded-full",
-                                st === "approval"
-                                  ? "bg-amber-400"
-                                  : st === "working"
-                                    ? "bg-emerald-400"
-                                    : st === "settled"
-                                      ? "bg-muted-foreground/35"
-                                      : "bg-foreground/35",
-                              )}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-
-                      <div
-                        className="font-medium text-muted-foreground"
-                        style={{ fontSize: `${Math.max(12, Math.round(metaPx * 0.85))}px` }}
-                      >
-                        Tap to open island
                       </div>
                     </div>
                   );
@@ -5162,7 +5211,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 onContextMenu={(e) => stageContextMenu(e, "card", { threadKey: thread.key })}
                 className={cn(
                   "group absolute flex flex-col justify-between rounded-xl border bg-popover/95 px-3 py-2.5 shadow-md transition-[opacity,box-shadow] cursor-pointer",
-                  semanticZoomActive && "pointer-events-none opacity-10",
+                  mobileBirdseyeZoom && "pointer-events-none opacity-65",
+                  mobileClusterZoom &&
+                    (thread.hasPendingApproval
+                      ? "border-l-4 border-l-amber-400"
+                      : thread.status === "working"
+                        ? "border-l-4 border-l-emerald-400"
+                        : thread.status === "settled"
+                          ? "border-l-4 border-l-muted-foreground/35"
+                          : "border-l-4 border-l-sky-400/70"),
                   isMultiSelected
                     ? "border-sky-400 ring-2 ring-sky-400/50 bg-sky-500/8 shadow-lg"
                     : isFocused
@@ -5213,11 +5270,23 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     title={thread.hasPendingApproval ? "Needs input / approval" : thread.status}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-foreground">
+                    <div
+                      className={cn(
+                        "line-clamp-2 font-semibold leading-snug text-foreground",
+                        mobileClusterZoom ? "leading-tight" : "text-[12px]",
+                      )}
+                      style={
+                        mobileClusterZoom
+                          ? {
+                              fontSize: `${Math.round(Math.min(20, Math.max(14, 9.2 / Math.max(0.35, camera.zoom))))}px`,
+                            }
+                          : undefined
+                      }
+                    >
                       {thread.title}
                     </div>
                   </div>
-                  {isTouchUi ? (
+                  {mobileClusterZoom ? null : isTouchUi ? (
                     <button
                       type="button"
                       onPointerDown={(ev) => ev.stopPropagation()}
@@ -5356,7 +5425,36 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   )}
                 </div>
 
-                {/* Bottom metadata row (with optional label badges & T3 pin indicator) */}
+                {/* Bottom metadata row (simplified high-contrast pill in Tier 2 mobile cluster zoom) */}
+                {mobileClusterZoom ? (
+                  <div
+                    className="flex items-center justify-between gap-1.5 text-muted-foreground"
+                    style={{
+                      fontSize: `${Math.round(Math.min(14, Math.max(11, 6.8 / Math.max(0.35, camera.zoom))))}px`,
+                    }}
+                  >
+                    <span className="truncate rounded bg-secondary/85 px-1.5 py-0.5 font-mono text-foreground/90">
+                      {thread.environmentLabel}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {thread.hasPendingApproval ? (
+                        <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-semibold text-amber-300">
+                          Needs input
+                        </span>
+                      ) : thread.status === "working" ? (
+                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-semibold text-emerald-300">
+                          Working
+                        </span>
+                      ) : null}
+                      {linkCount > 0 ? (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/20 px-1 py-0.5 text-violet-300">
+                          <Link2Icon className="size-3" />
+                          {linkCount}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
                 <div className="flex items-center justify-between gap-1.5 text-[10px] text-muted-foreground">
                   <div className="flex min-w-0 items-center gap-1">
                     {providerEntry ? (
@@ -5422,6 +5520,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </span>
                   </div>
                 </div>
+                )}
 
                 {/* Inline 1-click Approve / Decline / Answer strip (mounted ONLY on pending cards!) */}
                 {thread.hasPendingApproval && !thread.isDemo ? (
@@ -6026,7 +6125,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (semanticZoomActive && currentMobileFrame) {
+                  if (mobileBirdseyeZoom && currentMobileFrame) {
                     focusFrame(currentMobileFrame, { animated: true });
                   } else {
                     fitViewAnimated();
@@ -6034,12 +6133,12 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 }}
                 className={cn(
                   "inline-flex h-7 items-center justify-center rounded-full px-1.5 text-[10.5px] font-medium transition-colors",
-                  semanticZoomActive
+                  mobileBirdseyeZoom
                     ? "bg-primary/20 text-primary"
                     : "text-muted-foreground active:bg-accent active:text-foreground",
                 )}
-                aria-label={semanticZoomActive ? "Focus current island" : "Overview all islands"}
-                title={semanticZoomActive ? "Zoom into island" : "Overview map"}
+                aria-label={mobileBirdseyeZoom ? "Focus current island" : "Overview all islands"}
+                title={mobileBirdseyeZoom ? "Zoom into island" : "Overview map"}
               >
                 <Maximize2Icon className="size-3.5" />
               </button>
@@ -6061,7 +6160,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (semanticZoomActive && currentMobileFrame) {
+                  if (mobileBirdseyeZoom && currentMobileFrame) {
                     focusFrame(currentMobileFrame, { animated: true });
                   } else {
                     fitViewAnimated();

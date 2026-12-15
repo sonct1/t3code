@@ -318,6 +318,12 @@ export interface CanvasFrame {
   customPositioned?: boolean;
   /** Number of attached terminals / previews / panels / notes expanding this district. */
   attachedCount?: number;
+  /** Total threads belonging to this district before any quiet-thread folding. */
+  totalThreadCount?: number;
+  /** Number of older idle/settled threads currently folded out of view in this district. */
+  foldedQuietCount?: number;
+  /** Number of quiet threads eligible to be folded (non-zero on large districts with >= 7 threads). */
+  quietFoldableCount?: number;
 }
 
 export interface CanvasNodeLayout {
@@ -459,6 +465,34 @@ function sortBucketThreads(
 }
 
 /**
+ * Splits a district's threads into high-signal "active" threads (approvals, working, pinned,
+ * plus most recent up to `minActive`) and older idle/settled "quiet" threads that can be folded.
+ */
+export function partitionActiveAndQuietThreads(
+  threads: readonly CustomThreadItem[],
+  minActive = 4,
+): { active: CustomThreadItem[]; quiet: CustomThreadItem[] } {
+  const byRecency = [...threads].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  const activeSet = new Set<string>();
+  for (const t of byRecency) {
+    if (t.hasPendingApproval || t.status === "working" || t.pinned) {
+      activeSet.add(t.key);
+    }
+  }
+  for (const t of byRecency) {
+    if (activeSet.size >= minActive) break;
+    activeSet.add(t.key);
+  }
+  const active: CustomThreadItem[] = [];
+  const quiet: CustomThreadItem[] = [];
+  for (const t of threads) {
+    if (activeSet.has(t.key)) active.push(t);
+    else quiet.push(t);
+  }
+  return { active, quiet };
+}
+
+/**
  * Lay out threads inside a bucket according to the selected dynamic arrangement.
  */
 function layoutBucketThreads(
@@ -472,13 +506,25 @@ function layoutBucketThreads(
   const positions = new Map<string, Point>();
   if (threads.length === 0) return positions;
 
-  // 1. Kanban Columns (or mobile single-column islands for Auto/Grid): crisp vertical stack
-  if (
-    arrangement === "columns" ||
-    (mobileCompact && (arrangement === "auto" || arrangement === "grid"))
-  ) {
+  // 1. Kanban Columns: crisp single-column vertical stack inside each swimlane frame
+  if (arrangement === "columns") {
     threads.forEach((t, i) => {
       positions.set(t.key, { x: 0, y: i * (CARD_H + CARD_GAP_Y) });
+    });
+    return positions;
+  }
+
+  // 1b. Mobile adaptive balanced island grid:
+  // 1-4 threads -> 1 col (~300px wide, 100% zoom), 5-10 -> 2 cols, 11+ -> 3 cols (~1:1 aspect ratio)
+  if (mobileCompact && (arrangement === "auto" || arrangement === "grid")) {
+    const cols = threads.length >= 11 ? 3 : threads.length >= 5 ? 2 : 1;
+    threads.forEach((t, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      positions.set(t.key, {
+        x: col * (CARD_W + CARD_GRID_GAP_X),
+        y: row * (CARD_H + CARD_GAP_Y),
+      });
     });
     return positions;
   }
@@ -767,8 +813,10 @@ export function computeCanvasLayout(params: {
   includeEmptyGroupIds?: ReadonlySet<string>;
   /** Attached item footprints (offsets relative to owner card top-left) per thread key. */
   attachedFootprints?: ReadonlyMap<string, ReadonlyArray<Rect>>;
-  /** Mobile narrow-viewport mode: arranges cards inside each district in a readable single column. */
+  /** Mobile narrow-viewport mode: adaptive balanced 1/2/3-column islands for readable clustering. */
   mobileCompact?: boolean;
+  /** District frame IDs where older idle/settled "quiet" threads are folded away. */
+  foldedQuietFrames?: ReadonlySet<string>;
 }): CanvasLayoutResult {
   const {
     mode,
@@ -791,6 +839,7 @@ export function computeCanvasLayout(params: {
     includeEmptyGroupIds,
     attachedFootprints,
     mobileCompact = false,
+    foldedQuietFrames,
   } = params;
   const sizeOf = (key: string) => {
     const custom = cardSizes[key];
@@ -1004,15 +1053,25 @@ export function computeCanvasLayout(params: {
   // terminals/previews/notes/panels) so every district grows dynamically in any direction!
   const precomputed = buckets.map((bucket) => {
     const collapsed = Boolean(collapsedFrames[bucket.id]);
+    const totalThreadCount = bucket.threads.length;
+    const { active: activeThreads, quiet: quietThreads } =
+      totalThreadCount >= 7
+        ? partitionActiveAndQuietThreads(bucket.threads, 4)
+        : { active: bucket.threads, quiet: [] as CustomThreadItem[] };
+    const quietFoldableCount = quietThreads.length >= 2 ? quietThreads.length : 0;
+    const isFoldedQuiet = quietFoldableCount >= 2 && Boolean(foldedQuietFrames?.has(bucket.id));
+    const displayThreads = isFoldedQuiet ? activeThreads : bucket.threads;
+    const foldedQuietCount = isFoldedQuiet ? quietThreads.length : 0;
+
     const relPositions = collapsed
       ? new Map<string, Point>()
-      : layoutBucketThreads(bucket.threads, edges, arrangement, sortOrder, mobileCompact);
+      : layoutBucketThreads(displayThreads, edges, arrangement, sortOrder, mobileCompact);
     const pinnedInFrame = new Set<string>();
 
     if (!collapsed) {
       // Apply frame-anchored pinned spots first (skipped on mobileCompact so desktop wide pins don't blow out narrow mobile islands)
       const placedRects: Rect[] = [];
-      for (const thread of bucket.threads) {
+      for (const thread of displayThreads) {
         const pin = mobileCompact ? undefined : pinnedSpots[thread.key];
         if (
           pin &&
@@ -1035,7 +1094,7 @@ export function computeCanvasLayout(params: {
         }
       }
       // Ensure auto-laid-out sibling cards also never overlap any frame-pinned cards
-      for (const thread of bucket.threads) {
+      for (const thread of displayThreads) {
         if (pinnedInFrame.has(thread.key)) continue;
         const sz = sizeOf(thread.key);
         const base = relPositions.get(thread.key) ?? { x: 0, y: 0 };
@@ -1104,7 +1163,19 @@ export function computeCanvasLayout(params: {
           autoH,
           customSize && Number.isFinite(customSize.h) ? customSize.h : 0,
         );
-    return { bucket, collapsed, relPositions, pinnedInFrame, w, h, attachedCount };
+    return {
+      bucket,
+      displayThreads,
+      totalThreadCount,
+      foldedQuietCount,
+      quietFoldableCount,
+      collapsed,
+      relPositions,
+      pinnedInFrame,
+      w,
+      h,
+      attachedCount,
+    };
   });
 
   // First pass: assign auto-placed districts greedily to the shortest column
@@ -1165,7 +1236,7 @@ export function computeCanvasLayout(params: {
     const fy = frameRect.y;
 
     if (!item.collapsed) {
-      for (const thread of item.bucket.threads) {
+      for (const thread of item.displayThreads) {
         const rel = item.relPositions.get(thread.key) ?? { x: 0, y: 0 };
         const nx = fx + FRAME_PAD_X + rel.x;
         const ny = fy + FRAME_PAD_TOP + rel.y;
@@ -1192,11 +1263,14 @@ export function computeCanvasLayout(params: {
       ...(item.bucket.groupId !== undefined ? { groupId: item.bucket.groupId } : {}),
       ...(item.bucket.environmentId ? { environmentId: item.bucket.environmentId } : {}),
       ...(item.bucket.projectId ? { projectId: item.bucket.projectId } : {}),
-      threadKeys: item.bucket.threads.map((t) => t.key),
+      threadKeys: item.displayThreads.map((t) => t.key),
       rect: frameRect,
       collapsed: item.collapsed,
       customPositioned: pinnedFrameIndices.has(idx),
       attachedCount: item.attachedCount,
+      totalThreadCount: item.totalThreadCount,
+      foldedQuietCount: item.foldedQuietCount,
+      quietFoldableCount: item.quietFoldableCount,
     });
   });
 

@@ -452,51 +452,57 @@ describe("applyCanvasPinchCamera", () => {
   });
 });
 
-describe("mobileCompact single-column islands & priority focus", () => {
-  it("stacks threads into a clean single-column island on mobileCompact while keeping desktop multi-column", () => {
-    const threads = [
-      makeThread("t1", "Alpha"),
-      makeThread("t2", "Beta"),
-      makeThread("t3", "Gamma"),
-      makeThread("t4", "Delta"),
-    ];
-    const groups = [{ id: "g1", name: "Core", color: "#38bdf8", memberThreadKeys: threads.map((t) => t.key) }];
-    const groupOfThread = new Map(threads.map((t) => [t.key, "g1"] as const));
+describe("mobileCompact adaptive islands, quiet folding & priority focus", () => {
+  it("uses adaptive 1/2/3-column grids on mobileCompact so 13+ thread islands stay compact and balanced", () => {
+    const makeBatch = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        ...makeThread(`t${i + 1}`, `Thread ${i + 1}`),
+        updatedAtMs: 1_700_000_000_000 + i * 1000,
+      }));
 
-    const desktop = computeCanvasLayout({
-      mode: "groups",
-      arrangement: "auto",
-      visibleThreads: threads,
-      groups,
-      environments: [],
-      groupOfThread,
-      parentByThreadKey: {},
-      threadLinks: [],
-      pinnedSpots: {},
-      collapsedFrames: {},
-    });
+    const run = (n: number, mobileCompact: boolean, foldedQuietFrames?: ReadonlySet<string>) => {
+      const threads = makeBatch(n);
+      return computeCanvasLayout({
+        mode: "groups",
+        arrangement: "auto",
+        visibleThreads: threads,
+        groups: [{ id: "g1", name: "Random Thoughts", color: "#38bdf8", memberThreadKeys: threads.map((t) => t.key) }],
+        environments: [],
+        groupOfThread: new Map(threads.map((t) => [t.key, "g1"] as const)),
+        parentByThreadKey: {},
+        threadLinks: [],
+        pinnedSpots: {},
+        collapsedFrames: {},
+        mobileCompact,
+        ...(foldedQuietFrames ? { foldedQuietFrames } : {}),
+      });
+    };
 
-    const mobile = computeCanvasLayout({
-      mode: "groups",
-      arrangement: "auto",
-      visibleThreads: threads,
-      groups,
-      environments: [],
-      groupOfThread,
-      parentByThreadKey: {},
-      threadLinks: [],
-      pinnedSpots: {},
-      collapsedFrames: {},
-      mobileCompact: true,
-    });
+    // 4 threads -> 1 column on mobile (fits at 100% zoom) vs 2 columns on desktop
+    const desktop4 = run(4, false);
+    const mobile4 = run(4, true);
+    expect(desktop4.frames[0]!.rect.w).toBeGreaterThan(CARD_W * 2);
+    expect(mobile4.frames[0]!.rect.w).toBe(CARD_W + FRAME_PAD_X * 2);
+    expect(new Set(mobile4.nodes.map((n) => n.rect.x)).size).toBe(1);
 
-    const df = desktop.frames[0]!;
-    const mf = mobile.frames[0]!;
-    expect(df.rect.w).toBeGreaterThan(CARD_W * 2);
-    expect(mf.rect.w).toBe(CARD_W + FRAME_PAD_X * 2);
-    // Every card on mobileCompact shares the exact same X column
-    const xs = new Set(mobile.nodes.map((n) => n.rect.x));
-    expect(xs.size).toBe(1);
+    // 8 threads -> 2 columns on mobile
+    const mobile8 = run(8, true);
+    expect(new Set(mobile8.nodes.map((n) => n.rect.x)).size).toBe(2);
+
+    // 13 threads -> 3 columns on mobile (balanced cluster, NOT a 1,750px vertical noodle!)
+    const mobile13 = run(13, true);
+    expect(new Set(mobile13.nodes.map((n) => n.rect.x)).size).toBe(3);
+    expect(mobile13.frames[0]!.rect.h).toBeLessThan(800);
+    expect(mobile13.frames[0]!.totalThreadCount).toBe(13);
+    expect(mobile13.frames[0]!.quietFoldableCount).toBe(9);
+    expect(mobile13.frames[0]!.foldedQuietCount).toBe(0);
+
+    // Folding quiet threads on the 13-thread island keeps top 4 active & collapses to 1 column
+    const mobile13Folded = run(13, true, new Set(["grp:g1"]));
+    expect(mobile13Folded.nodes).toHaveLength(4);
+    expect(mobile13Folded.frames[0]!.totalThreadCount).toBe(13);
+    expect(mobile13Folded.frames[0]!.foldedQuietCount).toBe(9);
+    expect(new Set(mobile13Folded.nodes.map((n) => n.rect.x)).size).toBe(1);
   });
 
   it("pickPriorityFrame prefers districts with pending approvals, then working, then most recent", () => {
