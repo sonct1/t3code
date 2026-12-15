@@ -2,6 +2,17 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-15
+
+### Added
+- **Fleet Canvas Mobile UI Overhaul (`CanvasMobileUI.tsx`, `CustomCanvasView.tsx`, `CanvasOverlays.tsx`, `CanvasPanels.tsx`, `canvasLayout.ts`)**:
+  - **Native Multi-Touch Gestures**: Added `touch-none` stage handling and pure `applyCanvasPinchCamera` math (`canvasLayout.ts`) for smooth two-finger pinch-to-zoom + simultaneous two-finger pan with jump-free `2 → 1` finger handoff, double-tap background Fit/100% toggle, and `420ms` long-press haptic context sheets. Single-finger touch swipes pan smoothly even over thread cards and district frames (preventing accidental card/frame dragging), with an opt-in **Touch Drag Cards & Districts** toggle in the `⋯` Tools sheet.
+  - **Compact 2-Row Mobile Header & Bottom Sheets**: Replaced the multi-row wrapped desktop toolbar on `< 768px` with a compact 2-row header cleared past T3's global top-left `SidebarTrigger` (`Map | List` toggle, expandable inline Search, Filters, `+ New`, `⋯` Tools + horizontally scrollable quick-preset rail). All popovers and menus (Filters, Arrange, New Thread, Machines, Usage/Quotas, Create, Tools, District Atlas, Off-Canvas Shelf, `+` Spoke, and full-parity Card/Frame/Canvas Context Menus) render as safe-area-aware `CanvasBottomSheet` drawers without off-screen clipping.
+  - **1-Tap `Map | List` Mobile District Outline Companion View (`CanvasMobileOutlineView`)**: Live-synced collapsible district stack with inline approvals, attached terminal/preview/note/panel badges, `⋯` actions, and 1-tap **Locate on map** buttons.
+  - **Adaptive Mobile Islands, Priority Auto-Focus & Swipeable Island Pager**: Mobile auto-focuses the highest-priority district (`needs-input → working → most recent`) at readable width-fitted scale instead of zoomed-out overview, lays out cards in adaptive `1 / 2 / 3`-column grids (`1–4` → 1 col, `5–10` → 2 cols, `11+` → 3 cols) to prevent narrow vertical skyscrapers on large groups, and adds a swipeable bottom Island Pager (`‹ District N/M ›`) plus crisp horizontal flick hopping between islands with smooth cubic ease-out camera gliding.
+  - **3-Tier Semantic Zoom & Per-Island Quiet-Thread Folding**: Keeps every thread card visible, tappable, and linked at mid-zoom (`35%–65%`) via high-contrast Compact Spatial Cards (left status accent bar + scale-boosted 2-line titles), switches to translucent bird's-eye District Banners below `35%` (cards remain softly visible underneath; tap any island to glide in), and adds a 1-tap **`Fold N quiet`** / **`+N quiet`** toggle on large districts (`>= 7` threads) across both Map and List views.
+  - **Reliable Return-to-Canvas Navigation on Mobile (`workspaceStore.ts`, `CustomOuterShell.tsx`, `CustomCanvasView.tsx`)**: Raised full-bleed `100dvh` mobile Quick View to `z-[60]` with safe-area top padding, `[transform:translateZ(0)]` containment for `ChatView`'s internal fixed controls, and always-visible **`← Canvas`** + **`×`** close controls; added a floating **`← Canvas | ×`** return pill whenever a full-screen thread is opened from Canvas.
+
 ## 2026-12-14
 
 ### Added
