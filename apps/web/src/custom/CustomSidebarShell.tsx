@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
@@ -63,9 +65,9 @@ import { popOutThread } from "../threadPopoutActions";
 import { useMessages } from "gt-react";
 import { openThreadHandoffDialog } from "../state/threadHandoff";
 import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { useProjects, useThreadShells } from "../state/entities";
+import { useProjects } from "../state/entities";
 import ThreadSidebar from "../components/Sidebar";
 import { useSidebar } from "../components/ui/sidebar";
 import { SidebarHostPressureWarning } from "../components/sidebar/SidebarHostPressureWarning";
@@ -116,7 +118,7 @@ function formatRelativeTime(ms: number): string {
   return `${days}d`;
 }
 
-function deriveRealStatus(shell: ReturnType<typeof useThreadShells>[number]): CustomThreadStatus {
+function deriveRealStatus(shell: EnvironmentThreadShell): CustomThreadStatus {
   if (shell.archivedAt) return "archived";
   const runState = shell.latestRun?.status;
   const isWorking =
@@ -355,7 +357,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const connectedEnvIds = useConnectedEnvironmentIds();
   const realProjects = useProjects();
-  const realShells = useThreadShells();
+  const realShells = useAtomValue(environmentThreadShells.threadShellsAtom);
 
   const showDemo = demoMode;
 

@@ -456,6 +456,7 @@ function ActiveFeedCard({
                 {!receipt ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ComposerPendingApprovalActions
+                      environmentId={envId}
                       requestId={approval.requestId}
                       isResponding={sending}
                       canRespond={approval.responseCapability === "live"}

@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useMemo } from "react";
 
 import {
@@ -5,13 +7,14 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import { useProjects, useThreadShells } from "../state/entities";
+import { useProjects } from "../state/entities";
+import { environmentThreadShells } from "../state/threads";
 import { createInitialDemoEnvironments } from "./demoData";
 import { resolveAutoGroupId, resolveThreadActivityMs } from "./filterUtils";
 import type { CustomEnvironmentItem, CustomThreadItem, CustomThreadStatus } from "./types";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
-function deriveRealStatus(shell: ReturnType<typeof useThreadShells>[number]): CustomThreadStatus {
+function deriveRealStatus(shell: EnvironmentThreadShell): CustomThreadStatus {
   if (shell.archivedAt) return "archived";
   const runState = shell.latestRun?.status;
   const isWorking =
@@ -41,7 +44,7 @@ export function useCustomThreadsData() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const connectedEnvIds = useConnectedEnvironmentIds();
   const realProjects = useProjects();
-  const realShells = useThreadShells();
+  const realShells = useAtomValue(environmentThreadShells.threadShellsAtom);
 
   const showDemo = demoMode;
 

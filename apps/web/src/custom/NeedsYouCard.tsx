@@ -97,6 +97,7 @@ function InlineApprovalSection({
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <ComposerPendingApprovalActions
+            environmentId={envId}
             requestId={approval.requestId}
             isResponding={responding}
             canRespond={approval.responseCapability === "live"}
