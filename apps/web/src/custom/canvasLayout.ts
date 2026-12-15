@@ -25,6 +25,7 @@ export const FRAME_GAP_X = 48;
 export const FRAME_GAP_Y = 44;
 export const ISLAND_GAP_X = 220;
 export const ISLAND_GAP_Y = 180;
+export const SUBSCRIPTIONS_FRAME_ID = "sys:subscriptions";
 
 export interface Point {
   x: number;
@@ -140,6 +141,8 @@ export interface CanvasPersistedState {
   terminals: CanvasTerminalTile[];
   pinnedPanels: CanvasPinnedPanel[];
   quotasTile: CanvasQuotasTile;
+  /** First-class Subscriptions island/district on Fleet Canvas (visible by default, toggleable in Usage). */
+  showSubscriptionsIsland: boolean;
   shellTheme: "dark" | "light";
   /** Remembers the last preview URL entered per thread (t3-grid parity). */
   threadPreviewUrls: Record<string, string>;
@@ -199,6 +202,7 @@ export function loadCanvasState(): CanvasPersistedState {
     terminals: [],
     pinnedPanels: [],
     quotasTile: defaultQuotasTile,
+    showSubscriptionsIsland: true,
     shellTheme: "dark",
     threadPreviewUrls: {},
     cardSizes: {},
@@ -267,6 +271,10 @@ export function loadCanvasState(): CanvasPersistedState {
                 : defaultQuotasTile.h,
             }
           : defaultQuotasTile,
+      showSubscriptionsIsland:
+        typeof parsed.showSubscriptionsIsland === "boolean"
+          ? parsed.showSubscriptionsIsland
+          : true,
       shellTheme: parsed.shellTheme === "light" ? "light" : "dark",
       threadPreviewUrls:
         parsed.threadPreviewUrls && typeof parsed.threadPreviewUrls === "object"
@@ -306,7 +314,7 @@ export interface CanvasFrame {
   subtitle?: string;
   color: string;
   icon?: string;
-  kind: "group" | "project" | "machine" | "status" | "label" | "flat";
+  kind: "group" | "project" | "machine" | "status" | "label" | "flat" | "subscriptions";
   groupId?: string | null;
   environmentId?: string;
   projectId?: string;
@@ -431,7 +439,7 @@ interface BucketSpec {
   subtitle?: string;
   color: string;
   icon?: string;
-  kind: "group" | "project" | "machine" | "status" | "label" | "flat";
+  kind: "group" | "project" | "machine" | "status" | "label" | "flat" | "subscriptions";
   groupId?: string | null;
   environmentId?: string;
   projectId?: string;
@@ -817,6 +825,12 @@ export function computeCanvasLayout(params: {
   mobileCompact?: boolean;
   /** District frame IDs where older idle/settled "quiet" threads are folded away. */
   foldedQuietFrames?: ReadonlySet<string>;
+  /** Include the first-class Subscriptions Quotas district/island on the canvas. */
+  includeSubscriptionsIsland?: boolean;
+  /** Compact subtitle badge for the Subscriptions island (e.g. "42% left"). */
+  subscriptionsSubtitle?: string;
+  /** Severity-aware accent color for the Subscriptions island. */
+  subscriptionsColor?: string;
 }): CanvasLayoutResult {
   const {
     mode,
@@ -840,6 +854,9 @@ export function computeCanvasLayout(params: {
     attachedFootprints,
     mobileCompact = false,
     foldedQuietFrames,
+    includeSubscriptionsIsland = false,
+    subscriptionsSubtitle,
+    subscriptionsColor = "#8b5cf6",
   } = params;
   const sizeOf = (key: string) => {
     const custom = cardSizes[key];
@@ -1029,6 +1046,17 @@ export function computeCanvasLayout(params: {
     }
   }
 
+  if (includeSubscriptionsIsland) {
+    buckets.push({
+      id: SUBSCRIPTIONS_FRAME_ID,
+      title: "Subscriptions",
+      subtitle: subscriptionsSubtitle ?? "Quotas",
+      color: subscriptionsColor,
+      kind: "subscriptions",
+      threads: [],
+    });
+  }
+
   const frames: CanvasFrame[] = [];
   const nodes: CanvasNodeLayout[] = [];
   const nodeByKey = new Map<string, CanvasNodeLayout>();
@@ -1149,8 +1177,17 @@ export function computeCanvasLayout(params: {
 
     // Compact mode always packs tightly around content; custom resized workspaces belong to Islands.
     const customSize = isIslands ? frameSizes[bucket.id] : undefined;
-    const autoW = maxX + FRAME_PAD_X * 2 + islandBreathPad;
-    const autoH = maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM + islandBreathPad;
+    const isSubscriptions = bucket.kind === "subscriptions";
+    const autoW = isSubscriptions
+      ? mobileCompact
+        ? 312
+        : 368
+      : maxX + FRAME_PAD_X * 2 + islandBreathPad;
+    const autoH = isSubscriptions
+      ? mobileCompact
+        ? 360
+        : 330
+      : maxY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM + islandBreathPad;
     const w = collapsed
       ? 280
       : Math.max(
@@ -1690,7 +1727,8 @@ export function pickPriorityFrame(
       if (node.thread.status === "working") working += 1;
       if (node.thread.updatedAtMs > maxUpdated) maxUpdated = node.thread.updatedAtMs;
     }
-    const nonEmptyBonus = frame.threadKeys.length > 0 ? 1 : 0;
+    const isThreadFrame = frame.kind !== "subscriptions";
+    const nonEmptyBonus = isThreadFrame ? (frame.threadKeys.length > 0 ? 10 : 1) : 0;
     const score = approvals * 10_000 + working * 100 + nonEmptyBonus;
     if (score > bestScore || (score === bestScore && maxUpdated > bestUpdated)) {
       best = frame;

@@ -134,7 +134,7 @@ import {
   CanvasTerminalPanel,
   CanvasWebPreviewCard,
 } from "./CanvasPanels";
-import { CanvasQuotasTileCard, useSubscriptionQuotas } from "./SubscriptionQuotas";
+import { CompactSubscriptionQuotas, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
@@ -273,9 +273,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const { environments, allThreads, groupOfThread, effectiveLabelsOfThread } =
     useCustomThreadsData();
   const {
+    providers: quotaProviders,
     bottleneck: quotaBottleneck,
     showUsed: quotaShowUsed,
+    refreshing: quotasRefreshing,
+    refreshNow: refreshQuotasNow,
   } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
+
+  const subscriptionsIslandSubtitle = quotaBottleneck
+    ? `${Math.round(usageLimitDisplayPercent(quotaBottleneck.tightestRemaining, quotaShowUsed))}% ${quotaShowUsed ? "used" : "left"}`
+    : "Quotas";
+  const subscriptionsIslandColor =
+    quotaBottleneck?.severity === "locked"
+      ? "#f43f5e"
+      : quotaBottleneck?.severity === "low" || quotaBottleneck?.severity === "overPace"
+        ? "#f59e0b"
+        : "#8b5cf6";
 
   const [persisted, setPersisted] = useState<CanvasPersistedState>(() => loadCanvasState());
   const isMobile = useMediaQuery("max-md");
@@ -694,6 +707,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         includeEmptyGroupIds: includeEmptyGroupIdSet,
         mobileCompact: isMobile,
         foldedQuietFrames: foldedQuietFrameSet,
+        includeSubscriptionsIsland: persisted.showSubscriptionsIsland,
+        subscriptionsSubtitle: subscriptionsIslandSubtitle,
+        subscriptionsColor: subscriptionsIslandColor,
       }),
     [
       persisted.mode,
@@ -717,6 +733,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       includeEmptyGroupIdSet,
       isMobile,
       foldedQuietFrameSet,
+      persisted.showSubscriptionsIsland,
+      subscriptionsIslandSubtitle,
+      subscriptionsIslandColor,
     ],
   );
 
@@ -939,40 +958,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [layout.nodeByKey, cancelCameraAnimation],
   );
 
-  const togglePinQuotasTile = useCallback(
-    (worldPt?: Point) => {
-      setContextMenu(null);
-      const nextPinned = !persisted.quotasTile.pinned;
-      updatePersisted((prev) => {
-        if (!nextPinned) {
-          return { ...prev, quotasTile: { ...prev.quotasTile, pinned: false } };
-        }
-        const el = stageRef.current;
-        const hasCustomPos = prev.quotasTile.x !== 24 || prev.quotasTile.y !== 24;
-        const pt =
-          worldPt ??
-          (hasCustomPos
-            ? { x: prev.quotasTile.x, y: prev.quotasTile.y }
-            : el
-              ? {
-                  x: (el.clientWidth - camera.x) / camera.zoom - prev.quotasTile.w - 32,
-                  y: (56 - camera.y) / camera.zoom,
-                }
-              : { x: 40, y: 40 });
-        return {
-          ...prev,
-          quotasTile: {
-            ...prev.quotasTile,
-            pinned: true,
-            x: Math.round(pt.x),
-            y: Math.round(pt.y),
-          },
-        };
-      });
-      flash(nextPinned ? "Pinned Subscription Quotas onto canvas" : "Unpinned quotas tile");
-    },
-    [camera, flash, persisted.quotasTile.pinned, updatePersisted],
-  );
+  const toggleSubscriptionsIsland = useCallback(() => {
+    setContextMenu(null);
+    const nextShown = !persisted.showSubscriptionsIsland;
+    updatePersisted((prev) => ({
+      ...prev,
+      showSubscriptionsIsland: nextShown,
+      quotasTile: { ...prev.quotasTile, pinned: false },
+    }));
+    flash(
+      nextShown
+        ? "Showing Subscriptions island on canvas"
+        : "Hidden Subscriptions island (re-enable in Usage)",
+    );
+  }, [flash, persisted.showSubscriptionsIsland, updatePersisted]);
 
   // Draft -> Live Thread Promotion tracker while Quick View is open!
   useEffect(() => {
@@ -2070,12 +2069,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       }
       setHoverNewGroupDrop(overNew);
 
-      // Detect hover over a different category frame
+      // Detect hover over a different category frame (excluding Subscriptions system island)
       const worldPt = clientToWorld(e.clientX, e.clientY);
       const hitFrame = overNew
         ? undefined
         : layout.frames.find(
-            (f) => f.id !== drag.originFrameId && pointInRect(worldPt, f.rect),
+            (f) =>
+              f.id !== drag.originFrameId &&
+              f.kind !== "subscriptions" &&
+              pointInRect(worldPt, f.rect),
           );
       setHoverDropFrameId(hitFrame ? hitFrame.id : null);
 
@@ -4111,8 +4113,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </button>
           {usageOpen ? (
             <CanvasUsagePopover
-              quotasPinned={persisted.quotasTile.pinned}
-              onTogglePinQuotas={() => togglePinQuotasTile()}
+              quotasPinned={persisted.showSubscriptionsIsland}
+              onTogglePinQuotas={() => toggleSubscriptionsIsland()}
               onOpenFullUsage={() => {
                 setUsageOpen(false);
                 closeSurface();
@@ -4527,6 +4529,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             resetCanvasFilters();
           }}
           hasActiveFilters={activeFilterCount > 0 || liveOnly}
+          quotaProviders={quotaProviders}
+          quotaShowUsed={quotaShowUsed}
+          quotasRefreshing={quotasRefreshing}
+          onRefreshQuotas={() => void refreshQuotasNow()}
+          onOpenFullUsage={() => {
+            closeSurface();
+            void router.navigate({ to: "/usage" });
+          }}
         />
       ) : (
       /* Infinite Canvas Stage */
@@ -4695,7 +4705,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           : "12px",
                       }}
                     >
-                      {frame.icon ? (
+                      {frame.kind === "subscriptions" ? (
+                        <GaugeIcon className="size-3.5 shrink-0" />
+                      ) : frame.icon ? (
                         <GroupIcon icon={frame.icon} className="size-3.5 shrink-0" />
                       ) : (
                         <span
@@ -4712,6 +4724,51 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {frame.kind === "subscriptions" ? (
+                      <>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void refreshQuotasNow();
+                          }}
+                          disabled={quotasRefreshing}
+                          className="rounded-full p-1 text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-50"
+                          title="Refresh subscription quotas"
+                        >
+                          <RefreshCwIcon
+                            className={cn("size-3", quotasRefreshing && "animate-spin")}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeSurface();
+                            void router.navigate({ to: "/usage" });
+                          }}
+                          className="rounded-full p-1 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                          title="Open full Usage page"
+                        >
+                          <ArrowUpRightIcon className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSubscriptionsIsland();
+                          }}
+                          className="rounded-full p-1 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                          title="Hide Subscriptions island (re-enable in Usage)"
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
                     {!frame.collapsed &&
                     ((frame.foldedQuietCount ?? 0) > 0 || (frame.quietFoldableCount ?? 0) >= 2) ? (
                       <button
@@ -4796,9 +4853,24 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         <MoreHorizontalIcon className="size-3.5" />
                       </button>
                     ) : null}
+                      </>
+                    )}
                   </div>
                 </div>
-                {!frame.collapsed && frame.threadKeys.length === 0 ? (
+                {!frame.collapsed && frame.kind === "subscriptions" ? (
+                  <div
+                    data-canvas-scroll
+                    className="h-[calc(100%-44px)] overflow-y-auto overscroll-contain px-3 pb-3 pt-0.5 [scrollbar-width:thin]"
+                  >
+                    <div className="rounded-xl border border-border/60 bg-popover/90 p-2.5 shadow-xs">
+                      <CompactSubscriptionQuotas
+                        providers={quotaProviders}
+                        showUsed={quotaShowUsed}
+                        maxHeightClass="max-h-none"
+                      />
+                    </div>
+                  </div>
+                ) : !frame.collapsed && frame.threadKeys.length === 0 ? (
                   <div className="flex h-[calc(100%-44px)] items-center justify-center px-4 pb-3">
                     <div
                       className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-3 text-center text-[11px] text-muted-foreground/80"
@@ -4882,7 +4954,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           className="flex items-center gap-2.5 font-bold leading-tight"
                           style={{ color: frame.color, fontSize: `${titlePx}px` }}
                         >
-                          {frame.icon ? (
+                          {frame.kind === "subscriptions" ? (
+                            <span
+                              style={{ width: iconPx, height: iconPx }}
+                              className="inline-flex shrink-0 items-center justify-center"
+                            >
+                              <GaugeIcon className="size-full" />
+                            </span>
+                          ) : frame.icon ? (
                             <span
                               style={{ width: iconPx, height: iconPx }}
                               className="inline-flex shrink-0 items-center justify-center"
@@ -4906,19 +4985,35 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           className="flex flex-wrap items-center gap-2 font-semibold"
                           style={{ fontSize: `${metaPx}px` }}
                         >
-                          <span className="rounded-full bg-background/85 px-2.5 py-0.5 text-foreground">
-                            {totalCount} {totalCount === 1 ? "thread" : "threads"}
-                          </span>
-                          {fWorking > 0 ? (
-                            <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-emerald-300">
-                              {fWorking} working
-                            </span>
-                          ) : null}
-                          {fPending > 0 ? (
-                            <span className="rounded-full bg-amber-500/30 px-2.5 py-0.5 text-amber-300">
-                              {fPending} approval
-                            </span>
-                          ) : null}
+                          {frame.kind === "subscriptions" ? (
+                            <>
+                              {frame.subtitle ? (
+                                <span className="rounded-full bg-background/85 px-2.5 py-0.5 text-foreground">
+                                  {frame.subtitle}
+                                </span>
+                              ) : null}
+                              <span className="rounded-full bg-background/70 px-2.5 py-0.5 text-muted-foreground">
+                                {quotaProviders.length}{" "}
+                                {quotaProviders.length === 1 ? "provider" : "providers"}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="rounded-full bg-background/85 px-2.5 py-0.5 text-foreground">
+                                {totalCount} {totalCount === 1 ? "thread" : "threads"}
+                              </span>
+                              {fWorking > 0 ? (
+                                <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-emerald-300">
+                                  {fWorking} working
+                                </span>
+                              ) : null}
+                              {fPending > 0 ? (
+                                <span className="rounded-full bg-amber-500/30 px-2.5 py-0.5 text-amber-300">
+                                  {fPending} approval
+                                </span>
+                              ) : null}
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -5830,43 +5925,6 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               />
             );
           })}
-          {/* Pinnable Subscription Quotas Live Tile (Option 3b) */}
-          {persisted.quotasTile.pinned ? (
-            <CanvasQuotasTileCard
-              x={persisted.quotasTile.x}
-              y={persisted.quotasTile.y}
-              w={persisted.quotasTile.w}
-              h={persisted.quotasTile.h}
-              onDragStart={(e) => {
-                if (spaceHeldRef.current || e.button !== 0) return;
-                e.stopPropagation();
-                dragRef.current = {
-                  kind: "quotas",
-                  w: persisted.quotasTile.w,
-                  h: persisted.quotasTile.h,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origX: persisted.quotasTile.x,
-                  origY: persisted.quotasTile.y,
-                };
-                stageRef.current?.setPointerCapture(e.pointerId);
-              }}
-              onResizeStart={(e) => {
-                if (e.button !== 0) return;
-                e.stopPropagation();
-                dragRef.current = {
-                  kind: "quotas-resize",
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origW: persisted.quotasTile.w,
-                  origH: persisted.quotasTile.h,
-                };
-                stageRef.current?.setPointerCapture(e.pointerId);
-              }}
-              onUnpin={() => togglePinQuotasTile()}
-            />
-          ) : null}
-
           {/* Marquee Box Selection Rectangle */}
           {marqueeWorldRect && (marqueeWorldRect.w > 3 || marqueeWorldRect.h > 3) ? (
             <div
@@ -7338,17 +7396,45 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   {contextFrame.title}
                 </div>
                 <div className="py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setContextMenu(null);
-                      launchFromFrame(contextFrame);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
-                  >
-                    <PlusIcon className="size-3.5 text-primary" />
-                    New thread in {contextFrame.title}
-                  </button>
+                  {contextFrame.kind === "subscriptions" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContextMenu(null);
+                          void refreshQuotasNow();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                      >
+                        <RefreshCwIcon className="size-3.5 text-primary" />
+                        Refresh subscription quotas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContextMenu(null);
+                          closeSurface();
+                          void router.navigate({ to: "/usage" });
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                      >
+                        <ArrowUpRightIcon className="size-3.5 text-muted-foreground" />
+                        Open full Usage page
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        launchFromFrame(contextFrame);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
+                    >
+                      <PlusIcon className="size-3.5 text-primary" />
+                      New thread in {contextFrame.title}
+                    </button>
+                  )}
                   {contextFrame.kind === "group" && contextFrame.groupId ? (
                     <button
                       type="button"
@@ -7426,13 +7512,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => togglePinQuotasTile(contextMenu.worldPoint)}
+                  onClick={() => toggleSubscriptionsIsland()}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
                   <GaugeIcon className="size-3.5 text-primary" />
-                  {persisted.quotasTile.pinned
-                    ? "Unpin Subscription Quotas"
-                    : "Pin Subscription Quotas here"}
+                  {persisted.showSubscriptionsIsland
+                    ? "Hide Subscriptions island"
+                    : "Show Subscriptions island"}
                 </button>
 
                 {/* Cascading Terminal -> Machine -> Project / System root */}
@@ -7647,13 +7733,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => togglePinQuotasTile(contextMenu.worldPoint)}
+                  onClick={() => toggleSubscriptionsIsland()}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] hover:bg-accent"
                 >
                   <GaugeIcon className="size-3.5 text-primary" />
-                  {persisted.quotasTile.pinned
-                    ? "Unpin Subscription Quotas"
-                    : "Pin Subscription Quotas here"}
+                  {persisted.showSubscriptionsIsland
+                    ? "Hide Subscriptions island"
+                    : "Show Subscriptions island"}
                 </button>
 
                 {/* Cascading Terminal -> Machine -> Project / System root (t3-grid parity!) */}
@@ -8090,8 +8176,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         >
           <CanvasUsagePopover
             asSheet
-            quotasPinned={persisted.quotasTile.pinned}
-            onTogglePinQuotas={() => togglePinQuotasTile()}
+            quotasPinned={persisted.showSubscriptionsIsland}
+            onTogglePinQuotas={() => toggleSubscriptionsIsland()}
             onOpenFullUsage={() => {
               setUsageOpen(false);
               closeSurface();

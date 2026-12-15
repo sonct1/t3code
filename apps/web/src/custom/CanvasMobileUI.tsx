@@ -1,9 +1,11 @@
 import {
+  ArrowUpRightIcon,
   BotIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CrosshairIcon,
   FileTextIcon,
+  GaugeIcon,
   GitBranchIcon,
   GlobeIcon,
   Link2Icon,
@@ -11,6 +13,7 @@ import {
   MoreHorizontalIcon,
   PinIcon,
   PlusIcon,
+  RefreshCwIcon,
   StickyNoteIcon,
   TerminalIcon,
   XIcon,
@@ -28,6 +31,7 @@ import type {
   CanvasWebPreview,
 } from "./canvasLayout";
 import { CanvasCardInlineApproval } from "./CanvasOverlays";
+import { CompactSubscriptionQuotas, type QuotaProviderSummary } from "./SubscriptionQuotas";
 import { GroupIcon } from "./GroupIconBadge";
 import { getLabelBadgeStyle } from "./filterUtils";
 import type { CustomThreadItem } from "./types";
@@ -155,6 +159,11 @@ export function CanvasMobileOutlineView({
   onOpenNewThread,
   onResetFilters,
   hasActiveFilters,
+  quotaProviders = [],
+  quotaShowUsed = false,
+  quotasRefreshing = false,
+  onRefreshQuotas,
+  onOpenFullUsage,
 }: {
   layout: CanvasLayoutResult;
   labels: ReadonlyArray<{ id: string; name: string; color: string }>;
@@ -179,6 +188,11 @@ export function CanvasMobileOutlineView({
   onOpenNewThread: () => void;
   onResetFilters: () => void;
   hasActiveFilters: boolean;
+  quotaProviders?: readonly QuotaProviderSummary[];
+  quotaShowUsed?: boolean;
+  quotasRefreshing?: boolean;
+  onRefreshQuotas?: () => void;
+  onOpenFullUsage?: () => void;
 }) {
   const attachedCountsByOwner = new Map<
     string,
@@ -415,6 +429,91 @@ export function CanvasMobileOutlineView({
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3 pb-20 pt-3">
       <div className="space-y-3">
         {layout.frames.map((frame) => {
+          if (frame.kind === "subscriptions") {
+            return (
+              <section
+                key={frame.id}
+                className="overflow-hidden rounded-2xl border"
+                style={{
+                  borderColor: `color-mix(in srgb, ${frame.color} 48%, transparent)`,
+                  backgroundColor: `color-mix(in srgb, ${frame.color} 6%, transparent)`,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFrameCollapsed(frame.id)}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  >
+                    <span style={{ color: frame.color }}>
+                      {frame.collapsed ? (
+                        <ChevronRightIcon className="size-4 shrink-0" />
+                      ) : (
+                        <ChevronDownIcon className="size-4 shrink-0" />
+                      )}
+                    </span>
+                    <GaugeIcon className="size-4 shrink-0" style={{ color: frame.color }} />
+                    <span
+                      className="truncate text-[13px] font-semibold"
+                      style={{ color: frame.color }}
+                    >
+                      {frame.title}
+                    </span>
+                    {frame.subtitle ? (
+                      <span className="shrink-0 rounded-full bg-background/75 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85">
+                        {frame.subtitle}
+                      </span>
+                    ) : null}
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {onRefreshQuotas ? (
+                      <button
+                        type="button"
+                        onClick={onRefreshQuotas}
+                        disabled={quotasRefreshing}
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent disabled:opacity-50"
+                        aria-label="Refresh subscription quotas"
+                      >
+                        <RefreshCwIcon
+                          className={cn("size-3.5", quotasRefreshing && "animate-spin")}
+                        />
+                      </button>
+                    ) : null}
+                    {onOpenFullUsage ? (
+                      <button
+                        type="button"
+                        onClick={onOpenFullUsage}
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent"
+                        aria-label="Open full Usage"
+                      >
+                        <ArrowUpRightIcon className="size-3.5" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => onLocateFrameOnMap(frame)}
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-background/80 px-2 text-[10.5px] font-medium text-muted-foreground active:bg-accent active:text-foreground"
+                    >
+                      <MapPinIcon className="size-3" />
+                      Map
+                    </button>
+                  </div>
+                </div>
+                {!frame.collapsed ? (
+                  <div className="px-2.5 pb-2.5">
+                    <div className="rounded-xl border border-border/60 bg-popover/90 p-2.5">
+                      <CompactSubscriptionQuotas
+                        providers={quotaProviders}
+                        showUsed={quotaShowUsed}
+                        maxHeightClass="max-h-none"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            );
+          }
+
           const frameNodes = nodesByFrame.get(frame.id) ?? [];
           const workingInFrame = frameNodes.filter((n) => n.thread.status === "working").length;
           const pendingInFrame = frameNodes.filter((n) => n.thread.hasPendingApproval).length;

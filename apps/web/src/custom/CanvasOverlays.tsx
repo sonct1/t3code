@@ -504,7 +504,11 @@ export function CanvasUsagePopover({
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
-              title={quotasPinned ? "Unpin quotas widget from canvas" : "Pin quotas widget onto canvas"}
+              title={
+                quotasPinned
+                  ? "Hide Subscriptions island from canvas"
+                  : "Show Subscriptions island on canvas"
+              }
             >
               {quotasPinned ? <PinOffIcon className="size-3" /> : <PinIcon className="size-3" />}
             </button>
@@ -561,7 +565,24 @@ export function CanvasUsagePopover({
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-end border-t border-border/60 pt-2">
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+        {onTogglePinQuotas ? (
+          <button
+            type="button"
+            onClick={onTogglePinQuotas}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-medium transition-colors",
+              quotasPinned
+                ? "border-primary/50 bg-primary/12 text-primary hover:bg-primary/20"
+                : "border-border/70 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            {quotasPinned ? <PinIcon className="size-3" /> : <PinOffIcon className="size-3" />}
+            <span>{quotasPinned ? "Canvas island: On" : "Canvas island: Hidden"}</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={onOpenFullUsage}
@@ -1492,15 +1513,25 @@ export function CanvasMinimap({
                 title={`Jump to ${frame.title}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: frame.color }}
-                  />
+                  {frame.kind === "subscriptions" ? (
+                    <GaugeIcon className="size-3 shrink-0" style={{ color: frame.color }} />
+                  ) : (
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: frame.color }}
+                    />
+                  )}
                   <span className="truncate">{frame.title}</span>
                 </span>
                 <span className="shrink-0 font-mono text-[9px] opacity-75">
-                  {frame.threadKeys.length}
-                  {(frame.attachedCount ?? 0) > 0 ? `+${frame.attachedCount}` : ""}
+                  {frame.kind === "subscriptions" ? (
+                    frame.subtitle ?? "Quotas"
+                  ) : (
+                    <>
+                      {frame.threadKeys.length}
+                      {(frame.attachedCount ?? 0) > 0 ? `+${frame.attachedCount}` : ""}
+                    </>
+                  )}
                 </span>
               </button>
             );

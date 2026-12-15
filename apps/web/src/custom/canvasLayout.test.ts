@@ -10,6 +10,7 @@ import {
   FRAME_PAD_TOP,
   FRAME_PAD_X,
   ISLAND_GAP_X,
+  SUBSCRIPTIONS_FRAME_ID,
   applyCanvasPinchCamera,
   applyCanvasWheelCamera,
   computeCanvasLayout,
@@ -553,5 +554,37 @@ describe("mobileCompact adaptive islands, quiet folding & priority focus", () =>
       mobileCompact: true,
     });
     expect(pickPriorityFrame(res2.frames, res2.nodeByKey)?.id).toBe("grp:g2");
+  });
+
+  it("includes Subscriptions as a first-class collision-free island without overriding thread priority focus", () => {
+    const t1 = makeThread("t1", "Alpha");
+    const res = computeCanvasLayout({
+      mode: "groups",
+      mapSpread: "islands",
+      visibleThreads: [t1],
+      groups: [{ id: "g1", name: "Main", color: "#38bdf8", memberThreadKeys: [t1.key] }],
+      environments: [],
+      groupOfThread: new Map([[t1.key, "g1"]]),
+      parentByThreadKey: {},
+      threadLinks: [],
+      pinnedSpots: {},
+      collapsedFrames: {},
+      mobileCompact: true,
+      includeSubscriptionsIsland: true,
+      subscriptionsSubtitle: "42% left",
+      subscriptionsColor: "#f59e0b",
+    });
+
+    const sub = res.frames.find((f) => f.id === SUBSCRIPTIONS_FRAME_ID);
+    const main = res.frames.find((f) => f.id === "grp:g1");
+    expect(sub).toBeDefined();
+    expect(main).toBeDefined();
+    expect(sub!.kind).toBe("subscriptions");
+    expect(sub!.title).toBe("Subscriptions");
+    expect(sub!.subtitle).toBe("42% left");
+    expect(sub!.color).toBe("#f59e0b");
+    expect(rectsIntersect(sub!.rect, main!.rect)).toBe(false);
+    // Priority focus still picks the thread district ahead of the Subscriptions island
+    expect(pickPriorityFrame(res.frames, res.nodeByKey)?.id).toBe("grp:g1");
   });
 });
