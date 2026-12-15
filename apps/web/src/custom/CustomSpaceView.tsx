@@ -13,6 +13,7 @@ import {
   PanelLeftIcon,
   PinIcon,
   PlusIcon,
+  UsersIcon,
 } from "lucide-react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
@@ -44,6 +45,7 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
   const groupNotes = useCustomWorkspaceStore((s) => s.groupNotes);
   const setGroupNote = useCustomWorkspaceStore((s) => s.setGroupNote);
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
+  const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
@@ -307,6 +309,27 @@ export function CustomSpaceView({ groupId }: { groupId: string }) {
           >
             <LayersIcon className="size-3 text-muted-foreground" />
             Attach
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openCouncilLaunchModal({
+                groupId: group.id,
+                contextRefs: (visibleThreads.length > 0 ? visibleThreads : spaceThreads)
+                  .slice(0, 8)
+                  .map((t) => ({
+                    environmentId: t.environmentId,
+                    threadId: t.id,
+                    title: t.title,
+                  })),
+                groupNote: groupNotes[group.id] ?? null,
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-full border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 text-[11px] font-medium text-violet-400 hover:bg-violet-500/25"
+            title="Launch an Advisory Council scoped to this group with its context attached"
+          >
+            <UsersIcon className="size-3" />
+            Council
           </button>
           <button
             type="button"

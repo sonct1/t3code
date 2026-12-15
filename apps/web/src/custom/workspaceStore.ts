@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import {
+  DEFAULT_COUNCIL_PRESETS,
+  normalizeCouncilPresets,
+  normalizeCouncilRooms,
+  type CouncilContextRef,
+  type CouncilPreset,
+  type CouncilRoom,
+} from "./councilEngine";
+import {
   INITIAL_CUSTOM_GROUPS,
   INITIAL_CUSTOM_LABELS,
   INITIAL_THREAD_LABELS,
@@ -71,6 +79,12 @@ interface CustomWorkspaceState {
   canvasSyncSidebarFilters: boolean;
   groupContextPickerOpen: boolean;
   groupContextPickerGroupId: string | null;
+  councilLaunchModalOpen: boolean;
+  councilLaunchGroupId: string | null;
+  councilLaunchContextRefs: CouncilContextRef[];
+  councilLaunchGroupNote: string | null;
+  councilPresets: CouncilPreset[];
+  councils: CouncilRoom[];
   pendingNewGroupId: string | null;
   pendingAttachGroupId: string | null;
   openTabKeys: string[];
@@ -101,6 +115,19 @@ interface CustomWorkspaceState {
   openFeed: () => void;
   openCanvas: () => void;
   openSpace: (groupId: string) => void;
+  openCouncil: (councilId?: string | null) => void;
+  openCouncilLaunchModal: (opts?: {
+    groupId?: string | null;
+    contextRefs?: CouncilContextRef[];
+    groupNote?: string | null;
+  }) => void;
+  closeCouncilLaunchModal: () => void;
+  saveCouncilPreset: (preset: CouncilPreset) => void;
+  deleteCouncilPreset: (presetId: string) => void;
+  createCouncilRoom: (room: CouncilRoom) => void;
+  updateCouncilRoom: (councilId: string, updater: (room: CouncilRoom) => CouncilRoom) => void;
+  archiveCouncilRoom: (councilId: string, archived?: boolean) => void;
+  deleteCouncilRoom: (councilId: string) => void;
   closeSurface: () => void;
   setReturnToCanvasAvailable: (available: boolean) => void;
   setHomeWindow: (window: HomeWindow) => void;
@@ -225,6 +252,12 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       canvasSyncSidebarFilters: false,
       groupContextPickerOpen: false,
       groupContextPickerGroupId: null,
+      councilLaunchModalOpen: false,
+      councilLaunchGroupId: null,
+      councilLaunchContextRefs: [],
+      councilLaunchGroupNote: null,
+      councilPresets: DEFAULT_COUNCIL_PRESETS,
+      councils: [],
       pendingNewGroupId: null,
       pendingAttachGroupId: null,
       openTabKeys: [],
@@ -342,6 +375,90 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set({
           activeSurface: { kind: "space", groupId },
           returnToCanvasAvailable: false,
+        }),
+      openCouncil: (councilId = null) =>
+        set((state) => {
+          const resolvedId =
+            councilId ??
+            state.councils.find((c) => !c.archived)?.id ??
+            state.councils[0]?.id ??
+            null;
+          return {
+            activeSurface: { kind: "council", councilId: resolvedId },
+            returnToCanvasAvailable: false,
+          };
+        }),
+      openCouncilLaunchModal: (opts) =>
+        set({
+          councilLaunchModalOpen: true,
+          councilLaunchGroupId: opts?.groupId ?? null,
+          councilLaunchContextRefs: opts?.contextRefs ?? [],
+          councilLaunchGroupNote: opts?.groupNote ?? null,
+        }),
+      closeCouncilLaunchModal: () =>
+        set({
+          councilLaunchModalOpen: false,
+          councilLaunchGroupId: null,
+          councilLaunchContextRefs: [],
+          councilLaunchGroupNote: null,
+        }),
+      saveCouncilPreset: (preset) =>
+        set((state) => {
+          const exists = state.councilPresets.some((p) => p.id === preset.id);
+          return {
+            councilPresets: exists
+              ? state.councilPresets.map((p) => (p.id === preset.id ? preset : p))
+              : [...state.councilPresets, preset],
+          };
+        }),
+      deleteCouncilPreset: (presetId) =>
+        set((state) => {
+          const remaining = state.councilPresets.filter((p) => p.id !== presetId);
+          return {
+            councilPresets: remaining.length > 0 ? remaining : DEFAULT_COUNCIL_PRESETS,
+          };
+        }),
+      createCouncilRoom: (room) =>
+        set((state) => {
+          const nextGroups = room.groupId
+            ? state.groups.map((g) => {
+                if (g.id !== room.groupId) return g;
+                const keys = new Set(g.memberThreadKeys);
+                for (const seat of room.seats) keys.add(seat.threadKey);
+                return { ...g, memberThreadKeys: [...keys] };
+              })
+            : state.groups;
+          return {
+            councils: [room, ...state.councils.filter((c) => c.id !== room.id)],
+            groups: nextGroups,
+            activeSurface: { kind: "council", councilId: room.id },
+            councilLaunchModalOpen: false,
+            councilLaunchGroupId: null,
+            councilLaunchContextRefs: [],
+            councilLaunchGroupNote: null,
+          };
+        }),
+      updateCouncilRoom: (councilId, updater) =>
+        set((state) => ({
+          councils: state.councils.map((c) => (c.id === councilId ? updater(c) : c)),
+        })),
+      archiveCouncilRoom: (councilId, archived = true) =>
+        set((state) => ({
+          councils: state.councils.map((c) =>
+            c.id === councilId ? { ...c, archived, updatedAtMs: Date.now() } : c,
+          ),
+        })),
+      deleteCouncilRoom: (councilId) =>
+        set((state) => {
+          const next = state.councils.filter((c) => c.id !== councilId);
+          const nextSurface =
+            state.activeSurface.kind === "council" && state.activeSurface.councilId === councilId
+              ? ({ kind: "council", councilId: next.find((c) => !c.archived)?.id ?? null } satisfies CustomSurface)
+              : state.activeSurface;
+          return {
+            councils: next,
+            activeSurface: nextSurface,
+          };
         }),
       closeSurface: () => set({ activeSurface: { kind: "chat" } }),
       setReturnToCanvasAvailable: (returnToCanvasAvailable) => set({ returnToCanvasAvailable }),
@@ -847,6 +964,8 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             threadLinks: s.threadLinks,
             canvasSavedLenses: s.canvasSavedLenses,
             pinnedOverrides: s.pinnedOverrides,
+            councilPresets: s.councilPresets,
+            councils: s.councils,
           },
           null,
           2,
@@ -866,6 +985,12 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
               ? parsed.canvasSavedLenses
               : state.canvasSavedLenses,
             pinnedOverrides: parsed.pinnedOverrides ?? state.pinnedOverrides,
+            councilPresets: Array.isArray(parsed.councilPresets)
+              ? normalizeCouncilPresets(parsed.councilPresets)
+              : state.councilPresets,
+            councils: Array.isArray(parsed.councils)
+              ? normalizeCouncilRooms(parsed.councils)
+              : state.councils,
           }));
           return true;
         } catch {
@@ -929,6 +1054,8 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
               }))
             : currentState.canvasSavedLenses,
           threadLinks: Array.isArray(persisted.threadLinks) ? persisted.threadLinks : [],
+          councilPresets: normalizeCouncilPresets(persisted.councilPresets),
+          councils: normalizeCouncilRooms(persisted.councils),
         };
       },
       partialize: (state) => ({
@@ -954,6 +1081,8 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         canvasFilters: state.canvasFilters,
         canvasSavedLenses: state.canvasSavedLenses,
         canvasSyncSidebarFilters: state.canvasSyncSidebarFilters,
+        councilPresets: state.councilPresets,
+        councils: state.councils,
       }),
     },
   ),

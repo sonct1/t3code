@@ -12,6 +12,7 @@ import {
   MonitorIcon,
   NetworkIcon,
   Rows3Icon,
+  UsersIcon,
   XIcon,
 } from "lucide-react";
 
@@ -27,6 +28,8 @@ import {
   useTerminalUiStateStore,
 } from "../terminalUiStateStore";
 import "./glasshouse.css";
+import { CouncilLaunchModal } from "./CouncilLaunchModal";
+import { CouncilAutoRunner } from "./CustomCouncilView";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
 import { BottomBarSubscriptionQuotas } from "./SubscriptionQuotas";
@@ -68,6 +71,10 @@ export function CustomOuterShell() {
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
   const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
+  const openCouncil = useCustomWorkspaceStore((s) => s.openCouncil);
+  const councils = useCustomWorkspaceStore((s) => s.councils);
+  const councilLaunchModalOpen = useCustomWorkspaceStore((s) => s.councilLaunchModalOpen);
+  const closeCouncilLaunchModal = useCustomWorkspaceStore((s) => s.closeCouncilLaunchModal);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
@@ -159,6 +166,12 @@ export function CustomOuterShell() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (councilLaunchModalOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closeCouncilLaunchModal();
+          return;
+        }
         if (groupContextPickerOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -217,6 +230,13 @@ export function CustomOuterShell() {
         e.stopImmediatePropagation();
         if (activeSurface.kind === "canvas") closeSurface();
         else openCanvas();
+        return;
+      }
+      if (lower === "k" || code === "KeyK") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (activeSurface.kind === "council") closeSurface();
+        else openCouncil();
         return;
       }
       if (lower === "z" || code === "KeyZ") {
@@ -279,6 +299,8 @@ export function CustomOuterShell() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    councilLaunchModalOpen,
+    closeCouncilLaunchModal,
     groupContextPickerOpen,
     activeSurface,
     zenMode,
@@ -286,6 +308,7 @@ export function CustomOuterShell() {
     openHome,
     openFeed,
     openCanvas,
+    openCouncil,
     closeSurface,
     openGroupContextPicker,
     closeGroupContextPicker,
@@ -319,6 +342,8 @@ export function CustomOuterShell() {
   return (
     <>
       <GroupContextPickerModal />
+      <CouncilLaunchModal />
+      <CouncilAutoRunner />
 
       {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
       {!zenMode && activeSurface.kind === "chat" && returnToCanvasAvailable ? (
@@ -478,6 +503,34 @@ export function CustomOuterShell() {
             >
               <NetworkIcon className="size-3.5 sm:size-3" />
               Canvas
+            </button>
+
+            {/* Council button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "council" ? closeSurface() : openCouncil())}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
+                activeSurface.kind === "council"
+                  ? "bg-violet-500/20 text-violet-400"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              title="Advisory Council (Alt+K)"
+            >
+              <UsersIcon className="size-3.5 sm:size-3" />
+              Council
+              {councils.some((c) => {
+                if (c.archived || !c.activeCycleId) return false;
+                const cy = c.cycles.find((x) => x.id === c.activeCycleId);
+                return (
+                  cy?.phase === "opening" ||
+                  cy?.phase === "critique_1" ||
+                  cy?.phase === "critique_2" ||
+                  cy?.phase === "chairman"
+                );
+              }) ? (
+                <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              ) : null}
             </button>
 
             {/* Attach Group Context button */}

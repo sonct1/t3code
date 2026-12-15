@@ -136,7 +136,9 @@ export function useWorkspaceSync(): void {
         state.savedLenses !== prev.savedLenses ||
         state.feedSavedLenses !== prev.feedSavedLenses ||
         state.canvasSavedLenses !== prev.canvasSavedLenses ||
-        state.pinnedOverrides !== prev.pinnedOverrides;
+        state.pinnedOverrides !== prev.pinnedOverrides ||
+        state.councilPresets !== prev.councilPresets ||
+        state.councils !== prev.councils;
       if (!changed) return;
 
       const now = Date.now();

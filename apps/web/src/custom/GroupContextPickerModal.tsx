@@ -4,7 +4,15 @@ import { useLocation } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { CheckIcon, CopyIcon, LayersIcon, MonitorIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  LayersIcon,
+  MonitorIcon,
+  PlusIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
 
 import { dispatchCommandPalette } from "../commandPaletteStore";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
@@ -57,6 +65,7 @@ export function GroupContextPickerModal() {
   const isOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const preselectedGroupId = useCustomWorkspaceStore((s) => s.groupContextPickerGroupId);
   const closePicker = useCustomWorkspaceStore((s) => s.closeGroupContextPicker);
+  const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
   const activeSurface = useCustomWorkspaceStore((s) => s.activeSurface);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
@@ -341,6 +350,28 @@ export function GroupContextPickerModal() {
           </button>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!selectedGroup}
+              onClick={() => {
+                if (!selectedGroup) return;
+                closePicker();
+                openCouncilLaunchModal({
+                  groupId: selectedGroup.id,
+                  contextRefs: selectedThreads.map((t) => ({
+                    environmentId: t.environmentId,
+                    threadId: t.id,
+                    title: t.title,
+                  })),
+                  groupNote: includeNote ? (groupNotes[selectedGroup.id] ?? null) : null,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/15 px-2.5 py-1.5 text-[11.5px] font-medium text-violet-400 hover:bg-violet-500/25 disabled:opacity-50"
+              title="Convene an Advisory Council with this group and selected threads pre-attached"
+            >
+              <UsersIcon className="size-3.5" />
+              Council ({selectedThreads.length} ctx)
+            </button>
             {hasLiveComposer ? (
               <button
                 type="button"

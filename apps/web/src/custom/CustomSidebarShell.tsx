@@ -44,6 +44,7 @@ import {
   SlidersHorizontalIcon,
   SparklesIcon,
   UploadIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react";
 
@@ -76,6 +77,7 @@ import { SidebarMenu } from "../components/ui/sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { extractCouncilThreadKeys, formatCouncilPhaseLabel } from "./councilEngine";
 import { GroupIcon } from "./GroupIconBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { createInitialDemoEnvironments } from "./demoData";
@@ -215,6 +217,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     openFeed,
     openCanvas,
     openSpace,
+    openCouncil,
+    openCouncilLaunchModal,
+    councils,
     closeSurface,
     openGroupContextPicker,
     setPendingNewGroup,
@@ -591,21 +596,28 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     return true;
   };
 
+  const councilThreadKeys = useMemo(() => extractCouncilThreadKeys(councils), [councils]);
+  const activeCouncils = useMemo(() => councils.filter((c) => !c.archived), [councils]);
+
   const filteredThreads = useMemo(() => {
-    const directlyMatching = new Set(allThreads.filter(matchesFilter).map((t) => t.key));
+    const directlyMatching = new Set(
+      allThreads
+        .filter((t) => !councilThreadKeys.has(t.key) && matchesFilter(t))
+        .map((t) => t.key),
+    );
     // Keep parent visible if any child matches so nested hierarchy stays intact
     const visible = new Set(directlyMatching);
     for (const k of directlyMatching) {
       let cur = effectiveParentOf.get(k);
       while (cur) {
-        visible.add(cur);
+        if (!councilThreadKeys.has(cur)) visible.add(cur);
         cur = effectiveParentOf.get(cur);
       }
     }
     return allThreads
-      .filter((t) => visible.has(t.key))
+      .filter((t) => !councilThreadKeys.has(t.key) && visible.has(t.key))
       .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  }, [allThreads, filters, groupOfThread, threadLabels, labelById, groups, effectiveParentOf]);
+  }, [allThreads, councilThreadKeys, filters, groupOfThread, threadLabels, labelById, groups, effectiveParentOf]);
 
   const parentsWithWorkingChild = useMemo(() => {
     const s = new Set<string>();
@@ -1352,6 +1364,24 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
           <button
             type="button"
+            onClick={() => {
+              closeMobileIfOpen();
+              openCouncilLaunchModal();
+            }}
+            className={cn(
+              "inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
+              activeSurface.kind === "council"
+                ? "border-violet-500/50 bg-violet-500/15 text-violet-400"
+                : "border-violet-500/35 bg-violet-500/[0.07] text-violet-400 hover:bg-violet-500/15",
+            )}
+            title="Convene Advisory Council (Alt+K to view Councils)"
+          >
+            <UsersIcon className="size-3" />
+            Council
+          </button>
+
+          <button
+            type="button"
             onClick={() => setFiltersExpanded(!filtersExpanded)}
             className={cn(
               "relative inline-flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
@@ -1877,6 +1907,94 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
       {/* Main Scrollable Area */}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1.5 py-2">
+        {/* 0. COUNCILS (collapsible, shows active multi-model advisory councils) */}
+        {activeCouncils.length > 0 ? (
+          <section>
+            <div className="mb-1 flex items-center gap-1 px-2 py-0.5">
+              <button
+                type="button"
+                onClick={() => toggleSectionCollapsed("councils")}
+                className="flex flex-1 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-violet-400/90 hover:text-violet-300"
+              >
+                {collapsedSections["councils"] ? (
+                  <ChevronRightIcon className="size-3" />
+                ) : (
+                  <ChevronDownIcon className="size-3" />
+                )}
+                <UsersIcon className="size-2.5" />
+                <span>Councils</span>
+                <span className="ml-auto text-[10px] font-normal">{activeCouncils.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileIfOpen();
+                  openCouncilLaunchModal();
+                }}
+                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Launch new Council"
+              >
+                <PlusIcon className="size-3" />
+              </button>
+            </div>
+            {!collapsedSections["councils"] ? (
+              <div className="space-y-0.5">
+                {activeCouncils.map((room) => {
+                  const latestCycle =
+                    (room.activeCycleId
+                      ? room.cycles.find((c) => c.id === room.activeCycleId)
+                      : null) ?? room.cycles[room.cycles.length - 1];
+                  const isWorking =
+                    latestCycle?.phase === "opening" ||
+                    latestCycle?.phase === "critique_1" ||
+                    latestCycle?.phase === "critique_2" ||
+                    latestCycle?.phase === "chairman";
+                  const isActive =
+                    activeSurface.kind === "council" && activeSurface.councilId === room.id;
+                  return (
+                    <button
+                      key={room.id}
+                      type="button"
+                      onClick={() => {
+                        openCouncil(room.id);
+                        closeMobileIfOpen();
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors",
+                        isActive
+                          ? "bg-violet-500/15 text-foreground ring-1 ring-violet-500/35"
+                          : "text-foreground/85 hover:bg-accent/70 hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          isWorking ? "animate-pulse bg-emerald-400" : "bg-violet-400/80",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">{room.title}</span>
+                      <span className="flex shrink-0 items-center -space-x-1">
+                        {room.seats.slice(0, 4).map((s) => (
+                          <span
+                            key={s.seatId}
+                            className="size-2 rounded-full ring-1 ring-background"
+                            style={{ backgroundColor: s.color }}
+                          />
+                        ))}
+                      </span>
+                      {latestCycle ? (
+                        <span className="shrink-0 text-[9.5px] text-muted-foreground">
+                          {formatCouncilPhaseLabel(latestCycle.phase)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* 1. PINNED (collapsible, remembers state) */}
         {pinnedThreads.length > 0 ? (
           <section>

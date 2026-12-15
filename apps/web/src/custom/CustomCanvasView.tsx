@@ -59,6 +59,7 @@ import {
   TerminalIcon,
   Trash2Icon,
   Unlink2Icon,
+  UsersIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -251,6 +252,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   const togglePinOverride = useCustomWorkspaceStore((s) => s.togglePinOverride);
   const cycleDemoThreadStatus = useCustomWorkspaceStore((s) => s.cycleDemoThreadStatus);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const openCouncilLaunchModal = useCustomWorkspaceStore((s) => s.openCouncilLaunchModal);
   const setReturnToCanvasAvailable = useCustomWorkspaceStore((s) => s.setReturnToCanvasAvailable);
   const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
@@ -3969,7 +3971,18 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   ))
                 )}
               </div>
-              <div className="mt-2 border-t border-border/60 pt-1.5">
+              <div className="mt-2 space-y-1 border-t border-border/60 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewThreadMenuOpen(false);
+                    openCouncilLaunchModal({ groupId: newThreadGroupId || null });
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium text-violet-400 hover:bg-violet-500/15"
+                >
+                  <UsersIcon className="size-3.5" />
+                  <span>New Advisory Council…</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
