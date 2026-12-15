@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
+  CANVAS_MOBILE_MIN_ZOOM,
   CARD_H,
   CARD_W,
   FRAME_GAP_X,
@@ -9,6 +10,7 @@ import {
   FRAME_PAD_TOP,
   FRAME_PAD_X,
   ISLAND_GAP_X,
+  applyCanvasPinchCamera,
   applyCanvasWheelCamera,
   computeCanvasLayout,
   rectsIntersect,
@@ -379,5 +381,72 @@ describe("dynamic districts / islands layout", () => {
     expect(resolved[0]).toEqual(rects[0]);
     // Neighbor was pushed cleanly outside with at least 60px gap
     expect(rectsIntersect(resolved[0]!, resolved[1]!)).toBe(false);
+  });
+});
+
+describe("applyCanvasPinchCamera", () => {
+  it("zooms around the pinch midpoint while simultaneously panning smoothly", () => {
+    const start: CanvasCamera = { x: 40, y: 80, zoom: 1 };
+    const worldBeforeX = (200 - start.x) / start.zoom;
+    const worldBeforeY = (300 - start.y) / start.zoom;
+
+    const next = applyCanvasPinchCamera(start, {
+      prevMidX: 200,
+      prevMidY: 300,
+      nextMidX: 230,
+      nextMidY: 280,
+      prevDistance: 100,
+      nextDistance: 150,
+    });
+
+    expect(next.zoom).toBeCloseTo(1.5, 6);
+    // The world coordinate previously under (200, 300) is now anchored under (230, 280)
+    expect((230 - next.x) / next.zoom).toBeCloseTo(worldBeforeX, 6);
+    expect((280 - next.y) / next.zoom).toBeCloseTo(worldBeforeY, 6);
+  });
+
+  it("clamps pinch zoom within mobile min and max bounds", () => {
+    const zoomedOut = applyCanvasPinchCamera(
+      { x: 0, y: 0, zoom: 0.3 },
+      {
+        prevMidX: 180,
+        prevMidY: 240,
+        nextMidX: 180,
+        nextMidY: 240,
+        prevDistance: 200,
+        nextDistance: 40,
+      },
+    );
+    expect(zoomedOut.zoom).toBe(CANVAS_MOBILE_MIN_ZOOM);
+
+    const zoomedIn = applyCanvasPinchCamera(
+      { x: 0, y: 0, zoom: 1.8 },
+      {
+        prevMidX: 180,
+        prevMidY: 240,
+        nextMidX: 180,
+        nextMidY: 240,
+        prevDistance: 100,
+        nextDistance: 260,
+      },
+    );
+    expect(zoomedIn.zoom).toBe(CANVAS_MAX_ZOOM);
+  });
+
+  it("pans without zooming when finger distance is tiny (< 8px)", () => {
+    const next = applyCanvasPinchCamera(
+      { x: 50, y: 60, zoom: 0.8 },
+      {
+        prevMidX: 100,
+        prevMidY: 120,
+        nextMidX: 135,
+        nextMidY: 145,
+        prevDistance: 4,
+        nextDistance: 20,
+      },
+    );
+    expect(next.zoom).toBe(0.8);
+    expect(next.x).toBeCloseTo(85, 6);
+    expect(next.y).toBeCloseTo(85, 6);
   });
 });

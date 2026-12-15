@@ -1536,7 +1536,51 @@ export interface CanvasWheelInput {
 }
 
 export const CANVAS_MIN_ZOOM = 0.28;
+export const CANVAS_MOBILE_MIN_ZOOM = 0.2;
 export const CANVAS_MAX_ZOOM = 2.2;
+
+export interface CanvasPinchInput {
+  /** Previous midpoint X relative to stage left edge (px). */
+  prevMidX: number;
+  /** Previous midpoint Y relative to stage top edge (px). */
+  prevMidY: number;
+  /** Current midpoint X relative to stage left edge (px). */
+  nextMidX: number;
+  /** Current midpoint Y relative to stage top edge (px). */
+  nextMidY: number;
+  /** Previous Euclidean distance between the two touch pointers (px). */
+  prevDistance: number;
+  /** Current Euclidean distance between the two touch pointers (px). */
+  nextDistance: number;
+  minZoom?: number;
+  maxZoom?: number;
+}
+
+/**
+ * Computes the next canvas camera state for a two-finger touch pinch + pan gesture:
+ * - Scales zoom proportionally to finger distance change, clamped to [minZoom, maxZoom].
+ * - Keeps the world point under the previous midpoint locked under the new midpoint so
+ *   simultaneous pinch-to-zoom and two-finger panning feel natively anchored.
+ */
+export function applyCanvasPinchCamera(
+  prev: CanvasCamera,
+  input: CanvasPinchInput,
+): CanvasCamera {
+  const minZoom = input.minZoom ?? CANVAS_MOBILE_MIN_ZOOM;
+  const maxZoom = input.maxZoom ?? CANVAS_MAX_ZOOM;
+  const worldX = (input.prevMidX - prev.x) / prev.zoom;
+  const worldY = (input.prevMidY - prev.y) / prev.zoom;
+
+  const canScale = input.prevDistance >= 8 && input.nextDistance >= 8;
+  const rawZoom = canScale ? prev.zoom * (input.nextDistance / input.prevDistance) : prev.zoom;
+  const nextZoom = Math.max(minZoom, Math.min(maxZoom, rawZoom));
+
+  return {
+    zoom: nextZoom,
+    x: input.nextMidX - worldX * nextZoom,
+    y: input.nextMidY - worldY * nextZoom,
+  };
+}
 
 /**
  * Computes the next canvas camera state for a wheel/trackpad gesture:

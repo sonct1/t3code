@@ -33,11 +33,14 @@ import {
   LayersIcon,
   LayoutGridIcon,
   Link2Icon,
+  ListIcon,
   MailOpenIcon,
   MapIcon,
   Maximize2Icon,
   MinusIcon,
   MonitorIcon,
+  MoreHorizontalIcon,
+  MoveIcon,
   PaletteIcon,
   PanelTopIcon,
   PencilIcon,
@@ -47,6 +50,7 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   SmartphoneIcon,
   SparklesIcon,
   StickyNoteIcon,
@@ -61,6 +65,7 @@ import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../components/Sidebar";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
@@ -84,6 +89,9 @@ import {
   type CanvasStickyNote,
   type CanvasTerminalTile,
   type CanvasWebPreview,
+  CANVAS_MAX_ZOOM,
+  CANVAS_MIN_ZOOM,
+  CANVAS_MOBILE_MIN_ZOOM,
   CARD_H,
   CARD_W,
   FRAME_PAD_TOP,
@@ -93,6 +101,7 @@ import {
   type Rect,
   type SnapGuide,
   type SpatialDirection,
+  applyCanvasPinchCamera,
   applyCanvasWheelCamera,
   buildJumpHintMap,
   computeCanvasLayout,
@@ -114,6 +123,7 @@ import {
   CanvasShelfChipPreview,
   CanvasUsagePopover,
 } from "./CanvasOverlays";
+import { CanvasBottomSheet, CanvasMobileOutlineView } from "./CanvasMobileUI";
 import {
   CanvasCardContextBadge,
   CanvasPinnedPanelCard,
@@ -263,6 +273,15 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
 
   const [persisted, setPersisted] = useState<CanvasPersistedState>(() => loadCanvasState());
+  const isMobile = useMediaQuery("max-md");
+  const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
+  const isTouchUi = isMobile || isCoarsePointer;
+  const [mobileView, setMobileView] = useState<"map" | "list">("map");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<
+    null | "create" | "more" | "districts" | "shelf"
+  >(null);
+  const [mobileTouchDragMode, setMobileTouchDragMode] = useState(false);
   const [liveOnly, setLiveOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [newLensName, setNewLensName] = useState("");
@@ -728,14 +747,16 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     const vw = el.clientWidth;
     const vh = el.clientHeight;
     if (vw <= 0 || vh <= 0) return;
-    const pad = 72;
+    const pad = isMobile ? 24 : 72;
     const bw = layout.bounds.w + pad * 2;
     const bh = layout.bounds.h + pad * 2;
-    const zoom = Math.max(0.35, Math.min(1.05, Math.min(vw / bw, vh / bh)));
+    const minFitZoom = isMobile ? CANVAS_MOBILE_MIN_ZOOM : 0.35;
+    const maxFitZoom = isMobile ? 1.0 : 1.05;
+    const zoom = Math.max(minFitZoom, Math.min(maxFitZoom, Math.min(vw / bw, vh / bh)));
     const x = (vw - layout.bounds.w * zoom) / 2 - layout.bounds.x * zoom;
     const y = (vh - layout.bounds.h * zoom) / 2 - layout.bounds.y * zoom;
     setCamera({ x, y, zoom });
-  }, [layout.bounds]);
+  }, [layout.bounds, isMobile]);
 
   useEffect(() => {
     if (hasAutoFittedRef.current || layout.nodes.length === 0) return;
@@ -760,22 +781,25 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [layout.nodeByKey],
   );
 
-  const focusFrame = useCallback((frame: CanvasFrame) => {
-    const el = stageRef.current;
-    if (!el) return;
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    if (vw <= 0 || vh <= 0) return;
-    const pad = 64;
-    const zoom = Math.max(
-      0.42,
-      Math.min(1.12, Math.min(vw / (frame.rect.w + pad * 2), vh / (frame.rect.h + pad * 2))),
-    );
-    const x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
-    const y = (vh - frame.rect.h * zoom) / 2 - frame.rect.y * zoom;
-    setCamera({ x, y, zoom });
-    if (frame.threadKeys[0]) setFocusedKey(frame.threadKeys[0]);
-  }, []);
+  const focusFrame = useCallback(
+    (frame: CanvasFrame) => {
+      const el = stageRef.current;
+      if (!el) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      const pad = isMobile ? 16 : 64;
+      const zoom = Math.max(
+        isMobile ? 0.36 : 0.42,
+        Math.min(1.12, Math.min(vw / (frame.rect.w + pad * 2), vh / (frame.rect.h + pad * 2))),
+      );
+      const x = (vw - frame.rect.w * zoom) / 2 - frame.rect.x * zoom;
+      const y = (vh - frame.rect.h * zoom) / 2 - frame.rect.y * zoom;
+      setCamera({ x, y, zoom });
+      if (frame.threadKeys[0]) setFocusedKey(frame.threadKeys[0]);
+    },
+    [isMobile],
+  );
 
   const togglePinQuotasTile = useCallback(
     (worldPt?: Point) => {
@@ -1443,10 +1467,39 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   );
 
   const lastNodeDragEndedAtRef = useRef(0);
+  const lastTouchPanEndedAtRef = useRef(0);
+  const lastLongPressAtRef = useRef(0);
+  const touchPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{ midX: number; midY: number; dist: number } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapEmptyRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
 
-  // Panning, marquee box selection, multi-card drag-and-drop across frames, & wheel zooming
+  const clearTouchLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }, []);
+
+  useEffect(() => () => clearTouchLongPress(), [clearTouchLongPress]);
+
+  // Panning, marquee box selection, multi-card drag-and-drop across frames, & wheel/touch zooming
   const dragRef = useRef<
-    | { kind: "pan"; startX: number; startY: number; origX: number; origY: number }
+    | {
+        kind: "pan";
+        startX: number;
+        startY: number;
+        origX: number;
+        origY: number;
+        moved?: boolean;
+        isTouch?: boolean;
+        startedOnCardOrFrame?: boolean;
+        captured?: boolean;
+      }
     | {
         kind: "marquee";
         startWorldX: number;
@@ -1596,10 +1649,133 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     [camera],
   );
 
+  const scheduleTouchLongPress = (
+    clientX: number,
+    clientY: number,
+    kind: "canvas" | "card" | "frame",
+    extra?: { threadKey?: string; frameId?: string },
+  ) => {
+    clearTouchLongPress();
+    longPressOriginRef.current = { x: clientX, y: clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      if (pinchStateRef.current || touchPointersRef.current.size > 1) return;
+      const el = stageRef.current;
+      const rect = el?.getBoundingClientRect();
+      const cam = cameraRef.current;
+      const worldPoint: Point = rect
+        ? {
+            x: (clientX - rect.left - cam.x) / cam.zoom,
+            y: (clientY - rect.top - cam.y) / cam.zoom,
+          }
+        : { x: 120, y: 120 };
+      dragRef.current = null;
+      lastLongPressAtRef.current = Date.now();
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(12);
+      }
+      setPlusMenu(null);
+      setCtxProjectFilter("");
+      setCtxTerminalEnvId(null);
+      setContextMenu({
+        clientX,
+        clientY,
+        worldPoint,
+        kind,
+        ...(extra?.threadKey ? { threadKey: extra.threadKey } : {}),
+        ...(extra?.frameId ? { frameId: extra.frameId } : {}),
+      });
+    }, 420);
+  };
+
+  const computeTouchPinchMetrics = (el: HTMLDivElement) => {
+    const pts = [...touchPointersRef.current.values()];
+    if (pts.length < 2) return null;
+    const p0 = pts[0]!;
+    const p1 = pts[1]!;
+    const rect = el.getBoundingClientRect();
+    return {
+      midX: (p0.x + p1.x) / 2 - rect.left,
+      midY: (p0.y + p1.y) / 2 - rect.top,
+      dist: Math.hypot(p1.x - p0.x, p1.y - p0.y),
+    };
+  };
+
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    const isTouch = e.pointerType === "touch";
+    if (!isTouch && e.button !== 0) return;
     const target = e.target as HTMLElement;
     const forcePan = spaceHeldRef.current;
+
+    if (isTouch) {
+      // Never intercept touch events inside interactive form inputs, buttons, terminals, or iframes
+      if (target.closest("button, input, textarea, select, a, .xterm, iframe, [data-canvas-scroll]")) {
+        return;
+      }
+      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Two fingers down -> immediate smooth pinch-to-zoom + 2-finger pan from anywhere on stage
+      if (touchPointersRef.current.size >= 2) {
+        clearTouchLongPress();
+        dragRef.current = null;
+        liveDragPositionsRef.current = {};
+        setLiveDragPositions({});
+        setSnapGuides([]);
+        setDraggingThreadKeys([]);
+        setHoverDropFrameId(null);
+        setHoverNewGroupDrop(false);
+        setMarqueeWorldRect(null);
+        pinchStateRef.current = computeTouchPinchMetrics(e.currentTarget);
+        setPlusMenu(null);
+        setContextMenu(null);
+        setMobileSheet(null);
+        return;
+      }
+
+      const cardEl = target.closest("[data-canvas-card]") as HTMLElement | null;
+      const frameEl = target.closest("[data-canvas-frame]") as HTMLElement | null;
+      const onInteractiveOther =
+        Boolean(target.closest("[data-canvas-interactive]")) && !cardEl && !frameEl;
+      if (onInteractiveOther) {
+        touchPointersRef.current.delete(e.pointerId);
+        return;
+      }
+
+      setPlusMenu(null);
+      setContextMenu(null);
+      setSelectedEdgeId(null);
+      setMachinesOpen(false);
+      setUsageOpen(false);
+      setArrangeOpen(false);
+      setNewThreadMenuOpen(false);
+      setMoveSelectionDropdownOpen(false);
+      setMobileSheet(null);
+      setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
+
+      const cardKey = cardEl?.getAttribute("data-canvas-card") ?? undefined;
+      const frameId = frameEl?.getAttribute("data-canvas-frame") ?? undefined;
+      if (cardKey) {
+        scheduleTouchLongPress(e.clientX, e.clientY, "card", { threadKey: cardKey });
+      } else if (frameId) {
+        scheduleTouchLongPress(e.clientX, e.clientY, "frame", { frameId });
+      } else {
+        scheduleTouchLongPress(e.clientX, e.clientY, "canvas");
+      }
+
+      dragRef.current = {
+        kind: "pan",
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: camera.x,
+        origY: camera.y,
+        moved: false,
+        isTouch: true,
+        startedOnCardOrFrame: Boolean(cardKey || frameId),
+        captured: false,
+      };
+      return;
+    }
+
     if (!forcePan && target.closest("[data-canvas-interactive]")) return;
     if (forcePan && target.closest("input, textarea, select")) return;
     setPlusMenu(null);
@@ -1610,6 +1786,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     setArrangeOpen(false);
     setNewThreadMenuOpen(false);
     setMoveSelectionDropdownOpen(false);
+    setMobileSheet(null);
     setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
 
     // Hold Space + drag ALWAYS pans from anywhere (Figma-style)
@@ -1655,9 +1832,54 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   };
 
   const onStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" && touchPointersRef.current.has(e.pointerId)) {
+      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (longPressOriginRef.current) {
+        const dist = Math.hypot(
+          e.clientX - longPressOriginRef.current.x,
+          e.clientY - longPressOriginRef.current.y,
+        );
+        if (dist >= 10) clearTouchLongPress();
+      }
+      if (touchPointersRef.current.size >= 2) {
+        const nextMetrics = computeTouchPinchMetrics(e.currentTarget);
+        const prevMetrics = pinchStateRef.current;
+        if (nextMetrics && prevMetrics) {
+          setCamera((prev) =>
+            applyCanvasPinchCamera(prev, {
+              prevMidX: prevMetrics.midX,
+              prevMidY: prevMetrics.midY,
+              nextMidX: nextMetrics.midX,
+              nextMidY: nextMetrics.midY,
+              prevDistance: prevMetrics.dist,
+              nextDistance: nextMetrics.dist,
+              minZoom: isMobile ? CANVAS_MOBILE_MIN_ZOOM : CANVAS_MIN_ZOOM,
+              maxZoom: CANVAS_MAX_ZOOM,
+            }),
+          );
+        }
+        pinchStateRef.current = nextMetrics;
+        return;
+      }
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.kind === "pan") {
+      const moveDist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+      if (drag.isTouch && !drag.moved) {
+        if (moveDist < 8) return;
+        drag.moved = true;
+        clearTouchLongPress();
+        if (!drag.captured) {
+          drag.captured = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Pointer may already be released on rapid touch flick
+          }
+        }
+      }
       setCamera((prev) => ({
         ...prev,
         x: drag.origX + (e.clientX - drag.startX),
@@ -1961,12 +2183,79 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   };
 
   const onStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    clearTouchLongPress();
+    if (e.pointerType === "touch") {
+      touchPointersRef.current.delete(e.pointerId);
+      if (pinchStateRef.current) {
+        if (touchPointersRef.current.size >= 2) {
+          pinchStateRef.current = computeTouchPinchMetrics(e.currentTarget);
+          return;
+        }
+        pinchStateRef.current = null;
+        lastTouchPanEndedAtRef.current = Date.now();
+        // Smooth 2->1 finger handoff: continue panning from the remaining finger with zero jump
+        if (touchPointersRef.current.size === 1) {
+          const remaining = [...touchPointersRef.current.values()][0]!;
+          dragRef.current = {
+            kind: "pan",
+            startX: remaining.x,
+            startY: remaining.y,
+            origX: cameraRef.current.x,
+            origY: cameraRef.current.y,
+            moved: true,
+            isTouch: true,
+            startedOnCardOrFrame: false,
+            captured: false,
+          };
+          return;
+        }
+      }
+    }
+
     const drag = dragRef.current;
     dragRef.current = null;
     if (activePreviewDragId !== null) setActivePreviewDragId(null);
     if (drag && drag.kind !== "node" && drag.kind !== "pan") setSnapGuides([]);
     if (drag && e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (drag?.kind === "pan" && drag.isTouch) {
+      if (drag.moved) {
+        lastTouchPanEndedAtRef.current = Date.now();
+        return;
+      }
+      // Double-tap empty background on touch toggles Fit <-> 100% zoom centered on tap
+      if (!drag.startedOnCardOrFrame && e.type === "pointerup") {
+        const now = Date.now();
+        const prevTap = lastTapEmptyRef.current;
+        if (
+          prevTap &&
+          now - prevTap.time < 320 &&
+          Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 32
+        ) {
+          lastTapEmptyRef.current = null;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const tapX = e.clientX - rect.left;
+          const tapY = e.clientY - rect.top;
+          if (cameraRef.current.zoom < 0.85) {
+            setCamera((prev) => {
+              const targetZoom = 1;
+              const scale = targetZoom / prev.zoom;
+              return {
+                zoom: targetZoom,
+                x: tapX - (tapX - prev.x) * scale,
+                y: tapY - (tapY - prev.y) * scale,
+              };
+            });
+          } else {
+            fitView();
+          }
+        } else {
+          lastTapEmptyRef.current = { time: now, x: e.clientX, y: e.clientY };
+        }
+      }
+      return;
     }
 
     if (drag?.kind === "marquee") {
@@ -2207,6 +2496,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           usageOpen ||
           arrangeOpen ||
           kbdHelpOpen ||
+          mobileSheet ||
           moveSelectionDropdownOpen ||
           (gitDiffState && !gitDiffState.pinned)
         ) {
@@ -2217,6 +2507,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           setUsageOpen(false);
           setArrangeOpen(false);
           setKbdHelpOpen(false);
+          setMobileSheet(null);
           setMoveSelectionDropdownOpen(false);
           setGitDiffState((prev) => (prev && !prev.pinned ? null : prev));
           return;
@@ -2471,6 +2762,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     arrangeOpen,
     gitDiffState,
     kbdHelpOpen,
+    mobileSheet,
     moveSelectionDropdownOpen,
     quickView,
     selectedKeys,
@@ -2618,10 +2910,403 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     setCanvasFilter(key, value);
   };
 
+  const tidyCanvasLayout = () => {
+    updatePersisted((prev) => ({
+      ...prev,
+      pinnedSpots: {
+        ...prev.pinnedSpots,
+        [prev.mode]: {},
+      },
+      framePositions: {
+        ...prev.framePositions,
+        [prev.mode]: {},
+      },
+      frameSizes: {
+        ...prev.frameSizes,
+        [prev.mode]: {},
+      },
+    }));
+    hasAutoFittedRef.current = false;
+    flash("Tidied canvas & districts");
+    window.requestAnimationFrame(() => fitView());
+  };
+
+  const openActionSheetAtCenter = (
+    kind: "canvas" | "card" | "frame",
+    extra?: { threadKey?: string; frameId?: string },
+  ) => {
+    const el = stageRef.current;
+    const worldPoint: Point = el
+      ? {
+          x: (el.clientWidth / 2 - camera.x) / camera.zoom,
+          y: (el.clientHeight / 2 - camera.y) / camera.zoom,
+        }
+      : { x: 120, y: 120 };
+    setPlusMenu(null);
+    setMobileSheet(null);
+    setCtxProjectFilter("");
+    setCtxTerminalEnvId(null);
+    setContextMenu({
+      clientX: typeof window !== "undefined" ? Math.round(window.innerWidth / 2) : 200,
+      clientY: typeof window !== "undefined" ? Math.round(window.innerHeight / 2) : 200,
+      worldPoint,
+      kind,
+      ...(extra?.threadKey ? { threadKey: extra.threadKey } : {}),
+      ...(extra?.frameId ? { frameId: extra.frameId } : {}),
+    });
+  };
+
+  const activeDistrictFrame = useMemo(() => {
+    if (layout.frames.length === 0) return null;
+    const vw = stageSize.w || (typeof window !== "undefined" ? window.innerWidth : 390);
+    const vh = stageSize.h || (typeof window !== "undefined" ? window.innerHeight : 640);
+    const cx = (-camera.x + vw / 2) / camera.zoom;
+    const cy = (-camera.y + vh / 2) / camera.zoom;
+    return (
+      layout.frames.find(
+        (f) => cx >= f.rect.x && cx <= f.rect.x + f.rect.w && cy >= f.rect.y && cy <= f.rect.y + f.rect.h,
+      ) ?? null
+    );
+  }, [layout.frames, stageSize.w, stageSize.h, camera]);
+
+  const canvasModeLabel =
+    persisted.mode === "groups"
+      ? "Groups"
+      : persisted.mode === "projects"
+        ? "Projects"
+        : persisted.mode === "machines"
+          ? "Machines"
+          : persisted.mode === "status"
+            ? "Status"
+            : persisted.mode === "labels"
+              ? "Labels"
+              : "Canvas";
+
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground select-none">
-      {/* Top Floating Toolbar */}
-      <header className="relative z-30 flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-sidebar/90 px-3 py-2 backdrop-blur">
+      {/* Top Floating Toolbar (Mobile 2-row compact chrome vs Desktop full bar) */}
+      {isMobile ? (
+        <header className="relative z-30 flex flex-col border-b border-border/50 bg-sidebar/95 backdrop-blur">
+          {/* Mobile Row 1: Primary navigation, Map/List switch, Search, Filters, +, More */}
+          {mobileSearchOpen ? (
+            <div className="flex h-11 items-center gap-2 px-2.5">
+              <div className="relative flex flex-1 items-center">
+                <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={activeFilters.query}
+                  onChange={(e) => editCanvasFilter("query", e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && layout.nodes[0]) {
+                      e.preventDefault();
+                      setFocusedKey(layout.nodes[0].thread.key);
+                      if (mobileView === "map") centerOnNode(layout.nodes[0].thread.key);
+                      e.currentTarget.blur();
+                    } else if (e.key === "Escape") {
+                      e.stopPropagation();
+                      editCanvasFilter("query", "");
+                      setMobileSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Find thread, project, machine…"
+                  autoFocus
+                  className="h-8 w-full rounded-full border border-border/70 bg-background/90 pl-8 pr-8 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
+                />
+                {activeFilters.query ? (
+                  <button
+                    type="button"
+                    onClick={() => editCanvasFilter("query", "")}
+                    className="absolute right-2.5 inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                    aria-label="Clear search"
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                {layout.nodes.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                className="shrink-0 rounded-full px-2 py-1 text-[11.5px] font-medium text-muted-foreground active:bg-accent"
+              >
+                Done
+              </button>
+            </div>
+          ) : (
+            <div className="flex h-11 items-center justify-between gap-1.5 px-2.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={closeSurface}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 text-[11.5px] font-medium text-foreground/90 active:bg-accent"
+                  aria-label="Back to Chat"
+                >
+                  <ArrowLeftIcon className="size-3.5" />
+                </button>
+
+                {/* Mobile Map vs List Outline segmented toggle */}
+                <div className="inline-flex items-center rounded-full border border-border/60 bg-background/70 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileView("map");
+                      window.requestAnimationFrame(() => {
+                        if (!hasAutoFittedRef.current) fitView();
+                      });
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                      mobileView === "map"
+                        ? "bg-foreground/14 text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <MapIcon className="size-3" />
+                    Map
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileView("list")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                      mobileView === "list"
+                        ? "bg-foreground/14 text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <ListIcon className="size-3" />
+                    List
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSearchOpen(true);
+                    setMobileSheet(null);
+                  }}
+                  className={cn(
+                    "relative inline-flex size-8 items-center justify-center rounded-full border transition-colors",
+                    activeFilters.query
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                  )}
+                  aria-label="Search canvas"
+                >
+                  <SearchIcon className="size-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheet(null);
+                    setArrangeOpen(false);
+                    setMachinesOpen(false);
+                    setUsageOpen(false);
+                    setNewThreadMenuOpen(false);
+                    setFiltersOpen((v) => !v);
+                  }}
+                  className={cn(
+                    "relative inline-flex h-8 items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition-colors",
+                    filtersOpen || activeFilterCount > 0
+                      ? "border-primary/60 bg-primary/15 text-foreground"
+                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                  )}
+                  aria-label="Open filters"
+                >
+                  <FilterIcon className="size-3.5" />
+                  {activeFilterCount > 0 ? (
+                    <span className="rounded-full bg-primary/25 px-1 text-[9.5px] font-semibold text-primary">
+                      {activeFilterCount}
+                    </span>
+                  ) : null}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiltersOpen(false);
+                    setArrangeOpen(false);
+                    setMachinesOpen(false);
+                    setUsageOpen(false);
+                    setNewThreadMenuOpen(false);
+                    setMobileSheet((cur) => (cur === "create" ? null : "create"));
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-[11.5px] font-semibold text-primary-foreground shadow-xs active:opacity-90"
+                  aria-label="Create on canvas"
+                >
+                  <PlusIcon className="size-3.5" />
+                  <span>New</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFiltersOpen(false);
+                    setArrangeOpen(false);
+                    setMachinesOpen(false);
+                    setUsageOpen(false);
+                    setNewThreadMenuOpen(false);
+                    setMobileSheet((cur) => (cur === "more" ? null : "more"));
+                  }}
+                  className={cn(
+                    "relative inline-flex size-8 items-center justify-center rounded-full border transition-colors",
+                    mobileSheet === "more"
+                      ? "border-primary/60 bg-primary/15 text-foreground"
+                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                  )}
+                  aria-label="Canvas tools and settings"
+                >
+                  <MoreHorizontalIcon className="size-4" />
+                  {quotaBottleneck &&
+                  (quotaBottleneck.severity === "locked" ||
+                    quotaBottleneck.severity === "low" ||
+                    quotaBottleneck.severity === "overPace") ? (
+                    <span
+                      className={cn(
+                        "absolute right-1 top-1 size-2 rounded-full",
+                        quotaBottleneck.severity === "locked" ? "bg-rose-400" : "bg-amber-400",
+                      )}
+                    />
+                  ) : null}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Row 2: Single-line horizontally scrollable quick chip rail */}
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto px-2.5 pb-2 pt-0.5 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {/* Live / Time quick presets */}
+            <div className="inline-flex shrink-0 items-center rounded-full border border-border/60 bg-background/60 p-0.5">
+              <button
+                type="button"
+                onClick={() => setLiveOnly((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors",
+                  liveOnly ? "bg-foreground/14 text-foreground" : "text-muted-foreground",
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    workingCount > 0 ? "bg-emerald-400" : "bg-muted-foreground/50",
+                  )}
+                />
+                Live
+              </button>
+              {(["24h", "7d", "all"] as const).map((tw) => (
+                <button
+                  key={tw}
+                  type="button"
+                  onClick={() => {
+                    setLiveOnly(false);
+                    if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+                    setCanvasFilter("timeWindow", tw);
+                  }}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-medium transition-colors",
+                    !liveOnly && activeFilters.timeWindow === tw
+                      ? "bg-foreground/14 text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {tw === "all" ? "All" : tw}
+                </button>
+              ))}
+            </div>
+
+            {needsInputThreads.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const first = needsInputThreads[0];
+                  if (first) {
+                    setFocusedKey(first.key);
+                    if (mobileView === "map") centerOnNode(first.key);
+                    openThreadInQuickView(first);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-amber-400"
+              >
+                {needsInputThreads.length} needs input
+              </button>
+            ) : null}
+
+            {/* Grouping & Arrange chip */}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                setFiltersOpen(false);
+                setMachinesOpen(false);
+                setUsageOpen(false);
+                setNewThreadMenuOpen(false);
+                setArrangeOpen((v) => !v);
+              }}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
+                arrangeOpen
+                  ? "border-primary/60 bg-primary/15 text-foreground"
+                  : "border-border/60 bg-background/60 text-muted-foreground",
+              )}
+            >
+              <SlidersHorizontalIcon className="size-3" />
+              <span>{canvasModeLabel}</span>
+              <ChevronDownIcon className="size-3 opacity-70" />
+            </button>
+
+            {/* Compact / Islands quick pill */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextSpread = persisted.mapSpread === "islands" ? "compact" : "islands";
+                updatePersisted((prev) => ({ ...prev, mapSpread: nextSpread }));
+                hasAutoFittedRef.current = false;
+                window.requestAnimationFrame(() => fitView());
+                flash(nextSpread === "islands" ? "Islands mode" : "Compact mode");
+              }}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
+                persisted.mapSpread === "islands"
+                  ? "border-primary/55 bg-primary/15 text-primary"
+                  : "border-border/60 bg-background/60 text-muted-foreground",
+              )}
+            >
+              {persisted.mapSpread === "islands" ? "Islands" : "Compact"}
+            </button>
+
+            {mobileTouchDragMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileTouchDragMode(false);
+                  flash("Pan mode — swipe anywhere to pan");
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/60 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-sky-300"
+              >
+                <MoveIcon className="size-3" />
+                Move ON ×
+              </button>
+            ) : null}
+
+            {timeChipLabel ? (
+              <span className="inline-flex shrink-0 items-center rounded-full border border-border/60 bg-background/60 px-2 py-1 font-mono text-[10px] text-muted-foreground">
+                {timeChipLabel}
+              </span>
+            ) : null}
+
+            <span className="shrink-0 pl-0.5 text-[10.5px] text-muted-foreground/80">
+              {layout.nodes.length} cards
+            </span>
+          </div>
+        </header>
+      ) : (
+        <header className="relative z-30 flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-sidebar/90 px-3 py-2 backdrop-blur">
         <button
           type="button"
           onClick={closeSurface}
@@ -3314,19 +3999,26 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           ) : null}
         </div>
       </header>
+      )}
 
-      {/* Collapsible Full Sidebar-Parity Filter Drawer */}
+      {/* Collapsible Full Sidebar-Parity Filter Drawer (Inline on desktop, Bottom Sheet on mobile) */}
       {filtersOpen ? (
-        <div
-          data-canvas-interactive
-          onPointerDown={() => {
-            if (arrangeOpen) setArrangeOpen(false);
-            if (machinesOpen) setMachinesOpen(false);
-            if (usageOpen) setUsageOpen(false);
-            if (newThreadMenuOpen) setNewThreadMenuOpen(false);
-          }}
-          className="relative z-20 shrink-0 space-y-2 border-b border-border bg-secondary/35 px-3.5 py-2.5 text-[11px] backdrop-blur"
-        >
+        (() => {
+          const filterBody = (
+            <div
+              data-canvas-interactive
+              onPointerDown={() => {
+                if (arrangeOpen) setArrangeOpen(false);
+                if (machinesOpen) setMachinesOpen(false);
+                if (usageOpen) setUsageOpen(false);
+                if (newThreadMenuOpen) setNewThreadMenuOpen(false);
+              }}
+              className={cn(
+                "space-y-2.5 text-[11px]",
+                !isMobile &&
+                  "relative z-20 shrink-0 space-y-2 border-b border-border bg-secondary/35 px-3.5 py-2.5 backdrop-blur",
+              )}
+            >
           {canvasSyncSidebarFilters ? (
             <div className="flex items-center justify-between rounded-md border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[10.5px] text-sky-300">
               <span>
@@ -3547,25 +4239,54 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+          );
+          if (isMobile) {
+            return (
+              <CanvasBottomSheet
+                title="Filters"
+                subtitle={`${layout.nodes.length} matching ${layout.nodes.length === 1 ? "thread" : "threads"}`}
+                headerRight={
+                  <button
+                    type="button"
+                    onClick={() => setCanvasSyncSidebarFilters(!canvasSyncSidebarFilters)}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium",
+                      canvasSyncSidebarFilters
+                        ? "border-sky-400/60 bg-sky-500/15 text-sky-400"
+                        : "border-border/60 bg-background/60 text-muted-foreground",
+                    )}
+                  >
+                    <Link2Icon className="size-3" />
+                    {canvasSyncSidebarFilters ? "Synced" : "Sync sidebar"}
+                  </button>
+                }
+                onClose={() => setFiltersOpen(false)}
+              >
+                {filterBody}
+              </CanvasBottomSheet>
+            );
+          }
+          return filterBody;
+        })()
       ) : null}
 
       {/* Connect Mode Banner */}
       {connectFromKey && connectSourceThread ? (
-        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-violet-500/40 bg-violet-500/12 px-4 py-1.5 text-[11.5px] text-foreground">
-          <div className="flex items-center gap-2">
-            <Link2Icon className="size-3.5 text-violet-400" />
-            <span>
-              Linking from <strong>{connectSourceThread.title}</strong> — click any target card or
-              press its jump hint key
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-violet-500/40 bg-violet-500/12 px-3 py-1.5 text-[11.5px] text-foreground sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link2Icon className="size-3.5 shrink-0 text-violet-400" />
+            <span className="truncate sm:whitespace-normal">
+              Linking from <strong>{connectSourceThread.title}</strong> —{" "}
+              {isMobile ? "tap any target card" : "click any target card or press its jump hint key"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <input
               type="text"
               value={connectLabel}
               onChange={(e) => setConnectLabel(e.target.value)}
               placeholder="Optional edge label (e.g. blocks, ui)…"
-              className="h-6 w-48 rounded-md border border-border bg-background/90 px-2 text-[11px] outline-none focus:border-violet-400"
+              className="h-7 flex-1 rounded-md border border-border bg-background/90 px-2 text-[11px] outline-none focus:border-violet-400 sm:h-6 sm:w-48 sm:flex-none"
             />
             <button
               type="button"
@@ -3574,9 +4295,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setConnectLabel("");
                 setHintMode(false);
               }}
-              className="rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+              className="shrink-0 rounded-md border border-border px-2.5 py-1 text-[11px] hover:bg-accent sm:px-2 sm:py-0.5"
             >
-              Cancel (Esc)
+              {isMobile ? "Cancel" : "Cancel (Esc)"}
             </button>
           </div>
         </div>
@@ -3584,17 +4305,63 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
       {/* Status Toast */}
       {statusNotice ? (
-        <div className="pointer-events-none fixed right-4 top-14 z-50 rounded-full border border-border bg-popover/95 px-3 py-1 text-[11px] font-medium text-foreground shadow-lg">
+        <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 truncate rounded-full border border-border bg-popover/95 px-3 py-1.5 text-[11.5px] font-medium text-foreground shadow-lg sm:bottom-auto sm:left-auto sm:right-4 sm:top-14 sm:translate-x-0 sm:py-1 sm:text-[11px]">
           {statusNotice}
         </div>
       ) : null}
 
-      {/* Infinite Canvas Stage */}
+      {/* Mobile District Stack Outline Companion View */}
+      {isMobile && mobileView === "list" ? (
+        <CanvasMobileOutlineView
+          layout={layout}
+          labels={labels}
+          effectiveLabelsOfThread={effectiveLabelsOfThread}
+          linkedCountByKey={linkedCountByKey}
+          providerEntriesByEnv={providerEntriesByEnv}
+          notes={persisted.notes}
+          previews={persisted.previews}
+          terminals={persisted.terminals}
+          pinnedPanels={persisted.pinnedPanels}
+          focusedKey={focusedKey}
+          connectFromKey={connectFromKey}
+          onToggleFrameCollapsed={toggleFrameCollapsed}
+          onLocateFrameOnMap={(frame) => {
+            setMobileView("map");
+            window.requestAnimationFrame(() => focusFrame(frame));
+          }}
+          onLocateThreadOnMap={(threadKey) => {
+            setFocusedKey(threadKey);
+            setMobileView("map");
+            window.requestAnimationFrame(() => {
+              setCamera((prev) => ({ ...prev, zoom: Math.max(prev.zoom, 0.92) }));
+              window.requestAnimationFrame(() => centerOnNode(threadKey));
+            });
+          }}
+          onOpenThreadQuickView={openThreadInQuickView}
+          onOpenThreadActions={(thread) =>
+            openActionSheetAtCenter("card", { threadKey: thread.key })
+          }
+          onOpenFrameActions={(frame) =>
+            openActionSheetAtCenter("frame", { frameId: frame.id })
+          }
+          onLaunchFromFrame={launchFromFrame}
+          onCompleteConnection={completeConnection}
+          onOpenNewThread={() => setNewThreadMenuOpen(true)}
+          onResetFilters={() => {
+            setLiveOnly(false);
+            setCanvasSyncSidebarFilters(false);
+            resetCanvasFilters();
+          }}
+          hasActiveFilters={activeFilterCount > 0 || liveOnly}
+        />
+      ) : (
+      /* Infinite Canvas Stage */
       <div
         ref={stageRef}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
+        onPointerCancel={onStagePointerUp}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes("application/x-t3-shelf-thread")) {
             e.preventDefault();
@@ -3617,7 +4384,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           stageContextMenu(e, "canvas");
         }}
         className={cn(
-          "relative flex-1 overflow-hidden overscroll-none",
+          "relative flex-1 touch-none overflow-hidden overscroll-none",
           spaceHeld
             ? "cursor-grab active:cursor-grabbing"
             : pointerTool === "select"
@@ -3694,6 +4461,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 <div
                   data-canvas-interactive
                   onPointerDown={(e) => {
+                    if (e.pointerType === "touch" && !mobileTouchDragMode) return;
                     if (spaceHeldRef.current || e.button !== 0) return;
                     if ((e.target as HTMLElement).closest("button")) return;
                     e.stopPropagation();
@@ -3802,6 +4570,20 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       <PlusIcon className="size-3" />
                       New
                     </button>
+                    {isTouchUi ? (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openActionSheetAtCenter("frame", { frameId: frame.id });
+                        }}
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/75 text-muted-foreground active:bg-accent active:text-foreground"
+                        aria-label={`District actions for ${frame.title}`}
+                      >
+                        <MoreHorizontalIcon className="size-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
                 {!frame.collapsed && frame.threadKeys.length === 0 ? (
@@ -4073,6 +4855,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 data-canvas-card={thread.key}
                 data-canvas-interactive
                 onPointerDown={(e) => {
+                  if (e.pointerType === "touch" && !mobileTouchDragMode) return;
                   if (spaceHeldRef.current) return;
                   if (e.button !== 0) return;
                   if ((e.target as HTMLElement).closest("button")) return;
@@ -4116,6 +4899,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   e.stopPropagation();
                   if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                   if (Date.now() - lastNodeDragEndedAtRef.current < 180) return;
+                  if (Date.now() - lastTouchPanEndedAtRef.current < 240) return;
+                  if (Date.now() - lastLongPressAtRef.current < 450) return;
                   if (dragRef.current?.kind === "node" && dragRef.current.moved) return;
                   if (connectFromKey) {
                     completeConnection(thread.key);
@@ -4181,6 +4966,21 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       {thread.title}
                     </div>
                   </div>
+                  {isTouchUi ? (
+                    <button
+                      type="button"
+                      onPointerDown={(ev) => ev.stopPropagation()}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setFocusedKey(thread.key);
+                        openActionSheetAtCenter("card", { threadKey: thread.key });
+                      }}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground active:bg-accent active:text-foreground"
+                      aria-label={`Actions for ${thread.title}`}
+                    >
+                      <MoreHorizontalIcon className="size-4" />
+                    </button>
+                  ) : (
                   <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                     {pinned ? (
                       <button
@@ -4302,6 +5102,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       <ArrowUpRightIcon className="size-3.5" />
                     </button>
                   </div>
+                  )}
                 </div>
 
                 {/* Bottom metadata row (with optional label badges & T3 pin indicator) */}
@@ -4393,7 +5194,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     });
                   }}
                   className={cn(
-                    "absolute -right-3 top-1/2 z-10 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-sky-400/80 bg-card text-sky-400 shadow-md transition-all hover:scale-110 hover:bg-sky-400 hover:text-slate-950",
+                    "absolute -right-3 top-1/2 z-10 flex -translate-y-1/2 items-center justify-center rounded-full border border-sky-400/80 bg-card text-sky-400 shadow-md transition-all hover:scale-110 hover:bg-sky-400 hover:text-slate-950",
+                    isTouchUi ? "size-7" : "size-6",
                     isFocused || plusMenu?.threadKey === thread.key
                       ? "opacity-100"
                       : "opacity-0 group-hover:opacity-100",
@@ -4882,6 +5684,97 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
+        {/* Bottom Controls: Unified non-overlapping Mobile Dock vs Desktop Status/Shelf + Minimap/Zoom */}
+        {isMobile ? (
+          <div
+            data-canvas-interactive
+            className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-20 flex items-center justify-between gap-2"
+          >
+            {/* Left cluster: District Atlas jump pill + optional Off-Canvas Shelf pill */}
+            <div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileSheet((cur) => (cur === "districts" ? null : "districts"))}
+                className="inline-flex h-9 max-w-[160px] items-center gap-1.5 rounded-full border border-border/75 bg-popover/94 px-3 text-[11.5px] font-medium text-foreground shadow-lg backdrop-blur active:bg-accent"
+                aria-label="Open District Atlas"
+              >
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: activeDistrictFrame?.color ?? "var(--primary)" }}
+                />
+                <span className="truncate">
+                  {activeDistrictFrame
+                    ? activeDistrictFrame.title
+                    : `${layout.frames.length || 1} ${layout.frames.length === 1 ? "district" : "districts"}`}
+                </span>
+                <ChevronDownIcon className="size-3 shrink-0 opacity-70" />
+              </button>
+
+              {shelfThreads.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setMobileSheet((cur) => (cur === "shelf" ? null : "shelf"))}
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border/75 bg-popover/94 px-2.5 text-[11px] font-medium text-muted-foreground shadow-lg backdrop-blur active:bg-accent active:text-foreground"
+                >
+                  <PinIcon className="size-3" />
+                  <span>{shelfThreads.length}</span>
+                </button>
+              ) : null}
+            </div>
+
+            {/* Right cluster: Compact touch-friendly Fit & Zoom capsule */}
+            <div className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-border/75 bg-popover/94 px-1 text-[11px] shadow-lg backdrop-blur">
+              <button
+                type="button"
+                onClick={fitView}
+                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
+                aria-label="Fit canvas"
+              >
+                <Maximize2Icon className="size-3.5" />
+              </button>
+              <span className="h-3.5 w-px bg-border/80" />
+              <button
+                type="button"
+                onClick={() =>
+                  setCamera((p) => ({
+                    ...p,
+                    zoom: Math.max(CANVAS_MOBILE_MIN_ZOOM, p.zoom / 1.2),
+                  }))
+                }
+                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
+                aria-label="Zoom out"
+              >
+                <MinusIcon className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  camera.zoom < 0.9 || camera.zoom > 1.1
+                    ? setCamera((p) => ({ ...p, zoom: 1 }))
+                    : fitView()
+                }
+                className="min-w-10 rounded-full px-1 py-0.5 text-center font-mono text-[10.5px] font-medium text-foreground active:bg-accent"
+                aria-label="Reset zoom"
+              >
+                {Math.round(camera.zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setCamera((p) => ({
+                    ...p,
+                    zoom: Math.min(CANVAS_MAX_ZOOM, p.zoom * 1.2),
+                  }))
+                }
+                className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground active:bg-accent active:text-foreground"
+                aria-label="Zoom in"
+              >
+                <PlusIcon className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Bottom-Left Status + Off-Canvas Shelf */}
         <div
           data-canvas-interactive
@@ -5149,9 +6042,11 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </div>
           );
         })()}
+        </>
+        )}
 
         {/* Off-Canvas Shelf Hover Preview Popover */}
-        {hoveredShelfChip && !shelfCollapsed ? (() => {
+        {!isMobile && hoveredShelfChip && !shelfCollapsed ? (() => {
           const hoveredThread = threadByKey.get(hoveredShelfChip.threadKey);
           if (!hoveredThread) return null;
           return (
@@ -5266,122 +6161,147 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           </div>
         ) : null}
       </div>
+      )}
 
-      {/* Floating + Spoke Menu */}
-      {plusMenu && plusThread ? (
-        <div
-          data-canvas-interactive
-          className="fixed z-50 w-64 rounded-xl border border-sky-400/40 bg-popover p-1.5 shadow-2xl"
-          style={{
-            left: Math.min(window.innerWidth - 270, plusMenu.clientX + 8),
-            top: Math.min(window.innerHeight - 230, plusMenu.clientY - 12),
-          }}
-        >
-          <div className="truncate px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            From “{plusThread.title}”
-          </div>
-          <button
-            type="button"
-            onClick={() => branchFromThread(plusThread, true)}
-            className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
-          >
-            <span className="text-[11.5px] font-semibold text-foreground">
-              + New linked thread (w/ context)
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              Full composer · attaches &lt;t3_context&gt; chip
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => branchFromThread(plusThread, false)}
-            className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
-          >
-            <span className="text-[11.5px] font-semibold text-foreground">
-              + New linked thread (fresh)
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              Inherits machine, project &amp; group
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPlusMenu(null);
-              setConnectFromKey(plusThread.key);
-              setHintMode(true);
+      {/* Floating + Spoke Menu (Bottom Sheet on mobile, anchored popover on desktop) */}
+      {plusMenu && plusThread ? (() => {
+        const spokeItems = (
+          <>
+            {!isMobile ? (
+              <div className="truncate px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                From “{plusThread.title}”
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => branchFromThread(plusThread, true)}
+              className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left hover:bg-accent sm:py-1.5"
+            >
+              <span className="text-[12px] font-semibold text-foreground sm:text-[11.5px]">
+                + New linked thread (w/ context)
+              </span>
+              <span className="text-[10.5px] text-muted-foreground sm:text-[10px]">
+                Full composer · attaches &lt;t3_context&gt; chip
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => branchFromThread(plusThread, false)}
+              className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left hover:bg-accent sm:py-1.5"
+            >
+              <span className="text-[12px] font-semibold text-foreground sm:text-[11.5px]">
+                + New linked thread (fresh)
+              </span>
+              <span className="text-[10.5px] text-muted-foreground sm:text-[10px]">
+                Inherits machine, project &amp; group
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPlusMenu(null);
+                setConnectFromKey(plusThread.key);
+                if (!isMobile) setHintMode(true);
+              }}
+              className="flex w-full flex-col rounded-lg px-2.5 py-2 text-left hover:bg-accent sm:py-1.5"
+            >
+              <span className="text-[12px] font-semibold text-violet-300 sm:text-[11.5px]">
+                Link to existing thread…{isMobile ? "" : " (c)"}
+              </span>
+              <span className="text-[10.5px] text-muted-foreground sm:text-[10px]">
+                Draw conceptual edge to any card
+              </span>
+            </button>
+
+            <div className="my-1.5 h-px bg-border/60 sm:my-1" />
+            <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Attach live panel (tethered)
+            </div>
+            {plusThread.cwd && !plusThread.isDemo ? (
+              <button
+                type="button"
+                onClick={() =>
+                  openTerminalOnCanvas({
+                    environmentId: plusThread.environmentId,
+                    cwd: plusThread.cwd!,
+                    label: `${plusThread.environmentLabel} · ${plusThread.projectName}`,
+                    ownerKey: plusThread.key,
+                  })
+                }
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-accent sm:py-1.5 sm:text-[11px]"
+              >
+                <TerminalIcon className="size-4 text-emerald-400 sm:size-3.5" />
+                <span>Terminal here</span>
+              </button>
+            ) : null}
+            {!plusThread.isDemo ? (
+              <button
+                type="button"
+                onClick={() => togglePinnedPanel(plusThread, "session")}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-accent sm:py-1.5 sm:text-[11px]"
+              >
+                <FileTextIcon className="size-4 text-violet-400 sm:size-3.5" />
+                <span>Session output</span>
+              </button>
+            ) : null}
+            {plusThread.cwd && !plusThread.isDemo ? (
+              <button
+                type="button"
+                onClick={() => togglePinnedPanel(plusThread, "git")}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-accent sm:py-1.5 sm:text-[11px]"
+              >
+                <FileDiffIcon className="size-4 text-sky-400 sm:size-3.5" />
+                <span>Git changes</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => toggleThreadWebPreview(plusThread)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-accent sm:py-1.5 sm:text-[11px]"
+            >
+              <GlobeIcon className="size-4 text-sky-400 sm:size-3.5" />
+              <span>Web preview</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleAttachedNote(plusThread)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-accent sm:py-1.5 sm:text-[11px]"
+            >
+              <StickyNoteIcon className="size-4 text-amber-400 sm:size-3.5" />
+              <span>
+                {noteByOwnerKey.has(plusThread.key)
+                  ? "Toggle attached note"
+                  : "Attach note (checklist / image)"}
+              </span>
+            </button>
+          </>
+        );
+        if (isMobile) {
+          return (
+            <CanvasBottomSheet
+              title={`From “${plusThread.title}”`}
+              subtitle={`${plusThread.environmentLabel} · ${plusThread.projectName}`}
+              onClose={() => setPlusMenu(null)}
+            >
+              <div className="space-y-0.5">{spokeItems}</div>
+            </CanvasBottomSheet>
+          );
+        }
+        return (
+          <div
+            data-canvas-interactive
+            className="fixed z-50 w-64 rounded-xl border border-sky-400/40 bg-popover p-1.5 shadow-2xl"
+            style={{
+              left: Math.min(window.innerWidth - 270, plusMenu.clientX + 8),
+              top: Math.min(window.innerHeight - 230, plusMenu.clientY - 12),
             }}
-            className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
           >
-            <span className="text-[11.5px] font-semibold text-violet-300">
-              Link to existing thread… (c)
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              Draw conceptual edge to any card
-            </span>
-          </button>
-
-          <div className="my-1 h-px bg-border/60" />
-          <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Attach live panel (tethered)
+            {spokeItems}
           </div>
-          {plusThread.cwd && !plusThread.isDemo ? (
-            <button
-              type="button"
-              onClick={() =>
-                openTerminalOnCanvas({
-                  environmentId: plusThread.environmentId,
-                  cwd: plusThread.cwd!,
-                  label: `${plusThread.environmentLabel} · ${plusThread.projectName}`,
-                  ownerKey: plusThread.key,
-                })
-              }
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
-            >
-              <TerminalIcon className="size-3.5 text-emerald-400" />
-              <span>Terminal here</span>
-            </button>
-          ) : null}
-          {!plusThread.isDemo ? (
-            <button
-              type="button"
-              onClick={() => togglePinnedPanel(plusThread, "session")}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
-            >
-              <FileTextIcon className="size-3.5 text-violet-400" />
-              <span>Session output</span>
-            </button>
-          ) : null}
-          {plusThread.cwd && !plusThread.isDemo ? (
-            <button
-              type="button"
-              onClick={() => togglePinnedPanel(plusThread, "git")}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
-            >
-              <FileDiffIcon className="size-3.5 text-sky-400" />
-              <span>Git changes</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => toggleThreadWebPreview(plusThread)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
-          >
-            <GlobeIcon className="size-3.5 text-sky-400" />
-            <span>Web preview</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleAttachedNote(plusThread)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-accent"
-          >
-            <StickyNoteIcon className="size-3.5 text-amber-400" />
-            <span>{noteByOwnerKey.has(plusThread.key) ? "Toggle attached note" : "Attach note (checklist / image)"}</span>
-          </button>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
-      {/* Floating Right-Click Context Menu (Canvas actions on TOP + full Sidebar parity below!) */}
+      {/* Floating Right-Click Context Menu (Bottom Sheet on mobile, anchored popover on desktop) */}
       {contextMenu ? (() => {
         const menuLeft = Math.min(window.innerWidth - 276, Math.max(8, contextMenu.clientX));
         const menuTop = Math.min(window.innerHeight - 340, Math.max(8, contextMenu.clientY));
@@ -5401,11 +6321,29 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               Boolean(contextMenu.threadKey) &&
               selectedSet.has(contextMenu.threadKey!)));
 
-        return (
+        const mobileSheetTitle = isMultiSelectionMenu
+          ? `${selectedKeys.length} threads selected`
+          : contextMenu.kind === "card" && ct
+            ? ct.title
+            : contextMenu.kind === "frame" && contextFrame
+              ? contextFrame.title
+              : "Canvas Actions";
+        const mobileSheetSubtitle =
+          contextMenu.kind === "card" && ct
+            ? `${ct.environmentLabel} · ${ct.projectName}`
+            : contextMenu.kind === "frame" && contextFrame
+              ? `${contextFrame.threadKeys.length} threads`
+              : undefined;
+
+        const menuContent = (
           <div
             data-canvas-interactive
-            className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
-            style={{ left: menuLeft, top: menuTop, maxHeight }}
+            className={
+              isMobile
+                ? "space-y-0.5 text-[13px] text-popover-foreground [&_button]:py-2"
+                : "fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
+            }
+            style={isMobile ? undefined : { left: menuLeft, top: menuTop, maxHeight }}
           >
             {isMultiSelectionMenu ? (
               <>
@@ -6441,7 +7379,660 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             )}
           </div>
         );
+
+        if (isMobile) {
+          return (
+            <CanvasBottomSheet
+              title={mobileSheetTitle}
+              subtitle={mobileSheetSubtitle}
+              onClose={() => setContextMenu(null)}
+            >
+              {menuContent}
+            </CanvasBottomSheet>
+          );
+        }
+        return menuContent;
       })() : null}
+
+      {/* Mobile Bottom Sheets (Arrange, New Thread, Machines, Usage, Create, More, Districts, Shelf) */}
+      {isMobile && arrangeOpen ? (
+        <CanvasBottomSheet
+          title="Arrange Canvas"
+          subtitle="Grouping, layout style, sort order & map spread"
+          onClose={() => setArrangeOpen(false)}
+        >
+          <div className="space-y-4 text-[12px]">
+            <div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Group frames by
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ["groups", "Groups"],
+                    ["projects", "Projects"],
+                    ["machines", "Machines"],
+                    ["status", "Status"],
+                    ["labels", "Labels"],
+                    ["flat", "Flat"],
+                  ] as ReadonlyArray<readonly [CanvasLayoutMode, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      updatePersisted((prev) => ({
+                        ...prev,
+                        mode: id,
+                        pinnedSpots: { ...prev.pinnedSpots, [id]: {} },
+                      }));
+                      hasAutoFittedRef.current = false;
+                      window.requestAnimationFrame(() => fitView());
+                    }}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-2 text-[12px] font-medium transition-colors",
+                      persisted.mode === id
+                        ? "border-primary/60 bg-primary/15 text-foreground"
+                        : "border-border/60 text-muted-foreground active:bg-accent",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Thread arrangement
+              </div>
+              <div className="space-y-1.5">
+                {(
+                  [
+                    ["auto", "Auto (Tree + Grid)", "Hub-and-spoke trees + compact grids"],
+                    ["columns", "Kanban Columns", "Side-by-side vertical swimlanes"],
+                    ["grid", "Compact Grid", "Even aligned rows & columns"],
+                    ["radial", "Hub & Spoke (Radial)", "Linked hubs centered with fanned spokes"],
+                    ["timeline", "Timeline", "Chronological left-to-right flow"],
+                  ] as ReadonlyArray<readonly [CanvasArrangement, string, string]>
+                ).map(([id, title, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      updatePersisted((prev) => ({
+                        ...prev,
+                        arrangement: id,
+                        pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                      }));
+                      hasAutoFittedRef.current = false;
+                      window.requestAnimationFrame(() => fitView());
+                      flash(`Arranged: ${title}`);
+                    }}
+                    className={cn(
+                      "flex w-full flex-col rounded-xl border px-3 py-2 text-left transition-colors",
+                      persisted.arrangement === id
+                        ? "border-primary/60 bg-primary/12 text-foreground"
+                        : "border-border/60 text-foreground/90 active:bg-accent",
+                    )}
+                  >
+                    <span className="text-[12.5px] font-medium">{title}</span>
+                    <span className="text-[10.5px] text-muted-foreground">{desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Sort inside frames
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ["recent", "Recent"],
+                    ["status", "Priority"],
+                    ["alpha", "A–Z"],
+                  ] as ReadonlyArray<readonly [CanvasSortOrder, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      updatePersisted((prev) => ({
+                        ...prev,
+                        sortOrder: id,
+                        pinnedSpots: { ...prev.pinnedSpots, [prev.mode]: {} },
+                      }));
+                      flash(`Sorted by ${label}`);
+                    }}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-2 text-[12px] font-medium transition-colors",
+                      persisted.sortOrder === id
+                        ? "border-primary/60 bg-primary/15 text-foreground"
+                        : "border-border/60 text-muted-foreground active:bg-accent",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Map spread
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ["compact", "Compact", "Tight single-screen overview"],
+                    ["islands", "Islands", "Spacious draggable districts"],
+                  ] as ReadonlyArray<readonly [CanvasMapSpread, string, string]>
+                ).map(([id, title, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      updatePersisted((prev) => ({ ...prev, mapSpread: id }));
+                      hasAutoFittedRef.current = false;
+                      window.requestAnimationFrame(() => fitView());
+                      flash(id === "islands" ? "Islands mode" : "Compact overview mode");
+                    }}
+                    className={cn(
+                      "flex flex-col rounded-xl border px-3 py-2 text-left transition-colors",
+                      persisted.mapSpread === id
+                        ? "border-primary/60 bg-primary/15 text-foreground"
+                        : "border-border/60 text-muted-foreground active:bg-accent",
+                    )}
+                  >
+                    <span className="text-[12.5px] font-medium">{title}</span>
+                    <span className="text-[10px] text-muted-foreground">{desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && newThreadMenuOpen ? (
+        <CanvasBottomSheet
+          title="New Thread"
+          subtitle="Choose a project to open in Quick View"
+          onClose={() => setNewThreadMenuOpen(false)}
+        >
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <LayersIcon className="size-4 shrink-0 text-muted-foreground" />
+              <select
+                value={newThreadGroupId}
+                onChange={(e) => setNewThreadGroupId(e.target.value)}
+                className="h-9 flex-1 rounded-lg border border-border bg-background px-2.5 text-[12.5px] text-foreground outline-none"
+              >
+                <option value="">No group (assign later)</option>
+                {hierarchicalGroupOptions.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    Group: {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <input
+              type="text"
+              value={newThreadFilter}
+              onChange={(e) => setNewThreadFilter(e.target.value)}
+              placeholder="Filter machine or project…"
+              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
+            />
+            <div className="space-y-2.5">
+              {filteredProjectsByEnv.length === 0 ? (
+                <p className="py-4 text-center text-[12px] text-muted-foreground">
+                  No matching projects found.
+                </p>
+              ) : (
+                filteredProjectsByEnv.map((env) => (
+                  <div key={env.environmentId}>
+                    <div className="mb-1 flex items-center gap-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
+                        )}
+                      />
+                      <span>{env.label}</span>
+                    </div>
+                    <div className="space-y-1">
+                      {env.projects.map((p) => (
+                        <button
+                          key={`${env.environmentId}:${p.id}`}
+                          type="button"
+                          onClick={() =>
+                            void launchDraftInQuickView({
+                              environmentId: env.environmentId,
+                              projectId: p.id,
+                              environmentLabel: env.label,
+                              projectName: p.title,
+                              groupId: newThreadGroupId || null,
+                            })
+                          }
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/60 px-3 py-2.5 text-left text-[12.5px] active:bg-accent"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="truncate font-medium">{p.title}</span>
+                          </span>
+                          <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="border-t border-border/60 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewThreadMenuOpen(false);
+                  openCommandPalette({ open: "add-project" });
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[12.5px] font-medium text-foreground active:bg-accent"
+              >
+                <FolderPlusIcon className="size-4 text-primary" />
+                <span>Add project / repository…</span>
+              </button>
+            </div>
+          </div>
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && machinesOpen ? (
+        <CanvasBottomSheet
+          title="Machines & Live Headroom"
+          subtitle={`${onlineCount}/${environments.length} online — tap to filter`}
+          onClose={() => setMachinesOpen(false)}
+        >
+          <CanvasMachinesPopover
+            asSheet
+            environments={environments}
+            allThreads={allThreads}
+            filteredEnvIds={activeFilters.environmentIds}
+            onToggleEnvFilter={(envId) => {
+              if (canvasSyncSidebarFilters) setCanvasSyncSidebarFilters(false);
+              toggleCanvasArrayFilter("environmentIds", envId);
+            }}
+            onClose={() => setMachinesOpen(false)}
+          />
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && usageOpen ? (
+        <CanvasBottomSheet
+          title="Usage & Subscription Quotas"
+          onClose={() => setUsageOpen(false)}
+        >
+          <CanvasUsagePopover
+            asSheet
+            quotasPinned={persisted.quotasTile.pinned}
+            onTogglePinQuotas={() => togglePinQuotasTile()}
+            onOpenFullUsage={() => {
+              setUsageOpen(false);
+              closeSurface();
+              void router.navigate({ to: "/usage" });
+            }}
+            onClose={() => setUsageOpen(false)}
+          />
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && mobileSheet === "create" ? (
+        <CanvasBottomSheet
+          title="Add to Canvas"
+          onClose={() => setMobileSheet(null)}
+        >
+          <div className="space-y-1.5 text-[13px]">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                setNewThreadMenuOpen(true);
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-3 text-left font-semibold text-foreground active:bg-primary/20"
+            >
+              <PlusIcon className="size-4 text-primary" />
+              <div>
+                <div>New thread</div>
+                <div className="text-[11px] font-normal text-muted-foreground">
+                  Launch a thread on any machine &amp; project
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                openAssembleGroupModal([]);
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+            >
+              <LayersIcon className="size-4 text-sky-400" />
+              <span>New group / district…</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                openCommandPalette({ open: "add-project" });
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+            >
+              <FolderPlusIcon className="size-4 text-primary" />
+              <span>Add project / repository…</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                addStickyNote();
+                if (mobileView === "list") setMobileView("map");
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+            >
+              <StickyNoteIcon className="size-4 text-amber-400" />
+              <span>Sticky note (checklist / image)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                addWebPreview();
+                if (mobileView === "list") setMobileView("map");
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+            >
+              <GlobeIcon className="size-4 text-sky-400" />
+              <span>Web preview (localhost / URL)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                openActionSheetAtCenter("canvas");
+              }}
+              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+            >
+              <TerminalIcon className="size-4 text-emerald-400" />
+              <span>Terminal here (choose machine)…</span>
+            </button>
+          </div>
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && mobileSheet === "more" ? (
+        <CanvasBottomSheet
+          title="Canvas Tools"
+          subtitle={`${workingCount} running · ${layout.nodes.length} cards · ${layout.edges.length} links`}
+          onClose={() => setMobileSheet(null)}
+        >
+          <div className="space-y-1.5 text-[13px]">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                setArrangeOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <SlidersHorizontalIcon className="size-4 text-primary" />
+                Arrange &amp; Grouping
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {canvasModeLabel} · {persisted.mapSpread === "islands" ? "Islands" : "Compact"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                setMachinesOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <MonitorIcon className="size-4 text-emerald-400" />
+                Machines &amp; Headroom
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {onlineCount}/{environments.length} online
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                setUsageOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <GaugeIcon className="size-4 text-primary" />
+                Usage &amp; Subscription Quotas
+              </span>
+              {quotaBottleneck ? (
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
+                    quotaBottleneck.severity === "locked"
+                      ? "bg-rose-500/20 text-rose-300"
+                      : quotaBottleneck.severity === "low" ||
+                          quotaBottleneck.severity === "overPace"
+                        ? "bg-amber-500/20 text-amber-300"
+                        : "bg-secondary text-foreground",
+                  )}
+                >
+                  {Math.round(
+                    usageLimitDisplayPercent(quotaBottleneck.tightestRemaining, quotaShowUsed),
+                  )}
+                  %
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCanvasSyncSidebarFilters(!canvasSyncSidebarFilters)}
+              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <Link2Icon className="size-4 text-sky-400" />
+                Sync Sidebar Filters
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                  canvasSyncSidebarFilters
+                    ? "bg-sky-500/20 text-sky-300"
+                    : "bg-secondary text-muted-foreground",
+                )}
+              >
+                {canvasSyncSidebarFilters ? "On" : "Off"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileTouchDragMode((v) => {
+                  const next = !v;
+                  flash(
+                    next
+                      ? "Move mode ON — drag cards & districts"
+                      : "Pan mode — swipe anywhere to pan",
+                  );
+                  return next;
+                });
+                setMobileSheet(null);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <MoveIcon className="size-4 text-violet-400" />
+                Touch Drag Cards &amp; Districts
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                  mobileTouchDragMode
+                    ? "bg-sky-500/20 text-sky-300"
+                    : "bg-secondary text-muted-foreground",
+                )}
+              >
+                {mobileTouchDragMode ? "On" : "Off"}
+              </span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSheet(null);
+                  setMobileView("map");
+                  window.requestAnimationFrame(() => fitView());
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
+              >
+                <Maximize2Icon className="size-3.5" />
+                Fit canvas
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSheet(null);
+                  setMobileView("map");
+                  tidyCanvasLayout();
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
+              >
+                <LayoutGridIcon className="size-3.5" />
+                Tidy layout
+              </button>
+            </div>
+          </div>
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && mobileSheet === "districts" ? (
+        <CanvasBottomSheet
+          title="District Atlas"
+          subtitle="Tap a district or drag the radar to jump"
+          headerRight={
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheet(null);
+                tidyCanvasLayout();
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground active:bg-accent"
+            >
+              <LayoutGridIcon className="size-3" />
+              Tidy
+            </button>
+          }
+          onClose={() => setMobileSheet(null)}
+        >
+          <CanvasMinimap
+            asSheet
+            mapWidth={Math.min(340, Math.max(240, (stageSize.w || 360) - 48))}
+            mapHeight={148}
+            layout={layout}
+            notes={persisted.notes}
+            previews={persisted.previews}
+            terminals={persisted.terminals}
+            pinnedPanels={persisted.pinnedPanels}
+            quotasTile={persisted.quotasTile}
+            camera={camera}
+            viewportSize={stageSize}
+            focusedKey={focusedKey}
+            mapSpread={persisted.mapSpread}
+            modeLabel={canvasModeLabel}
+            isFiltered={activeFilterCount > 0 || liveOnly}
+            onToggleMapSpread={(nextSpread) => {
+              updatePersisted((prev) => ({ ...prev, mapSpread: nextSpread }));
+              hasAutoFittedRef.current = false;
+              window.requestAnimationFrame(() => fitView());
+              flash(
+                nextSpread === "islands"
+                  ? "Islands mode — districts spread out"
+                  : "Compact overview mode",
+              );
+            }}
+            onFocusFrame={(frame) => {
+              setMobileSheet(null);
+              focusFrame(frame);
+            }}
+            onFitAll={() => {
+              setMobileSheet(null);
+              fitView();
+            }}
+            onPanToWorldPoint={panToWorldPoint}
+          />
+        </CanvasBottomSheet>
+      ) : null}
+
+      {isMobile && mobileSheet === "shelf" ? (
+        <CanvasBottomSheet
+          title={`Off-Canvas Shelf (${shelfThreads.length})`}
+          subtitle="Tap a thread for Quick View or pin it onto the map"
+          onClose={() => setMobileSheet(null)}
+        >
+          <div className="space-y-1.5">
+            {shelfThreads.slice(0, 30).map((t) => (
+              <div
+                key={t.key}
+                className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-card/80 px-3 py-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheet(null);
+                    openThreadInQuickView(t);
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="truncate text-[12.5px] font-medium text-foreground">
+                    {t.title}
+                  </div>
+                  <div className="truncate text-[10.5px] text-muted-foreground">
+                    {t.environmentLabel} · {t.projectName}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = stageRef.current;
+                    const pt: Point = el
+                      ? {
+                          x: (el.clientWidth / 2 - camera.x) / camera.zoom - CARD_W / 2,
+                          y: (el.clientHeight / 2 - camera.y) / camera.zoom - CARD_H / 2,
+                        }
+                      : { x: 100, y: 100 };
+                    pinShelfThreadToCanvas(t.key, pt);
+                    setMobileSheet(null);
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background px-2.5 text-[11px] font-medium text-foreground active:bg-accent"
+                >
+                  <PinIcon className="size-3" />
+                  Pin
+                </button>
+              </div>
+            ))}
+          </div>
+        </CanvasBottomSheet>
+      ) : null}
 
       {/* Assemble / Customize Group Modal (Presentation-style icon + color + name!) */}
       {groupModal ? (
@@ -6692,34 +8283,52 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
       {/* Little Arc-style Quick View Overlay hosting T3's REAL Chat / Draft Composer */}
       {quickView ? (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:p-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setQuickView(null);
           }}
         >
           <section
             aria-label="Quick view"
-            className="flex h-[88vh] w-[min(1120px,92vw)] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
+            className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-background shadow-2xl sm:h-[88vh] sm:w-[min(1120px,92vw)] sm:rounded-2xl sm:border sm:border-border"
           >
             {/* Quick View Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-sidebar px-3.5 py-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="size-2 shrink-0 rounded-full bg-primary" />
-                <strong className="truncate text-[12.5px] font-semibold text-foreground">
-                  {quickView.title}
-                </strong>
+            <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-sidebar px-2.5 py-2 sm:flex-wrap sm:px-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {isMobile ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuickView(null)}
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/70 text-foreground active:bg-accent"
+                    aria-label="Back to Canvas"
+                  >
+                    <ArrowLeftIcon className="size-4" />
+                  </button>
+                ) : (
+                  <span className="size-2 shrink-0 rounded-full bg-primary" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <strong className="block truncate text-[12.5px] font-semibold text-foreground">
+                    {quickView.title}
+                  </strong>
+                  {isMobile && quickView.subtitle ? (
+                    <span className="block truncate text-[10px] text-muted-foreground">
+                      {quickView.subtitle}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="hidden truncate text-[11px] text-muted-foreground sm:inline">
                   {quickView.subtitle}
                 </span>
                 {quickView.sourceThreadTitle ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-400">
+                  <span className="hidden items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-400 sm:inline-flex">
                     <Link2Icon className="size-2.5" />
                     Linked: {quickView.sourceThreadTitle}
                   </span>
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 {/* Group Picker right in Quick View */}
                 <select
                   value={quickView.groupId ?? ""}
@@ -6730,13 +8339,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       assignThreadToGroup(quickView.threadKey, nextGid);
                     }
                   }}
-                  className="h-7 rounded-full border border-border/70 bg-background px-2.5 text-[11px] text-foreground outline-none hover:border-border"
+                  className="h-7 max-w-[110px] rounded-full border border-border/70 bg-background px-2 text-[11px] text-foreground outline-none hover:border-border sm:max-w-none sm:px-2.5"
                   title="Assign thread to Group"
                 >
-                  <option value="">Group: None</option>
+                  <option value="">{isMobile ? "No group" : "Group: None"}</option>
                   {hierarchicalGroupOptions.map((g) => (
                     <option key={g.id} value={g.id}>
-                      Group: {g.label}
+                      {isMobile ? g.label : `Group: ${g.label}`}
                     </option>
                   ))}
                 </select>
@@ -6747,20 +8356,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     setQuickView(null);
                     closeSurface();
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent sm:px-2.5"
                   title="Keep open as full-screen thread"
                 >
                   <ArrowUpRightIcon className="size-3.5" />
-                  Open full
+                  <span className="hidden sm:inline">Open full</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setQuickView(null)}
-                  className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title="Close Quick View (Esc)"
-                >
-                  <XIcon className="size-4" />
-                </button>
+                {!isMobile ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuickView(null)}
+                    className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title="Close Quick View (Esc)"
+                  >
+                    <XIcon className="size-4" />
+                  </button>
+                ) : null}
               </div>
             </div>
 

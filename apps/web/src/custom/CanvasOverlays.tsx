@@ -285,29 +285,42 @@ export function CanvasMachinesPopover({
   filteredEnvIds,
   onToggleEnvFilter,
   onClose,
+  asSheet = false,
 }: {
   environments: readonly CustomEnvironmentItem[];
   allThreads: readonly CustomThreadItem[];
   filteredEnvIds: readonly string[];
   onToggleEnvFilter: (envId: string) => void;
   onClose: () => void;
+  asSheet?: boolean;
 }) {
   return (
     <div
       data-canvas-interactive
-      className="absolute right-0 top-9 z-40 w-80 rounded-xl border border-border bg-popover p-2.5 shadow-2xl"
+      className={
+        asSheet
+          ? "w-full"
+          : "absolute right-0 top-9 z-40 w-80 max-w-[92vw] rounded-xl border border-border bg-popover p-2.5 shadow-2xl"
+      }
     >
-      <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
-        <span>Machines &amp; Live Headroom</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-        >
-          <XIcon className="size-3.5" />
-        </button>
-      </div>
-      <div className="max-h-80 space-y-1.5 overflow-y-auto [scrollbar-width:thin]">
+      {!asSheet ? (
+        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
+          <span>Machines &amp; Live Headroom</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+      <div
+        className={cn(
+          "space-y-1.5 [scrollbar-width:thin]",
+          asSheet ? "" : "max-h-80 overflow-y-auto",
+        )}
+      >
         {environments.map((env) => {
           const envThreads = allThreads.filter(
             (t) => t.environmentId === env.id && t.status !== "archived",
@@ -423,11 +436,13 @@ export function CanvasUsagePopover({
   onTogglePinQuotas,
   onOpenFullUsage,
   onClose,
+  asSheet = false,
 }: {
   quotasPinned?: boolean;
   onTogglePinQuotas?: () => void;
   onOpenFullUsage: () => void;
   onClose: () => void;
+  asSheet?: boolean;
 }) {
   const [tab, setTab] = useState<"limits" | "activity">("limits");
   const [activityDays, setActivityDays] = useState<1 | 7 | 30>(7);
@@ -441,12 +456,16 @@ export function CanvasUsagePopover({
   return (
     <div
       data-canvas-interactive
-      className="absolute right-0 top-9 z-40 w-[390px] max-w-[92vw] rounded-xl border border-border bg-popover p-3 shadow-2xl"
+      className={
+        asSheet
+          ? "w-full"
+          : "absolute right-0 top-9 z-40 w-[390px] max-w-[92vw] rounded-xl border border-border bg-popover p-3 shadow-2xl"
+      }
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11.5px] font-semibold">
           <GaugeIcon className="size-3.5 text-primary" />
-          <span>Usage &amp; Quotas</span>
+          <span>{asSheet ? "View" : "Usage & Quotas"}</span>
         </div>
         <div className="flex items-center gap-1">
           <div className="inline-flex rounded-full border border-border/60 bg-background/60 p-0.5 text-[10px]">
@@ -501,13 +520,15 @@ export function CanvasUsagePopover({
               <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-          >
-            <XIcon className="size-3.5" />
-          </button>
+          {!asSheet ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -515,7 +536,7 @@ export function CanvasUsagePopover({
         <CompactSubscriptionQuotas
           providers={quotaProviders}
           showUsed={showUsed}
-          maxHeightClass="max-h-80"
+          maxHeightClass={asSheet ? "max-h-none" : "max-h-80"}
         />
       ) : (
         <div className="space-y-2">
@@ -1063,6 +1084,9 @@ export function CanvasMinimap({
   mapSpread = "compact",
   modeLabel,
   isFiltered = false,
+  asSheet = false,
+  mapWidth,
+  mapHeight,
   onToggleMapSpread,
   onFocusFrame,
   onFitAll,
@@ -1080,6 +1104,9 @@ export function CanvasMinimap({
   mapSpread?: CanvasMapSpread;
   modeLabel?: string;
   isFiltered?: boolean;
+  asSheet?: boolean;
+  mapWidth?: number;
+  mapHeight?: number;
   onToggleMapSpread?: (next: CanvasMapSpread) => void;
   onFocusFrame?: (frame: CanvasFrame) => void;
   onFitAll?: () => void;
@@ -1089,8 +1116,8 @@ export function CanvasMinimap({
   const draggingRef = useRef(false);
   const [districtsExpanded, setDistrictsExpanded] = useState(true);
 
-  const MAP_W = 216;
-  const MAP_H = 126;
+  const MAP_W = mapWidth ?? (asSheet ? 320 : 216);
+  const MAP_H = mapHeight ?? (asSheet ? 150 : 126);
   const PAD = 10;
 
   const viewWorldX = -camera.x / camera.zoom;
@@ -1198,8 +1225,11 @@ export function CanvasMinimap({
   return (
     <div
       data-canvas-interactive
-      className="flex flex-col overflow-hidden rounded-xl border border-border/75 bg-popover/92 shadow-xl backdrop-blur"
-      style={{ width: MAP_W + 2 }}
+      className={cn(
+        "flex flex-col overflow-hidden rounded-xl border border-border/75 bg-popover/92 backdrop-blur",
+        asSheet ? "w-full" : "shadow-xl",
+      )}
+      style={asSheet ? undefined : { width: MAP_W + 2 }}
     >
       <div className="flex items-center justify-between gap-1 border-b border-border/50 px-2 py-1 text-[9.5px]">
         <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5">
@@ -1279,7 +1309,10 @@ export function CanvasMinimap({
             e.currentTarget.releasePointerCapture(e.pointerId);
           }
         }}
-        className="relative cursor-crosshair bg-background/35"
+        className={cn(
+          "relative touch-none cursor-crosshair bg-background/35",
+          asSheet ? "mx-auto my-1.5 rounded-lg border border-border/40" : "",
+        )}
         style={{ width: MAP_W, height: MAP_H }}
         title="District Atlas — click or drag anywhere to pan (m to hide)"
       >
@@ -1429,7 +1462,12 @@ export function CanvasMinimap({
               ) : null}
             </div>
           ) : null}
-          <div className="max-h-28 space-y-0.5 overflow-y-auto p-1.5 text-[10px] [scrollbar-width:thin]">
+          <div
+            className={cn(
+              "space-y-0.5 overflow-y-auto p-1.5 [scrollbar-width:thin]",
+              asSheet ? "max-h-60 text-[12px]" : "max-h-28 text-[10px]",
+            )}
+          >
           {layout.frames.map((frame) => {
             const isCurrent = frame.id === activeFrameId;
             return (
@@ -1445,7 +1483,8 @@ export function CanvasMinimap({
                       })
                 }
                 className={cn(
-                  "flex w-full items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors",
+                  "flex w-full items-center justify-between gap-1.5 rounded-md text-left transition-colors",
+                  asSheet ? "px-2.5 py-2" : "px-1.5 py-1",
                   isCurrent
                     ? "bg-primary/15 font-semibold text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",

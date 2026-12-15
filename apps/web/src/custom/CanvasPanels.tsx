@@ -419,12 +419,12 @@ export function CanvasTerminalPanel(props: {
     return (
       <div
         data-canvas-interactive
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-[2px]"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2 backdrop-blur-[2px] sm:p-6"
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) setExpanded(false);
         }}
       >
-        <div className="h-[78vh] w-[82vw] max-w-5xl">{innerContent}</div>
+        <div className="h-[92dvh] w-[96vw] max-w-5xl sm:h-[78vh] sm:w-[82vw]">{innerContent}</div>
       </div>
     );
   }
@@ -694,7 +694,7 @@ export function CanvasRichNoteCard(props: {
       {lightboxSrc ? (
         <div
           data-canvas-interactive
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-6"
           onClick={() => setLightboxSrc(null)}
         >
           <img
@@ -1235,12 +1235,12 @@ export function CanvasPinnedPanelCard(props: {
     return (
       <div
         data-canvas-interactive
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-[2px]"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2 backdrop-blur-[2px] sm:p-6"
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) setExpanded(false);
         }}
       >
-        <div className="h-[78vh] w-[82vw] max-w-5xl">{cardInner}</div>
+        <div className="h-[92dvh] w-[96vw] max-w-5xl sm:h-[78vh] sm:w-[82vw]">{cardInner}</div>
       </div>
     );
   }
