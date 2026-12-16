@@ -968,7 +968,7 @@ function SwarmCompanionDeck({
           <div className="space-y-3">
             {/* Orchestrator Root Node */}
             <div className="rounded-xl border-2 border-sky-500/50 bg-sky-500/[0.08] p-3 text-center">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-400">
                 <CpuIcon className="size-3.5" />
                 Orchestrator · {room.orchestrator.providerInstanceId}/{room.orchestrator.model}
               </div>
@@ -1055,7 +1055,7 @@ function SwarmCompanionDeck({
                   <div className="h-4 w-px bg-violet-500/40" />
                 </div>
                 <div className="rounded-xl border border-violet-500/45 bg-violet-500/[0.06] p-2.5 text-center">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
                     <ShieldCheckIcon className="size-3.5" />
                     `@verifier` · {room.verifier.providerInstanceId}/{room.verifier.model}
                   </div>
@@ -1337,7 +1337,7 @@ function SwarmRoomWorkspace({
                   type="button"
                   disabled={sending || !canOperate}
                   onClick={handleSendToVerifier}
-                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/45 bg-violet-500/15 px-2 py-1 text-[11px] font-medium text-violet-300 hover:bg-violet-500/25"
+                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/45 bg-violet-500/15 px-2 py-1 text-[11px] font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/25"
                 >
                   <ShieldCheckIcon className="size-3" />
                   Verify Now
@@ -1482,7 +1482,7 @@ function SwarmRoomWorkspace({
           {/* Pending Approvals Banner */}
           {approvalThreads.length > 0 ? (
             <div className="shrink-0 space-y-1.5 border-b border-amber-500/30 bg-amber-500/[0.06] px-3 py-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
                 <AlertCircleIcon className="size-3.5" />
                 {approvalThreads.length} swarm {approvalThreads.length === 1 ? "thread" : "threads"}{" "}
                 awaiting approval

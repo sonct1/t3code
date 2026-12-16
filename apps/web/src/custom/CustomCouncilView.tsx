@@ -26,6 +26,8 @@ import {
   CrownIcon,
   FastForwardIcon,
   LayersIcon,
+  LayoutGridIcon,
+  ListIcon,
   Loader2Icon,
   PauseIcon,
   PlayIcon,
@@ -697,7 +699,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
             {seat.effortHint ? ` · ${seat.effortHint}` : ""}
           </span>
           {isChairman ? (
-            <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold text-violet-400">
+            <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-400">
               Evidence-Backed Verdict
             </span>
           ) : null}
@@ -706,8 +708,8 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
               className={cn(
                 "rounded-full px-2 py-0.5 text-[10px] font-semibold",
                 convergence === "consensus"
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : "bg-amber-500/15 text-amber-400",
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
               )}
             >
               {convergence === "consensus" ? "Consensus" : "Conflict"}
@@ -855,6 +857,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
 
   const [composerText, setComposerText] = useState("");
   const [selectedTargetHandle, setSelectedTargetHandle] = useState<string>("all");
+  const [layoutMode, setLayoutMode] = useState<"grid" | "stream">("grid");
   const timelineEndRef = useRef<HTMLDivElement | null>(null);
 
   const activeCycle = useMemo(() => {
@@ -1008,7 +1011,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
       {/* Top Council Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/50 px-3 sm:px-4 py-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-400">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-400">
             <UsersIcon className="size-4" />
           </span>
 
@@ -1035,12 +1038,12 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
               className={cn(
                 "shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
                 isDeliberating
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                   : activeCycle.phase === "error"
                     ? "border-destructive/40 bg-destructive/15 text-destructive"
                     : activeCycle.phase === "paused"
-                      ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
-                      : "border-violet-500/40 bg-violet-500/15 text-violet-400",
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                      : "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-400",
               )}
             >
               {formatCouncilPhaseLabel(activeCycle.phase)}
@@ -1104,6 +1107,39 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                 </button>
               ) : null}
             </>
+          ) : null}
+
+          {activeRoom ? (
+            <div className="hidden lg:inline-flex items-center rounded-md border border-border bg-background p-0.5 text-[10.5px]">
+              <button
+                type="button"
+                onClick={() => setLayoutMode("grid")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors",
+                  layoutMode === "grid"
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+                title="Side-by-side advisor grid"
+              >
+                <LayoutGridIcon className="size-3" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayoutMode("stream")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors",
+                  layoutMode === "stream"
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+                title="Vertical stream"
+              >
+                <ListIcon className="size-3" />
+                Stream
+              </button>
+            </div>
           ) : null}
 
           <button
@@ -1189,7 +1225,12 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
 
           {/* Unified Timeline */}
           <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
-            <div className="mx-auto max-w-4xl space-y-6">
+            <div
+              className={cn(
+                "mx-auto space-y-6",
+                layoutMode === "grid" ? "max-w-6xl" : "max-w-4xl",
+              )}
+            >
               {/* Inline Pending Approvals for any council seat or sub-agent */}
               {councilApprovalThreads.length > 0 ? (
                 <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/[0.06] p-3">
@@ -1291,7 +1332,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                               className={cn(
                                 "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide",
                                 p.key === "chairman"
-                                  ? "border-violet-500/40 bg-violet-500/15 text-violet-400"
+                                  ? "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-400"
                                   : "border-border/70 bg-muted/40 text-muted-foreground",
                               )}
                             >
@@ -1301,7 +1342,15 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                             <div className="h-px flex-1 bg-border/60" />
                           </div>
 
-                          <div className="space-y-3">
+                          <div
+                            className={cn(
+                              layoutMode === "grid" && p.key !== "chairman" && phaseSeats.length > 1
+                                ? phaseSeats.length >= 3
+                                  ? "grid grid-cols-1 gap-3 lg:grid-cols-3"
+                                  : "grid grid-cols-1 gap-3 lg:grid-cols-2"
+                                : "space-y-3",
+                            )}
+                          >
                             {phaseSeats.map((seat) => (
                               <LiveSeatResponseCard
                                 key={`${cycle.id}:${p.key}:${seat.seatId}`}
