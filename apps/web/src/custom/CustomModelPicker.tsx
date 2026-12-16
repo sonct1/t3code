@@ -352,7 +352,7 @@ function FooterAnchoredPopover(props: {
               data-custom-model-picker-subpopover="true"
               style={{ left: pos.left, bottom: pos.bottom }}
               className={cn(
-                "fixed z-[230] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-xl backdrop-blur-md",
+                "fixed z-[10020] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-xl backdrop-blur-md",
                 props.widthClass ?? "w-64",
               )}
             >
@@ -1557,7 +1557,7 @@ export function CustomModelPickerButton(props: {
             <div
               ref={popupRef}
               style={popupStyle}
-              className="fixed z-[210]"
+              className="fixed z-[10010]"
             >
               <CustomModelPickerPanel
                 compact
