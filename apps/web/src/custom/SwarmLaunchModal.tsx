@@ -20,9 +20,14 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cn, newThreadId, randomUUID } from "../lib/utils";
+import {
+  useEnvironmentModelPreferences,
+  useToggleEnvironmentModelFavorite,
+} from "../hooks/useSettings";
 import { useProjects } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../state/server";
+import { CustomModelPickerButton } from "./CustomModelPicker";
 import { expandGroupFilterIds } from "./filterUtils";
 import {
   clampLaneCap,
@@ -31,7 +36,6 @@ import {
   DEFAULT_SWARM_ORCHESTRATOR_CHARTER,
   DEFAULT_SWARM_VERIFIER_CHARTER,
   providerModelKey,
-  resolveReasoningDescriptor,
   resolveSwarmEndpointModelSelection,
   SWARM_LANE_COLORS,
   SWARM_MAX_WORKERS_PRESETS,
@@ -69,40 +73,19 @@ function EndpointPickerRow({
   accentClass?: string;
 }) {
   const effectiveEnvId = endpoint.environmentId || orchestratorEnvId;
+  const effectiveEnvTyped = (effectiveEnvId || null) as EnvironmentId | null;
+  const { favorites: envFavorites } = useEnvironmentModelPreferences(effectiveEnvTyped);
+  const toggleEnvFavorite = useToggleEnvironmentModelFavorite(effectiveEnvTyped);
   const providers =
     providersByEnv.get(effectiveEnvId as EnvironmentId) ?? EMPTY_SERVER_PROVIDERS;
-  const selectableProviders = useMemo(() => {
-    const enabled = providers.filter((p) => p.enabled && p.models.length > 0);
-    return enabled.length > 0 ? enabled : providers;
-  }, [providers]);
-
   const resolved = useMemo(
     () => resolveSwarmEndpointModelSelection(endpoint, providers),
     [endpoint, providers],
   );
-  const selectedProvider =
-    selectableProviders.find((p) => String(p.instanceId) === endpoint.providerInstanceId) ??
-    resolved.resolvedProvider ??
-    selectableProviders[0] ??
-    null;
-  const models = selectedProvider?.models ?? [];
-  const selectedModel =
-    models.find((m) => m.slug === endpoint.model) ?? resolved.resolvedModel ?? models[0] ?? null;
-  const reasoningDesc = resolveReasoningDescriptor(selectedModel);
-
-  const currentEffortValue = useMemo(() => {
-    if (!reasoningDesc) return "";
-    const explicit = endpoint.options?.find((o) => o.id === reasoningDesc.id);
-    if (explicit) return String(explicit.value);
-    if (endpoint.effortHint) {
-      const target = endpoint.effortHint.toLowerCase();
-      const match =
-        reasoningDesc.options.find((c) => c.id.toLowerCase() === target) ??
-        reasoningDesc.options.find((c) => c.label.toLowerCase() === target);
-      if (match) return match.id;
-    }
-    return reasoningDesc.currentValue ?? reasoningDesc.options[0]?.id ?? "";
-  }, [reasoningDesc, endpoint.options, endpoint.effortHint]);
+  const resolvedProviderId = String(
+    resolved.resolvedProvider?.instanceId ?? endpoint.providerInstanceId,
+  );
+  const resolvedModelSlug = resolved.resolvedModel?.slug ?? endpoint.model;
 
   const isRemote = effectiveEnvId !== orchestratorEnvId;
   const remoteProjects = useMemo(
@@ -124,7 +107,7 @@ function EndpointPickerRow({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[10.5rem_1fr]">
         <select
           value={effectiveEnvId}
           onChange={(e) => {
@@ -162,7 +145,7 @@ function EndpointPickerRow({
               model: nextModel,
             });
           }}
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
+          className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
           title="Target machine"
         >
           {environments.map((env) => (
@@ -174,81 +157,26 @@ function EndpointPickerRow({
           ))}
         </select>
 
-        <select
-          value={selectedProvider ? String(selectedProvider.instanceId) : endpoint.providerInstanceId}
-          onChange={(e) => {
-            const nextProvId = e.target.value;
-            const nextProv = selectableProviders.find((p) => String(p.instanceId) === nextProvId);
-            const firstModel = nextProv?.models[0]?.slug ?? "";
+        <CustomModelPickerButton
+          providers={providers}
+          providerInstanceId={resolvedProviderId}
+          model={resolvedModelSlug}
+          options={endpoint.options}
+          effortHint={endpoint.effortHint}
+          environmentId={effectiveEnvTyped}
+          favorites={envFavorites}
+          onToggleFavorite={toggleEnvFavorite}
+          onChange={(next) =>
             onChange({
               ...endpoint,
-              providerInstanceId: nextProvId,
-              model: firstModel,
-              options: undefined,
-            });
-          }}
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-          title="Provider / ACP adapter"
-        >
-          {selectableProviders.length === 0 ? (
-            <option value={endpoint.providerInstanceId}>{endpoint.providerInstanceId}</option>
-          ) : (
-            selectableProviders.map((p) => (
-              <option key={String(p.instanceId)} value={String(p.instanceId)}>
-                {p.displayName ?? String(p.instanceId)}
-              </option>
-            ))
-          )}
-        </select>
-
-        <select
-          value={selectedModel?.slug ?? endpoint.model}
-          onChange={(e) =>
-            onChange({
-              ...endpoint,
-              model: e.target.value,
-              options: undefined,
+              providerInstanceId: next.providerInstanceId,
+              model: next.model,
+              options: next.options ? [...next.options] : undefined,
+              effortHint: next.effortHint,
             })
           }
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-          title="Model"
-        >
-          {models.length === 0 ? (
-            <option value={endpoint.model}>{endpoint.model || "(default)"}</option>
-          ) : (
-            models.map((m) => (
-              <option key={m.slug} value={m.slug}>
-                {m.name || m.slug}
-              </option>
-            ))
-          )}
-        </select>
-
-        {reasoningDesc ? (
-          <select
-            value={currentEffortValue}
-            onChange={(e) => {
-              const val = e.target.value;
-              onChange({
-                ...endpoint,
-                effortHint: val,
-                options: [{ id: reasoningDesc.id, value: val }],
-              });
-            }}
-            className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-            title={reasoningDesc.label}
-          >
-            {reasoningDesc.options.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {reasoningDesc.label}: {opt.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <div className="flex items-center rounded border border-border/40 bg-background/40 px-2 py-1 text-[10.5px] text-muted-foreground">
-            Default effort
-          </div>
-        )}
+          className="w-full"
+        />
       </div>
 
       {isRemote ? (
@@ -307,40 +235,19 @@ function WorkerLaneRow({
   onUpdateSharedCap: (cap: number) => void;
 }) {
   const effectiveEnvId = lane.environmentId || orchestratorEnvId;
+  const effectiveEnvTyped = (effectiveEnvId || null) as EnvironmentId | null;
+  const { favorites: envFavorites } = useEnvironmentModelPreferences(effectiveEnvTyped);
+  const toggleEnvFavorite = useToggleEnvironmentModelFavorite(effectiveEnvTyped);
   const providers =
     providersByEnv.get(effectiveEnvId as EnvironmentId) ?? EMPTY_SERVER_PROVIDERS;
-  const selectableProviders = useMemo(() => {
-    const enabled = providers.filter((p) => p.enabled && p.models.length > 0);
-    return enabled.length > 0 ? enabled : providers;
-  }, [providers]);
-
   const resolved = useMemo(
     () => resolveSwarmEndpointModelSelection(lane, providers),
     [lane, providers],
   );
-  const selectedProvider =
-    selectableProviders.find((p) => String(p.instanceId) === lane.providerInstanceId) ??
-    resolved.resolvedProvider ??
-    selectableProviders[0] ??
-    null;
-  const models = selectedProvider?.models ?? [];
-  const selectedModel =
-    models.find((m) => m.slug === lane.model) ?? resolved.resolvedModel ?? models[0] ?? null;
-  const reasoningDesc = resolveReasoningDescriptor(selectedModel);
-
-  const currentEffortValue = useMemo(() => {
-    if (!reasoningDesc) return "";
-    const explicit = lane.options?.find((o) => o.id === reasoningDesc.id);
-    if (explicit) return String(explicit.value);
-    if (lane.effortHint) {
-      const target = lane.effortHint.toLowerCase();
-      const match =
-        reasoningDesc.options.find((c) => c.id.toLowerCase() === target) ??
-        reasoningDesc.options.find((c) => c.label.toLowerCase() === target);
-      if (match) return match.id;
-    }
-    return reasoningDesc.currentValue ?? reasoningDesc.options[0]?.id ?? "";
-  }, [reasoningDesc, lane.options, lane.effortHint]);
+  const resolvedProviderId = String(
+    resolved.resolvedProvider?.instanceId ?? lane.providerInstanceId,
+  );
+  const resolvedModelSlug = resolved.resolvedModel?.slug ?? lane.model;
 
   const isRemote = effectiveEnvId !== orchestratorEnvId;
   const remoteProjects = useMemo(
@@ -490,8 +397,8 @@ function WorkerLaneRow({
         </div>
       </div>
 
-      {/* Machine × Provider × Model × Effort */}
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-4">
+      {/* Machine × Provider/Model/Effort */}
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[10.5rem_1fr]">
         <select
           value={effectiveEnvId}
           onChange={(e) => {
@@ -533,7 +440,7 @@ function WorkerLaneRow({
               access: autoReadOnly,
             });
           }}
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
+          className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
           title="Target machine"
         >
           {environments.map((env) => (
@@ -545,81 +452,26 @@ function WorkerLaneRow({
           ))}
         </select>
 
-        <select
-          value={selectedProvider ? String(selectedProvider.instanceId) : lane.providerInstanceId}
-          onChange={(e) => {
-            const nextProvId = e.target.value;
-            const nextProv = selectableProviders.find((p) => String(p.instanceId) === nextProvId);
-            const firstModel = nextProv?.models[0]?.slug ?? "";
+        <CustomModelPickerButton
+          providers={providers}
+          providerInstanceId={resolvedProviderId}
+          model={resolvedModelSlug}
+          options={lane.options}
+          effortHint={lane.effortHint}
+          environmentId={effectiveEnvTyped}
+          favorites={envFavorites}
+          onToggleFavorite={toggleEnvFavorite}
+          onChange={(next) =>
             onChange({
               ...lane,
-              providerInstanceId: nextProvId,
-              model: firstModel,
-              options: undefined,
-            });
-          }}
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-          title="Provider / ACP adapter"
-        >
-          {selectableProviders.length === 0 ? (
-            <option value={lane.providerInstanceId}>{lane.providerInstanceId}</option>
-          ) : (
-            selectableProviders.map((p) => (
-              <option key={String(p.instanceId)} value={String(p.instanceId)}>
-                {p.displayName ?? String(p.instanceId)}
-              </option>
-            ))
-          )}
-        </select>
-
-        <select
-          value={selectedModel?.slug ?? lane.model}
-          onChange={(e) =>
-            onChange({
-              ...lane,
-              model: e.target.value,
-              options: undefined,
+              providerInstanceId: next.providerInstanceId,
+              model: next.model,
+              options: next.options ? [...next.options] : undefined,
+              effortHint: next.effortHint,
             })
           }
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-          title="Model"
-        >
-          {models.length === 0 ? (
-            <option value={lane.model}>{lane.model || "(default)"}</option>
-          ) : (
-            models.map((m) => (
-              <option key={m.slug} value={m.slug}>
-                {m.name || m.slug}
-              </option>
-            ))
-          )}
-        </select>
-
-        {reasoningDesc ? (
-          <select
-            value={currentEffortValue}
-            onChange={(e) => {
-              const val = e.target.value;
-              onChange({
-                ...lane,
-                effortHint: val,
-                options: [{ id: reasoningDesc.id, value: val }],
-              });
-            }}
-            className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
-            title={reasoningDesc.label}
-          >
-            {reasoningDesc.options.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {reasoningDesc.label}: {opt.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <div className="flex items-center rounded border border-border/40 bg-background/40 px-2 py-1 text-[10.5px] text-muted-foreground">
-            Default effort
-          </div>
-        )}
+          className="w-full"
+        />
       </div>
 
       {isRemote ? (

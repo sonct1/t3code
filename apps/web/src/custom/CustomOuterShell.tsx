@@ -31,6 +31,7 @@ import {
 import "./glasshouse.css";
 import { CouncilLaunchModal } from "./CouncilLaunchModal";
 import { CouncilAutoRunner } from "./CustomCouncilView";
+import { CustomComposerModelPicker } from "./CustomComposerModelPicker";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
 import { SwarmLaunchModal } from "./SwarmLaunchModal";
 import { ThreadTokenInspector } from "./ThreadTokenInspector";
@@ -387,6 +388,7 @@ export function CustomOuterShell() {
       <CouncilLaunchModal />
       <SwarmLaunchModal />
       <CouncilAutoRunner />
+      <CustomComposerModelPicker />
 
       {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
       {!zenMode && activeSurface.kind === "chat" && returnToCanvasAvailable ? (

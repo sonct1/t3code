@@ -234,7 +234,7 @@ export function resolveReasoningDescriptor(
     if (d.type === "select" && d.role === "reasoning") return d;
   }
   for (const d of descriptors) {
-    if (d.type === "select" && /effort|thought|reason/i.test(d.id)) return d;
+    if (d.type === "select" && /effort|thought|reason|thinking|variant/i.test(d.id)) return d;
   }
   return null;
 }

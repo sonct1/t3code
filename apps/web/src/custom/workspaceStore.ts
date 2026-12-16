@@ -79,6 +79,7 @@ interface CustomWorkspaceState {
   demoMode: boolean;
   filtersExpanded: boolean;
   zenMode: boolean;
+  customModelPickerEnabled: boolean;
   activeSurface: CustomSurface;
   returnToCanvasAvailable: boolean;
   homeWindow: HomeWindow;
@@ -128,6 +129,7 @@ interface CustomWorkspaceState {
   setDemoMode: (enabled: boolean) => void;
   setFiltersExpanded: (expanded: boolean) => void;
   setZenMode: (enabled: boolean) => void;
+  setCustomModelPickerEnabled: (enabled: boolean) => void;
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
   openFeed: () => void;
@@ -274,6 +276,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       demoMode: false,
       filtersExpanded: false,
       zenMode: false,
+      customModelPickerEnabled: true,
       activeSurface: { kind: "chat" },
       returnToCanvasAvailable: false,
       homeWindow: "24h",
@@ -323,6 +326,8 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setDemoMode: (demoMode) => set({ demoMode }),
       setFiltersExpanded: (filtersExpanded) => set({ filtersExpanded }),
       setZenMode: (zenMode) => set({ zenMode }),
+      setCustomModelPickerEnabled: (customModelPickerEnabled) =>
+        set({ customModelPickerEnabled }),
 
       openTab: (threadKey) =>
         set((state) => ({
@@ -1214,6 +1219,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       partialize: (state) => ({
         sidebarMode: state.sidebarMode,
         demoMode: state.demoMode,
+        customModelPickerEnabled: state.customModelPickerEnabled,
         groups: state.groups,
         labels: state.labels,
         threadLabels: state.threadLabels,

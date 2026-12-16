@@ -2,6 +2,15 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-16
+
+### Added
+- **Unified Redesigned Model Picker Across Composer, Advisory Council & Agent Swarm (`CustomStepSlider.tsx`, `CustomModelPicker.tsx`, `CustomComposerModelPicker.tsx`, `Alt+M`)**:
+  - **Zero Additional Upstream Files Touched**: Keeps `AppSidebarLayout.tsx` as the sole modified upstream file by mounting `CustomComposerModelPicker` inside `CustomOuterShell` with capture-phase interception of `.group/model-trigger` and `Permissions:` controls across all new draft threads (`/draft/*`), existing threads (`/:envId/:threadId`), and Fleet Canvas Quick View, writing straight to T3's live stores (`useComposerDraftStore`, `draftFanoutSelectionsAtom`, `useApplyThreadModelPick`) with a 1-click `Stock` fallback toggle (re-enable anytime with `Alt+M`).
+  - **Horizontal Provider Strip + Inline Row Hover Effort Bars + Smooth Step Sliders**: Replaces the vertical provider rail and side effort column with a horizontal scrollable provider icon strip (Favorites ★ + all enabled providers), instant cross-provider search, inline rising effort bars on model row hover/highlight for 1-click `(provider, model, effort)` selection, a cool-to-warm `CustomStepSlider` for reasoning effort, a color-coded Permissions `CustomStepSlider` with hover preview, and compact scrollable footer chips/menus for Fast/Speed, Ultracode, Cyber, and extra ACP provider options.
+  - **All-Provider Compatibility**: Works dynamically across Codex (`reasoningEffort` including `Persistent`, `serviceTier`, `cyberAccessProgram`), Claude (`effort`, `fastMode`, `ultracode`, `Ultrathink:` lock), Antigravity (`thought_level`), OpenCode (`variant`), Pi (`thinking`), fx (`effort`), Kiro, Mistral Vibe (`thinking` + `mode`), Perch (`effort` + `mode`/`persona`/`subagent`/`chat`), and Amp (`reasoning-effort` + `execution-environment`/`permission`).
+  - **Advisory Council & Agent Swarm Integration (`CouncilLaunchModal.tsx`, `SwarmLaunchModal.tsx`, `councilEngine.ts`)**: Replaced the raw Provider / Model / Effort `<select>` dropdowns in Advisory Council seat rows and Agent Swarm Orchestrator, Verifier, and Worker Lane rows (including remote linked machines) with `CustomModelPickerButton`, sharing live favorites, inline hover effort bars, effort sliders, and extra provider options.
+
 ## 2026-12-15
 
 ### Added

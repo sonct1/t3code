@@ -18,14 +18,18 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cn, newThreadId, randomUUID } from "../lib/utils";
+import {
+  useEnvironmentModelPreferences,
+  useToggleEnvironmentModelFavorite,
+} from "../hooks/useSettings";
 import { useProjects } from "../state/entities";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../state/server";
+import { CustomModelPickerButton, type CustomModelFavoriteRef } from "./CustomModelPicker";
 import {
   COUNCIL_SEAT_COLORS,
   DEFAULT_ADVISOR_CHARTER,
   DEFAULT_CHAIRMAN_CHARTER,
   DEFAULT_PREFERRED_SUBAGENTS,
-  resolveReasoningDescriptor,
   resolveSeatModelSelection,
   sanitizeSeatHandle,
   type CouncilContextRef,
@@ -42,53 +46,29 @@ import { useCustomWorkspaceStore } from "./workspaceStore";
 function SeatConfigRow({
   seat,
   providers,
+  environmentId,
+  favorites,
+  onToggleFavorite,
   canRemove,
   onChange,
   onRemove,
 }: {
   seat: CouncilSeatConfig;
   providers: readonly ServerProvider[];
+  environmentId: EnvironmentId | null;
+  favorites: readonly CustomModelFavoriteRef[];
+  onToggleFavorite: (instanceId: import("@t3tools/contracts").ProviderInstanceId, slug: string) => void;
   canRemove: boolean;
   onChange: (next: CouncilSeatConfig) => void;
   onRemove: () => void;
 }) {
-  const selectableProviders = useMemo(() => {
-    const enabled = providers.filter((p) => p.enabled && p.models.length > 0);
-    return enabled.length > 0 ? enabled : providers;
-  }, [providers]);
-
   const resolved = useMemo(
     () => resolveSeatModelSelection(seat, providers),
     [seat, providers],
   );
 
-  const selectedProvider =
-    selectableProviders.find((p) => String(p.instanceId) === seat.providerInstanceId) ??
-    resolved.resolvedProvider ??
-    selectableProviders[0] ??
-    null;
-
-  const models = selectedProvider?.models ?? [];
-  const selectedModel =
-    models.find((m) => m.slug === seat.model) ??
-    resolved.resolvedModel ??
-    models[0] ??
-    null;
-
-  const reasoningDesc = resolveReasoningDescriptor(selectedModel);
-  const currentEffortValue = useMemo(() => {
-    if (!reasoningDesc) return "";
-    const explicit = seat.options?.find((o) => o.id === reasoningDesc.id);
-    if (explicit) return String(explicit.value);
-    if (seat.effortHint) {
-      const target = seat.effortHint.toLowerCase();
-      const match =
-        reasoningDesc.options.find((c) => c.id.toLowerCase() === target) ??
-        reasoningDesc.options.find((c) => c.label.toLowerCase() === target);
-      if (match) return match.id;
-    }
-    return reasoningDesc.currentValue ?? reasoningDesc.options[0]?.id ?? "";
-  }, [reasoningDesc, seat.options, seat.effortHint]);
+  const resolvedProviderId = String(resolved.resolvedProvider?.instanceId ?? seat.providerInstanceId);
+  const resolvedModelSlug = resolved.resolvedModel?.slug ?? seat.model;
 
   return (
     <div
@@ -170,94 +150,27 @@ function SeatConfigRow({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-        {/* Provider picker */}
-        <select
-          value={String(selectedProvider?.instanceId ?? seat.providerInstanceId)}
-          onChange={(e) => {
-            const nextInst = e.target.value;
-            const prov = selectableProviders.find((p) => String(p.instanceId) === nextInst);
-            const defaultModel = prov?.models.find((m) => m.isDefault) ?? prov?.models[0];
+      <div className="flex items-center gap-1.5">
+        <CustomModelPickerButton
+          providers={providers}
+          providerInstanceId={resolvedProviderId}
+          model={resolvedModelSlug}
+          options={seat.options}
+          effortHint={seat.effortHint}
+          environmentId={environmentId}
+          favorites={favorites}
+          onToggleFavorite={onToggleFavorite}
+          onChange={(next) =>
             onChange({
               ...seat,
-              providerInstanceId: nextInst,
-              model: defaultModel?.slug ?? seat.model,
-              options: undefined,
-            });
-          }}
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] text-foreground focus:border-primary focus:outline-none"
-          aria-label="Provider"
-        >
-          {selectableProviders.length === 0 ? (
-            <option value={seat.providerInstanceId}>{seat.providerInstanceId}</option>
-          ) : (
-            selectableProviders.map((p) => (
-              <option key={String(p.instanceId)} value={String(p.instanceId)}>
-                {p.displayName ?? String(p.instanceId)} ({String(p.driver)})
-              </option>
-            ))
-          )}
-        </select>
-
-        {/* Model picker */}
-        <select
-          value={selectedModel?.slug ?? seat.model}
-          onChange={(e) =>
-            onChange({
-              ...seat,
-              model: e.target.value,
-              options: undefined,
+              providerInstanceId: next.providerInstanceId,
+              model: next.model,
+              options: next.options ? [...next.options] : undefined,
+              effortHint: next.effortHint,
             })
           }
-          className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] text-foreground focus:border-primary focus:outline-none"
-          aria-label="Model"
-        >
-          {models.length === 0 ? (
-            <option value={seat.model}>{seat.model}</option>
-          ) : (
-            models.map((m) => (
-              <option key={m.slug} value={m.slug}>
-                {m.name} ({m.slug})
-              </option>
-            ))
-          )}
-        </select>
-
-        {/* Reasoning / Effort picker (dynamically read from live optionDescriptors) */}
-        {reasoningDesc ? (
-          <select
-            value={currentEffortValue}
-            onChange={(e) => {
-              const val = e.target.value;
-              const otherOpts = (seat.options ?? []).filter((o) => o.id !== reasoningDesc.id);
-              onChange({
-                ...seat,
-                effortHint: val,
-                options: [...otherOpts, { id: reasoningDesc.id, value: val }],
-              });
-            }}
-            className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] text-foreground focus:border-primary focus:outline-none"
-            aria-label={reasoningDesc.label}
-          >
-            {reasoningDesc.options.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {reasoningDesc.label}: {opt.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <select
-            value={seat.effortHint ?? "medium"}
-            onChange={(e) => onChange({ ...seat, effortHint: e.target.value })}
-            className="rounded border border-border/70 bg-background px-2 py-1 text-[11px] text-muted-foreground focus:border-primary focus:outline-none"
-            aria-label="Effort hint"
-          >
-            <option value="low">Effort: Low</option>
-            <option value="medium">Effort: Medium</option>
-            <option value="high">Effort: High</option>
-            <option value="xhigh">Effort: Extra High</option>
-          </select>
-        )}
+          className="w-full"
+        />
       </div>
 
       <input
@@ -403,6 +316,9 @@ export function CouncilLaunchModal() {
       ? serverEnvironment.providersValueAtom(selectedEnvId as EnvironmentId)
       : serverEnvironment.providersValueAtom("" as EnvironmentId),
   ) ?? EMPTY_SERVER_PROVIDERS;
+  const selectedEnvTyped = (selectedEnvId || null) as EnvironmentId | null;
+  const { favorites: councilFavorites } = useEnvironmentModelPreferences(selectedEnvTyped);
+  const toggleCouncilFavorite = useToggleEnvironmentModelFavorite(selectedEnvTyped);
 
   const groupCandidateThreads = useMemo(() => {
     if (!selectedGroupId) return [];
@@ -823,6 +739,9 @@ export function CouncilLaunchModal() {
                       key={seat.id}
                       seat={seat}
                       providers={liveProviders}
+                      environmentId={(selectedEnvId || null) as EnvironmentId | null}
+                      favorites={councilFavorites}
+                      onToggleFavorite={toggleCouncilFavorite}
                       canRemove={seat.role === "advisor" ? advisorSeats.length > 1 : false}
                       onChange={(next) =>
                         setDraftSeats((prev) =>
