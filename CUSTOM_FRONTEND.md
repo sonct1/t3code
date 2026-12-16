@@ -10,6 +10,35 @@ See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the ful
 
 ---
 
+## Visual Tour
+
+### Fleet Canvas (`Alt+C`) & Subscriptions Island
+Infinite pan/zoom workspace across machines, projects, and color-coded districts with `w/ context` links, off-canvas shelf, District Atlas minimap, and a first-class live **Subscriptions** quota island.
+
+![Fleet Canvas with Subscriptions Island](./docs/custom-frontend/fleet-canvas.png)
+
+### Multi-Provider Agent Swarm (`Alt+S`)
+Delegate-only Orchestrator paired with a 4-tab Companion Deck (**Pool & Slots**, **Workers**, **Board**, **Graph**), cross-machine worktree lanes, live quota auto-scaling, and a pinned **`@verifier`** lane.
+
+![Multi-Provider Agent Swarm View](./docs/custom-frontend/agent-swarm.png)
+
+### Advisory Council (`Alt+K`)
+Multi-model deliberation room backed by real T3 threads — independent opening takes with sub-agent research, autonomous cross-critique rounds, and an evidence-backed **Chairman** verdict.
+
+![Advisory Council View](./docs/custom-frontend/advisory-council.png)
+
+### Agent Feed (`Alt+F`)
+Swipeable card deck with saved lenses, stories-style progress bar, inline **Needs you** command approvals, expandable thread summaries, and quick reply/settle/archive actions.
+
+![Agent Feed View](./docs/custom-frontend/agent-feed.png)
+
+### Unified Redesigned Model Picker
+Single zero-upstream model picker shared across Composer, Council, and Swarm — horizontal provider strip, cross-provider search, Favorites/Recent sections, 1-click hover effort pills, heat-gradient **Reasoning Effort** slider, **Fast** / **Ultracode** pills, and a color-toned **Permissions** slider.
+
+![Unified Redesigned Model Picker](./docs/custom-frontend/model-picker.png)
+
+---
+
 ## What's Included
 
 ### Sidebar & Organization (`CustomSidebarShell`)

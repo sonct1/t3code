@@ -1,5 +1,11 @@
 > [!NOTE]
-> **Custom Frontend Fork (`thelaggingway/t3code`, branch `custom-frontend`)**: This fork adds an optional, **frontend-only** UI layer on top of upstream [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) — zero changes to the desktop binary, server, or contracts. See [**`CUSTOM_FRONTEND.md`**](./CUSTOM_FRONTEND.md) for features & 1-minute install/rollback instructions, [**`CUSTOM_FRONTEND_CHANGELOG.md`**](./CUSTOM_FRONTEND_CHANGELOG.md) for what's changed, and the [**`custom-frontend-latest`**](https://github.com/thelaggingway/t3code/releases/tag/custom-frontend-latest) release for prebuilt tarballs.
+> **Custom Frontend Fork (`thelaggingway/t3code`, branch `custom-frontend`)**: This fork adds an optional, **frontend-only** UI layer on top of upstream [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) — zero changes to the desktop binary, server, or contracts. See [**`CUSTOM_FRONTEND.md`**](./CUSTOM_FRONTEND.md) for screenshots, features & 1-minute install/rollback instructions, [**`CUSTOM_FRONTEND_CHANGELOG.md`**](./CUSTOM_FRONTEND_CHANGELOG.md) for what's changed, and the [**`custom-frontend-latest`**](https://github.com/thelaggingway/t3code/releases/tag/custom-frontend-latest) release for prebuilt tarballs.
+
+<p align="center">
+  <a href="./CUSTOM_FRONTEND.md#visual-tour">
+    <img src="./docs/custom-frontend/fleet-canvas.png" width="100%" alt="T3 Custom Frontend — Fleet Canvas with color-coded districts, context links, minimap, and Subscriptions quota island" />
+  </a>
+</p>
 
 <p align="center">
   <a href="https://t3.codes">
