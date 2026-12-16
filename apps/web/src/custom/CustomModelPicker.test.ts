@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyOptionChangeToDescriptors,
   extractEffortLevelsFromDescriptors,
+  formatFavoritesForSubagents,
   isCustomReasoningControl,
   splitCustomControls,
 } from "./CustomModelPicker";
@@ -110,5 +111,25 @@ describe("CustomModelPicker cross-provider option routing", () => {
     expect(effortHeatColor(1)).toBe("rgb(251 146 60)");
     expect(effortHeatColor(-0.5)).toBe("rgb(96 165 250)");
     expect(effortHeatColor(1.5)).toBe("rgb(251 146 60)");
+  });
+
+  it("formats favorite model configurations into delegate_task prompt snippets", () => {
+    const out = formatFavoritesForSubagents([
+      {
+        index: 10,
+        providerInstanceId: "pi",
+        model: "bifrost/Coralbricks/deepseek-v4.1-flash-fast",
+        alias: "coral-fast",
+        options: [{ id: "thinking", value: "high" }],
+      },
+      {
+        index: 15,
+        providerInstanceId: "acpRegistry_mistral_vibe",
+        model: "mistral-large-4-0",
+      },
+    ]);
+    expect(out).toContain("delegate_task");
+    expect(out).toContain('`#10` (@coral-fast): `providerInstanceId="pi"`, `model="bifrost/Coralbricks/deepseek-v4.1-flash-fast"`, `options={"thinking":"high"}`');
+    expect(out).toContain('`#15`: `providerInstanceId="acpRegistry_mistral_vibe"`, `model="mistral-large-4-0"`');
   });
 });

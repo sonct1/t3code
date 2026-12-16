@@ -111,6 +111,8 @@ function ActiveComposerModelPickerHost(props: {
   const setCustomModelPickerEnabled = useCustomWorkspaceStore(
     (s) => s.setCustomModelPickerEnabled,
   );
+  const favoritePresets = useCustomWorkspaceStore((s) => s.favoritePresets);
+  const setFavoritePreset = useCustomWorkspaceStore((s) => s.setFavoritePreset);
 
   const isDraftIdTarget = typeof target === "string";
   const scopedRef: ScopedThreadRef | null = isDraftIdTarget ? null : target;
@@ -313,9 +315,24 @@ function ActiveComposerModelPickerHost(props: {
         persistSticky: true,
       },
     );
+    const activeKey = `${composerModel.selectedInstanceId}:${composerModel.selectedModel}`;
+    const isFav = favorites.some(
+      (f) => f.provider === composerModel.selectedInstanceId && f.model === composerModel.selectedModel,
+    );
+    if (isFav) {
+      setFavoritePreset(activeKey, { options: [...nextOptions] });
+    }
     if (!isLocalDraft) {
       void applyThreadModelPick(target);
     }
+  };
+
+  const handleInsertFavoritesPrompt = (snippet: string) => {
+    const store = useComposerDraftStore.getState();
+    const existing = store.draftsByThreadKey[composerTargetKey(target)]?.prompt ?? "";
+    const trimmed = existing.trimEnd();
+    const nextPrompt = trimmed ? `${trimmed}\n\n${snippet}\n` : `${snippet}\n`;
+    store.setPrompt(target, nextPrompt);
   };
 
   const handleRuntimeModeChange = (mode: RuntimeMode) => {
@@ -401,6 +418,9 @@ function ActiveComposerModelPickerHost(props: {
             rememberedOptionsByProvider={stickyOptionsByProvider}
             favorites={favorites}
             onToggleFavorite={toggleFavorite}
+            favoritePresets={favoritePresets}
+            onUpdateFavoritePreset={setFavoritePreset}
+            onInsertFavoritesPrompt={handleInsertFavoritesPrompt}
             multiSelect={isLocalDraft && multiSelectActive}
             selectedModels={multipleModelSelections}
             onToggleMultiModel={handleToggleMultiModel}
@@ -444,6 +464,8 @@ export function CustomComposerModelPicker() {
   const setCustomModelPickerEnabled = useCustomWorkspaceStore(
     (s) => s.setCustomModelPickerEnabled,
   );
+  const favoritePresets = useCustomWorkspaceStore((s) => s.favoritePresets);
+  const setFavoritePreset = useCustomWorkspaceStore((s) => s.setFavoritePreset);
 
   const [overlay, setOverlay] = useState<OpenOverlayState>({ kind: "closed" });
 

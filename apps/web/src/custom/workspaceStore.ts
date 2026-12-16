@@ -74,12 +74,19 @@ const INITIAL_GROUP_NOTES: Record<string, string> = {
     "Lucky Fox = read-only research; deploy hook from Omarchy. Target nightly tag: v0.1.16-nightly.20261209.5980.",
 };
 
+export interface FavoriteModelPreset {
+  alias?: string;
+  options?: Array<{ id: string; value: string | boolean }>;
+  effortHint?: string;
+}
+
 interface CustomWorkspaceState {
   sidebarMode: CustomSidebarMode;
   demoMode: boolean;
   filtersExpanded: boolean;
   zenMode: boolean;
   customModelPickerEnabled: boolean;
+  favoritePresets: Record<string, FavoriteModelPreset>;
   activeSurface: CustomSurface;
   returnToCanvasAvailable: boolean;
   homeWindow: HomeWindow;
@@ -130,6 +137,7 @@ interface CustomWorkspaceState {
   setFiltersExpanded: (expanded: boolean) => void;
   setZenMode: (enabled: boolean) => void;
   setCustomModelPickerEnabled: (enabled: boolean) => void;
+  setFavoritePreset: (modelKey: string, patch: FavoriteModelPreset | null) => void;
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
   openFeed: () => void;
@@ -277,6 +285,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       filtersExpanded: false,
       zenMode: false,
       customModelPickerEnabled: true,
+      favoritePresets: {},
       activeSurface: { kind: "chat" },
       returnToCanvasAvailable: false,
       homeWindow: "24h",
@@ -328,6 +337,26 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setZenMode: (zenMode) => set({ zenMode }),
       setCustomModelPickerEnabled: (customModelPickerEnabled) =>
         set({ customModelPickerEnabled }),
+      setFavoritePreset: (modelKey, patch) =>
+        set((state) => {
+          const next = { ...state.favoritePresets };
+          if (patch === null) {
+            delete next[modelKey];
+          } else {
+            const existing = next[modelKey] ?? {};
+            const merged: FavoriteModelPreset = {
+              ...existing,
+              ...patch,
+            };
+            if (!merged.alias?.trim()) delete merged.alias;
+            else merged.alias = merged.alias.trim().replace(/^@+/, "");
+            if (!merged.options || merged.options.length === 0) delete merged.options;
+            if (!merged.effortHint) delete merged.effortHint;
+            if (Object.keys(merged).length === 0) delete next[modelKey];
+            else next[modelKey] = merged;
+          }
+          return { favoritePresets: next };
+        }),
 
       openTab: (threadKey) =>
         set((state) => ({
@@ -1220,6 +1249,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         sidebarMode: state.sidebarMode,
         demoMode: state.demoMode,
         customModelPickerEnabled: state.customModelPickerEnabled,
+        favoritePresets: state.favoritePresets,
         groups: state.groups,
         labels: state.labels,
         threadLabels: state.threadLabels,

@@ -27,7 +27,7 @@ import {
 import { useProjects } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../state/server";
-import { CustomModelPickerButton } from "./CustomModelPicker";
+import { AddFromFavoritesMenu, CustomModelPickerButton } from "./CustomModelPicker";
 import { expandGroupFilterIds } from "./filterUtils";
 import {
   clampLaneCap,
@@ -645,6 +645,12 @@ export function SwarmLaunchModal() {
       .slice(0, 20);
   }, [selectedGroupId, groups, allThreads]);
 
+  const selectedEnvProviders =
+    providersByEnv.get(selectedEnvId as EnvironmentId) ?? EMPTY_SERVER_PROVIDERS;
+  const { favorites: swarmFavorites } = useEnvironmentModelPreferences(
+    (selectedEnvId || null) as EnvironmentId | null,
+  );
+
   if (!open) return null;
 
   const handleAddLane = () => {
@@ -1068,14 +1074,44 @@ export function SwarmLaunchModal() {
                 <SparklesIcon className="size-3.5 text-emerald-400" />
                 Worker Pool Lanes (Round-Robin · {enabledLaneCount} active · {totalLaneCapacity} total lane slots)
               </div>
-              <button
-                type="button"
-                onClick={handleAddLane}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
-              >
-                <PlusIcon className="size-3" />
-                Add Lane
-              </button>
+              <div className="flex items-center gap-1.5">
+                <AddFromFavoritesMenu
+                  providers={selectedEnvProviders}
+                  favorites={swarmFavorites}
+                  buttonLabel="From Favorites"
+                  onPickFavorite={(fav) => {
+                    const idx = workerLanes.length;
+                    const sharedCap =
+                      sharedLaneLimits[providerModelKey(fav.providerInstanceId, fav.model)];
+                    setWorkerLanes((prev) => [
+                      ...prev,
+                      {
+                        id: `lane-${randomUUID().slice(0, 6)}`,
+                        label: fav.alias ? `@${fav.alias}` : fav.displayName,
+                        color: SWARM_LANE_COLORS[idx % SWARM_LANE_COLORS.length]!,
+                        providerInstanceId: fav.providerInstanceId,
+                        model: fav.model,
+                        ...(fav.options && fav.options.length > 0
+                          ? { options: [...fav.options] }
+                          : {}),
+                        ...(fav.effortHint ? { effortHint: fav.effortHint } : {}),
+                        maxConcurrent: clampLaneCap(sharedCap ?? DEFAULT_LANE_MAX_CONCURRENT),
+                        access: "any",
+                        limitScope: "provider_model",
+                        enabled: true,
+                      },
+                    ]);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddLane}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+                >
+                  <PlusIcon className="size-3" />
+                  Add Lane
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">

@@ -27,6 +27,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CodeIcon,
+  CopyIcon,
   FingerprintIcon,
   ListChecksIcon,
   type LucideIcon,
@@ -34,9 +35,11 @@ import {
   PlusIcon,
   ScrollTextIcon,
   SearchIcon,
+  SendIcon,
   ShieldOffIcon,
   SlidersHorizontalIcon,
   StarIcon,
+  TagIcon,
   WorkflowIcon,
   XIcon,
 } from "lucide-react";
@@ -60,6 +63,7 @@ import {
   CustomStepSlider,
   effortHeatColor,
 } from "./CustomStepSlider";
+import { type FavoriteModelPreset, useCustomWorkspaceStore } from "./workspaceStore";
 import { cn } from "../lib/utils";
 import { providerModelKey } from "../modelOrdering";
 import {
@@ -178,6 +182,39 @@ export function splitCustomControls(descriptors: ReadonlyArray<ProviderOptionDes
 export interface CustomModelFavoriteRef {
   readonly provider: ProviderInstanceId;
   readonly model: string;
+}
+
+export interface SubagentFavoriteEntry {
+  readonly index: number;
+  readonly providerInstanceId: string;
+  readonly model: string;
+  readonly displayName?: string | undefined;
+  readonly alias?: string | undefined;
+  readonly options?: ReadonlyArray<ProviderOptionSelection> | undefined;
+}
+
+/** Formats one or more favorite model configurations into an exact delegate_task prompt snippet. */
+export function formatFavoritesForSubagents(
+  entries: ReadonlyArray<SubagentFavoriteEntry>,
+): string {
+  if (entries.length === 0) return "";
+  const lines = [
+    entries.length === 1
+      ? "Use this favorite model configuration for `delegate_task`:"
+      : "Use these favorite model configurations for `delegate_task`:",
+  ];
+  for (const entry of entries) {
+    const aliasTag = entry.alias ? ` (@${entry.alias})` : "";
+    const optionsObj =
+      entry.options && entry.options.length > 0
+        ? Object.fromEntries(entry.options.map((o) => [o.id, o.value]))
+        : null;
+    const optsPart = optionsObj ? `, \`options=${JSON.stringify(optionsObj)}\`` : "";
+    lines.push(
+      `- \`#${entry.index}\`${aliasTag}: \`providerInstanceId="${entry.providerInstanceId}"\`, \`model="${entry.model}"\`${optsPart}`,
+    );
+  }
+  return lines.join("\n");
 }
 
 export function resolveModelOptionDescriptors(input: {
@@ -516,6 +553,11 @@ export interface CustomModelPickerPanelProps {
   >;
   favorites?: ReadonlyArray<CustomModelFavoriteRef> | undefined;
   onToggleFavorite?: ((instanceId: ProviderInstanceId, slug: string) => void) | undefined;
+  /** Optional persisted favorite aliases & saved effort/option presets. */
+  favoritePresets?: Readonly<Record<string, FavoriteModelPreset>> | undefined;
+  onUpdateFavoritePreset?: ((modelKey: string, patch: FavoriteModelPreset | null) => void) | undefined;
+  /** Inserts a formatted delegate_task snippet for the selected/listed favorites into the composer. */
+  onInsertFavoritesPrompt?: ((text: string) => void) | undefined;
   lockedProvider?: ProviderDriverKind | null | undefined;
   lockedContinuationGroupKey?: string | null | undefined;
   /** Optional multi-model selection support (used on new draft threads). */
@@ -575,6 +617,13 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
     () => new Set((props.favorites ?? []).map((f) => providerModelKey(f.provider, f.model))),
     [props.favorites],
   );
+  const favoriteIndexByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    (props.favorites ?? []).forEach((f, idx) => {
+      map.set(providerModelKey(f.provider, f.model), idx + 1);
+    });
+    return map;
+  }, [props.favorites]);
   const showFavoritesTab = props.favorites !== undefined;
 
   const [selectedTab, setSelectedTab] = useState<ProviderInstanceId | "favorites">(() => {
@@ -586,6 +635,11 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [favSelectMode, setFavSelectMode] = useState(false);
+  const [checkedFavKeys, setCheckedFavKeys] = useState<Set<string>>(() => new Set());
+  const [editingAliasKey, setEditingAliasKey] = useState<string | null>(null);
+  const [aliasDraft, setAliasDraft] = useState("");
+  const [favCopiedFlash, setFavCopiedFlash] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listContainerRef = useRef<HTMLDivElement | null>(null);
@@ -642,15 +696,22 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
   const displayedModels = useMemo<FlatPickerModel[]>(() => {
     if (query.length > 0) {
       return allFlatModels.filter((item) => {
-        const hay = `${item.displayName} ${item.model.name} ${item.model.slug} ${item.model.subProvider ?? ""} ${item.instanceDisplayName}`.toLowerCase();
+        const alias = props.favoritePresets?.[item.key]?.alias ?? "";
+        const favIdx = favoriteIndexByKey.get(item.key);
+        const hay = `${item.displayName} ${item.model.name} ${item.model.slug} ${item.model.subProvider ?? ""} ${item.instanceDisplayName} ${alias ? `@${alias}` : ""} ${favIdx ? `#${favIdx}` : ""}`.toLowerCase();
         return hay.includes(query);
       });
     }
     if (selectedTab === "favorites") {
-      return allFlatModels.filter((item) => favoritesSet.has(item.key));
+      return allFlatModels
+        .filter((item) => favoritesSet.has(item.key))
+        .sort(
+          (a, b) =>
+            (favoriteIndexByKey.get(a.key) ?? 999) - (favoriteIndexByKey.get(b.key) ?? 999),
+        );
     }
     return allFlatModels.filter((item) => item.instanceId === selectedTab);
-  }, [allFlatModels, query, selectedTab, favoritesSet]);
+  }, [allFlatModels, query, selectedTab, favoritesSet, favoriteIndexByKey, props.favoritePresets]);
 
   useEffect(() => {
     const activeIdx = displayedModels.findIndex(
@@ -735,7 +796,9 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
     }
     const entry = entryById.get(item.instanceId);
     if (!entry) return null;
-    const remembered = props.rememberedOptionsByProvider?.[item.instanceId]?.[item.model.slug];
+    const remembered =
+      props.favoritePresets?.[item.key]?.options ??
+      props.rememberedOptionsByProvider?.[item.instanceId]?.[item.model.slug];
     const descriptors = resolveModelOptionDescriptors({
       driverKind: entry.driverKind,
       models: modelsForEntry(entry),
@@ -752,14 +815,25 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
       if (!activeEffortLevels) return;
       const nextVal =
         activeEffortLevels.descriptor.type === "boolean" ? levelId === "on" : levelId;
-      props.onChangeActiveOptions(
-        applyOptionChangeToDescriptors(activeDescriptors, activeEffortLevels.descriptor.id, nextVal),
+      const nextOptions = applyOptionChangeToDescriptors(
+        activeDescriptors,
+        activeEffortLevels.descriptor.id,
+        nextVal,
       );
+      if (favoritesSet.has(item.key) && props.onUpdateFavoritePreset) {
+        props.onUpdateFavoritePreset(item.key, {
+          options: [...nextOptions],
+          effortHint: levelId,
+        });
+      }
+      props.onChangeActiveOptions(nextOptions);
       return;
     }
     const entry = entryById.get(item.instanceId);
     if (!entry) return;
-    const remembered = props.rememberedOptionsByProvider?.[item.instanceId]?.[item.model.slug];
+    const remembered =
+      props.favoritePresets?.[item.key]?.options ??
+      props.rememberedOptionsByProvider?.[item.instanceId]?.[item.model.slug];
     const descriptors = resolveModelOptionDescriptors({
       driverKind: entry.driverKind,
       models: modelsForEntry(entry),
@@ -773,7 +847,35 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
     }
     const nextVal = effort.descriptor.type === "boolean" ? levelId === "on" : levelId;
     const nextOptions = applyOptionChangeToDescriptors(descriptors, effort.descriptor.id, nextVal);
+    if (favoritesSet.has(item.key) && props.onUpdateFavoritePreset) {
+      props.onUpdateFavoritePreset(item.key, {
+        options: [...nextOptions],
+        effortHint: levelId,
+      });
+    }
     props.onSelectModel(item.instanceId, item.model.slug, nextOptions);
+  };
+
+  const buildSubagentFavoriteSnippet = () => {
+    const source =
+      favSelectMode && checkedFavKeys.size > 0
+        ? displayedModels.filter((item) => checkedFavKeys.has(item.key))
+        : displayedModels;
+    const entries: SubagentFavoriteEntry[] = source.map((item, idx) => {
+      const preset = props.favoritePresets?.[item.key];
+      const remembered =
+        preset?.options ??
+        props.rememberedOptionsByProvider?.[item.instanceId]?.[item.model.slug];
+      return {
+        index: favoriteIndexByKey.get(item.key) ?? idx + 1,
+        providerInstanceId: String(item.instanceId),
+        model: item.model.slug,
+        displayName: item.displayName,
+        alias: preset?.alias,
+        options: remembered,
+      };
+    });
+    return formatFavoritesForSubagents(entries);
   };
 
   const tabIds = useMemo<Array<ProviderInstanceId | "favorites">>(() => {
@@ -962,6 +1064,76 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
         ) : null}
       </div>
 
+      {/* Favorites Subagent Action Strip */}
+      {selectedTab === "favorites" && query.length === 0 && displayedModels.length > 0 ? (
+        <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/50 bg-amber-500/[0.06] px-2.5 py-1 text-[10.5px]">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <span className="font-medium text-foreground/90">
+              {displayedModels.length} favorites
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setFavSelectMode((v) => !v);
+                setCheckedFavKeys(new Set());
+              }}
+              className={cn(
+                "rounded px-1.5 py-0.5 transition-colors",
+                favSelectMode
+                  ? "bg-primary/20 font-medium text-primary"
+                  : "hover:bg-foreground/10 hover:text-foreground",
+              )}
+              title="Pick specific favorites to insert or copy for subagents"
+            >
+              {favSelectMode
+                ? checkedFavKeys.size > 0
+                  ? `Selected (${checkedFavKeys.size})`
+                  : "Pick..."
+                : "Select"}
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            {props.onInsertFavoritesPrompt ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const snippet = buildSubagentFavoriteSnippet();
+                  if (snippet) {
+                    props.onInsertFavoritesPrompt?.(snippet);
+                    props.onClose();
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-medium text-primary transition-colors hover:bg-primary/25"
+                title="Insert delegate_task favorite config(s) into your composer prompt"
+              >
+                <SendIcon className="size-2.5" />
+                <span>
+                  {favSelectMode && checkedFavKeys.size > 0
+                    ? `Insert (${checkedFavKeys.size})`
+                    : "Insert for subagents"}
+                </span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                const snippet = buildSubagentFavoriteSnippet();
+                if (snippet) {
+                  void navigator.clipboard?.writeText(snippet);
+                  setFavCopiedFlash(true);
+                  window.setTimeout(() => setFavCopiedFlash(false), 1400);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+              title="Copy delegate_task favorite config(s) to clipboard"
+            >
+              <CopyIcon className="size-2.5" />
+              <span>{favCopiedFlash ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Scrollable Model List */}
       <div
         ref={listContainerRef}
@@ -993,6 +1165,10 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                   const isSelected = props.multiSelect ? isMultiChecked || isActive : isActive;
                   const isHighlighted = flatIdx === highlightedIndex;
                   const isFav = favoritesSet.has(item.key);
+                  const favIndex = favoriteIndexByKey.get(item.key);
+                  const favAlias = props.favoritePresets?.[item.key]?.alias;
+                  const isFavChecked = checkedFavKeys.has(item.key);
+                  const inFavSelect = selectedTab === "favorites" && favSelectMode;
                   const rowEffort = getRowEffortLevels(item);
                   const showProviderIcon = query.length > 0 || selectedTab === "favorites";
 
@@ -1006,15 +1182,35 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                         if (flatIdx >= 0) setHighlightedIndex(flatIdx);
                       }}
                       onClick={() => {
+                        if (editingAliasKey === item.key) return;
+                        if (inFavSelect) {
+                          setCheckedFavKeys((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(item.key)) next.delete(item.key);
+                            else next.add(item.key);
+                            return next;
+                          });
+                          return;
+                        }
                         if (props.multiSelect && props.onToggleMultiModel) {
                           props.onToggleMultiModel(item.instanceId, item.model.slug);
                         } else {
-                          props.onSelectModel(item.instanceId, item.model.slug);
+                          const presetOpts = props.favoritePresets?.[item.key]?.options;
+                          props.onSelectModel(
+                            item.instanceId,
+                            item.model.slug,
+                            presetOpts && presetOpts.length > 0 ? presetOpts : undefined,
+                          );
                         }
                       }}
                       onDoubleClick={() => {
-                        if (!props.multiSelect) {
-                          props.onSelectModel(item.instanceId, item.model.slug);
+                        if (!props.multiSelect && !inFavSelect && editingAliasKey !== item.key) {
+                          const presetOpts = props.favoritePresets?.[item.key]?.options;
+                          props.onSelectModel(
+                            item.instanceId,
+                            item.model.slug,
+                            presetOpts && presetOpts.length > 0 ? presetOpts : undefined,
+                          );
                           props.onClose();
                         }
                       }}
@@ -1028,22 +1224,30 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                       )}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                        {props.multiSelect ? (
+                        {inFavSelect || props.multiSelect ? (
                           <span
                             className={cn(
                               "flex size-3.5 shrink-0 items-center justify-center rounded border",
-                              isSelected
+                              (inFavSelect ? isFavChecked : isSelected)
                                 ? "border-primary bg-primary text-primary-foreground"
                                 : "border-border/80 bg-background/60",
                             )}
                           >
-                            {isSelected ? <CheckIcon className="size-2.5" /> : null}
+                            {(inFavSelect ? isFavChecked : isSelected) ? (
+                              <CheckIcon className="size-2.5" />
+                            ) : null}
                           </span>
                         ) : isActive ? (
                           <CheckIcon className="size-3.5 shrink-0 text-primary" />
                         ) : (
                           <span className="size-3.5 shrink-0" />
                         )}
+
+                        {selectedTab === "favorites" && favIndex ? (
+                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/80">
+                            #{favIndex}
+                          </span>
+                        ) : null}
 
                         {showProviderIcon ? (
                           <ProviderInstanceIcon
@@ -1057,7 +1261,43 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                           />
                         ) : null}
 
-                        <span className="min-w-0 truncate">{item.displayName}</span>
+                        {editingAliasKey === item.key ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            value={aliasDraft}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setAliasDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === "Enter") {
+                                props.onUpdateFavoritePreset?.(item.key, {
+                                  alias: aliasDraft.trim(),
+                                });
+                                setEditingAliasKey(null);
+                              } else if (e.key === "Escape") {
+                                setEditingAliasKey(null);
+                              }
+                            }}
+                            onBlur={() => {
+                              props.onUpdateFavoritePreset?.(item.key, {
+                                alias: aliasDraft.trim(),
+                              });
+                              setEditingAliasKey(null);
+                            }}
+                            placeholder="alias (e.g. coral-fast)"
+                            className="h-5 min-w-0 flex-1 rounded border border-primary/60 bg-background px-1.5 text-[11px] text-foreground focus:outline-none"
+                          />
+                        ) : (
+                          <>
+                            <span className="min-w-0 truncate">{item.displayName}</span>
+                            {favAlias ? (
+                              <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.25 font-mono text-[9.5px] text-amber-500">
+                                @{favAlias}
+                              </span>
+                            ) : null}
+                          </>
+                        )}
 
                         {item.model.badge === "new" ? (
                           <span className="shrink-0 rounded bg-primary/15 px-1 py-0.25 text-[9.5px] font-semibold uppercase tracking-wide text-primary">
@@ -1067,11 +1307,29 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {rowEffort ? (
+                        {rowEffort && editingAliasKey !== item.key ? (
                           <ModelRowEffortBars
                             levels={rowEffort}
                             onPick={(lvl) => handleRowPickEffort(item, lvl)}
                           />
+                        ) : null}
+
+                        {selectedTab === "favorites" &&
+                        props.onUpdateFavoritePreset &&
+                        editingAliasKey !== item.key ? (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingAliasKey(item.key);
+                              setAliasDraft(favAlias ?? "");
+                            }}
+                            title={favAlias ? `Edit alias (@${favAlias})` : "Set short @alias"}
+                            className="flex size-5 items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 group-data-[highlighted=true]/row:opacity-100"
+                          >
+                            <TagIcon className="size-3" />
+                          </button>
                         ) : null}
 
                         {props.onToggleFavorite ? (
@@ -1374,6 +1632,8 @@ export function CustomModelPickerButton(props: {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const [popupStyle, setPopupStyle] = useState<CSSProperties | null>(null);
+  const favoritePresets = useCustomWorkspaceStore((s) => s.favoritePresets);
+  const setFavoritePreset = useCustomWorkspaceStore((s) => s.setFavoritePreset);
 
   const instanceEntries = useMemo(
     () => deriveProviderInstanceEntries(props.providers),
@@ -1567,6 +1827,8 @@ export function CustomModelPickerButton(props: {
                 activeOptions={effectiveOptions}
                 favorites={props.favorites}
                 onToggleFavorite={props.onToggleFavorite}
+                favoritePresets={favoritePresets}
+                onUpdateFavoritePreset={setFavoritePreset}
                 onSelectModel={(instId, modelSlug, explicitOptions) => {
                   emitChange(instId, modelSlug, explicitOptions);
                 }}
@@ -1575,6 +1837,181 @@ export function CustomModelPickerButton(props: {
                 }}
                 onClose={() => setOpen(false)}
               />
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+/**
+ * Compact "★ From Favorites" dropdown button used by Advisory Council & Agent Swarm
+ * to add any of the user's starred models (with saved @alias and effort/options) in 1 click.
+ */
+export function AddFromFavoritesMenu(props: {
+  providers: ReadonlyArray<ServerProvider>;
+  favorites: ReadonlyArray<CustomModelFavoriteRef>;
+  buttonLabel?: string;
+  onPickFavorite: (pick: {
+    index: number;
+    providerInstanceId: string;
+    model: string;
+    displayName: string;
+    alias?: string | undefined;
+    options?: ReadonlyArray<ProviderOptionSelection> | undefined;
+    effortHint?: string | undefined;
+  }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<CSSProperties | null>(null);
+  const favoritePresets = useCustomWorkspaceStore((s) => s.favoritePresets);
+
+  const instanceEntries = useMemo(
+    () => deriveProviderInstanceEntries(props.providers),
+    [props.providers],
+  );
+  const entryById = useMemo(
+    () => new Map(instanceEntries.map((e) => [String(e.instanceId), e] as const)),
+    [instanceEntries],
+  );
+
+  const resolvedFavorites = useMemo(() => {
+    return props.favorites.map((fav, idx) => {
+      const entry = entryById.get(String(fav.provider));
+      const modelObj = entry?.models.find((m) => m.slug === fav.model);
+      const key = providerModelKey(fav.provider, fav.model);
+      const preset = favoritePresets[key];
+      return {
+        index: idx + 1,
+        key,
+        providerInstanceId: String(fav.provider),
+        model: fav.model,
+        displayName: modelObj ? getDisplayModelName(modelObj) : fav.model,
+        entry,
+        alias: preset?.alias,
+        options: preset?.options,
+        effortHint: preset?.effortHint,
+      };
+    });
+  }, [props.favorites, entryById, favoritePresets]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = 320;
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    if (spaceBelow >= 280 || spaceBelow >= rect.top - 12) {
+      setPos({ left, top: rect.bottom + 6 });
+    } else {
+      setPos({ left, bottom: Math.max(8, window.innerHeight - rect.top + 6) });
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && !triggerRef.current?.contains(target) && !popupRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  if (resolvedFavorites.length === 0) return null;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/[0.08] px-2 py-0.5 text-[11px] font-medium text-amber-500 transition-colors hover:bg-amber-500/15"
+        title="Add from your starred T3 Code favorites"
+      >
+        <StarIcon className="size-3 fill-current" />
+        <span>{props.buttonLabel ?? "From Favorites"}</span>
+        <span className="font-mono text-[10px] opacity-80">({resolvedFavorites.length})</span>
+      </button>
+      {open && pos
+        ? createPortal(
+            <div
+              ref={popupRef}
+              style={pos}
+              className="fixed z-[220] w-80 max-h-80 overflow-y-auto rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-2xl backdrop-blur-md"
+            >
+              <div className="mb-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Add from Favorites ({resolvedFavorites.length})
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {resolvedFavorites.map((fav) => (
+                  <button
+                    key={fav.key}
+                    type="button"
+                    onClick={() => {
+                      props.onPickFavorite({
+                        index: fav.index,
+                        providerInstanceId: fav.providerInstanceId,
+                        model: fav.model,
+                        displayName: fav.displayName,
+                        alias: fav.alias,
+                        options: fav.options,
+                        effortHint: fav.effortHint,
+                      });
+                      setOpen(false);
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                  >
+                    <span className="w-5 shrink-0 font-mono text-[10px] text-muted-foreground">
+                      #{fav.index}
+                    </span>
+                    {fav.entry ? (
+                      <ProviderInstanceIcon
+                        driverKind={fav.entry.driverKind}
+                        displayName={fav.entry.displayName}
+                        accentColor={fav.entry.accentColor}
+                        acpRegistryAgentId={fav.entry.acpRegistryAgentId}
+                        acpRegistryIconUrl={fav.entry.acpRegistryIconUrl}
+                        className="size-4 shrink-0"
+                        iconClassName="size-3.5"
+                      />
+                    ) : null}
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                      {fav.displayName}
+                    </span>
+                    {fav.alias ? (
+                      <span className="shrink-0 rounded bg-amber-500/15 px-1 font-mono text-[9.5px] text-amber-500">
+                        @{fav.alias}
+                      </span>
+                    ) : null}
+                    {fav.effortHint ? (
+                      <span className="shrink-0 rounded bg-muted px-1 text-[9.5px] text-muted-foreground">
+                        {fav.effortHint}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
             </div>,
             document.body,
           )

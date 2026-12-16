@@ -24,7 +24,11 @@ import {
 } from "../hooks/useSettings";
 import { useProjects } from "../state/entities";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../state/server";
-import { CustomModelPickerButton, type CustomModelFavoriteRef } from "./CustomModelPicker";
+import {
+  AddFromFavoritesMenu,
+  CustomModelPickerButton,
+  type CustomModelFavoriteRef,
+} from "./CustomModelPicker";
 import {
   COUNCIL_SEAT_COLORS,
   DEFAULT_ADVISOR_CHARTER,
@@ -724,13 +728,43 @@ export function CouncilLaunchModal() {
                     />
                     <span className="text-foreground">Enable Chairman Verdict</span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={handleAddAdvisor}
-                    className="ml-auto inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
-                  >
-                    <PlusIcon className="size-3" /> Add Advisor
-                  </button>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <AddFromFavoritesMenu
+                      providers={liveProviders}
+                      favorites={councilFavorites}
+                      buttonLabel="From Favorites"
+                      onPickFavorite={(fav) => {
+                        const idx = advisorSeats.length;
+                        const label = fav.alias ?? fav.displayName;
+                        const handle = sanitizeSeatHandle(label, `fav${fav.index}`);
+                        const newSeat: CouncilSeatConfig = {
+                          id: `advisor-${randomUUID().slice(0, 6)}`,
+                          name: label,
+                          handle,
+                          role: "advisor",
+                          color: COUNCIL_SEAT_COLORS[idx % COUNCIL_SEAT_COLORS.length]!,
+                          providerInstanceId: fav.providerInstanceId,
+                          model: fav.model,
+                          ...(fav.options && fav.options.length > 0
+                            ? { options: [...fav.options] }
+                            : {}),
+                          ...(fav.effortHint ? { effortHint: fav.effortHint } : {}),
+                        };
+                        setDraftSeats((prev) => {
+                          const chairIdx = prev.findIndex((s) => s.role === "chairman");
+                          if (chairIdx === -1) return [...prev, newSeat];
+                          return [...prev.slice(0, chairIdx), newSeat, ...prev.slice(chairIdx)];
+                        });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddAdvisor}
+                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
+                    >
+                      <PlusIcon className="size-3" /> Add Advisor
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
