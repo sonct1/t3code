@@ -193,6 +193,17 @@ export interface SubagentFavoriteEntry {
   readonly options?: ReadonlyArray<ProviderOptionSelection> | undefined;
 }
 
+/** Formats a single favorite inline for composer @alias expansion. */
+export function formatSingleFavoriteInline(entry: SubagentFavoriteEntry): string {
+  const aliasTag = entry.alias ? `@${entry.alias}` : `#${entry.index}`;
+  const optionsObj =
+    entry.options && entry.options.length > 0
+      ? Object.fromEntries(entry.options.map((o) => [o.id, o.value]))
+      : null;
+  const optsPart = optionsObj ? `, options=${JSON.stringify(optionsObj)}` : "";
+  return `${aliasTag} [providerInstanceId="${entry.providerInstanceId}", model="${entry.model}"${optsPart}]`;
+}
+
 /** Formats one or more favorite model configurations into an exact delegate_task prompt snippet. */
 export function formatFavoritesForSubagents(
   entries: ReadonlyArray<SubagentFavoriteEntry>,
@@ -635,7 +646,6 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
-  const [favSelectMode, setFavSelectMode] = useState(false);
   const [checkedFavKeys, setCheckedFavKeys] = useState<Set<string>>(() => new Set());
   const [editingAliasKey, setEditingAliasKey] = useState<string | null>(null);
   const [aliasDraft, setAliasDraft] = useState("");
@@ -858,7 +868,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
 
   const buildSubagentFavoriteSnippet = () => {
     const source =
-      favSelectMode && checkedFavKeys.size > 0
+      checkedFavKeys.size > 0
         ? displayedModels.filter((item) => checkedFavKeys.has(item.key))
         : displayedModels;
     const entries: SubagentFavoriteEntry[] = source.map((item, idx) => {
@@ -1068,29 +1078,31 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
       {selectedTab === "favorites" && query.length === 0 && displayedModels.length > 0 ? (
         <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/50 bg-amber-500/[0.06] px-2.5 py-1 text-[10.5px]">
           <div className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="font-medium text-foreground/90">
-              {displayedModels.length} favorites
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setFavSelectMode((v) => !v);
-                setCheckedFavKeys(new Set());
-              }}
-              className={cn(
-                "rounded px-1.5 py-0.5 transition-colors",
-                favSelectMode
-                  ? "bg-primary/20 font-medium text-primary"
-                  : "hover:bg-foreground/10 hover:text-foreground",
-              )}
-              title="Pick specific favorites to insert or copy for subagents"
-            >
-              {favSelectMode
-                ? checkedFavKeys.size > 0
-                  ? `Selected (${checkedFavKeys.size})`
-                  : "Pick..."
-                : "Select"}
-            </button>
+            {checkedFavKeys.size > 0 ? (
+              <>
+                <span className="font-medium text-primary">
+                  {checkedFavKeys.size} picked
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCheckedFavKeys(new Set())}
+                  className="rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                >
+                  Clear
+                </button>
+              </>
+            ) : (
+              <>
+                <span>Check rows to pick</span>
+                <button
+                  type="button"
+                  onClick={() => setCheckedFavKeys(new Set(displayedModels.map((m) => m.key)))}
+                  className="rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                >
+                  All
+                </button>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-1">
             {props.onInsertFavoritesPrompt ? (
@@ -1100,17 +1112,27 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                   const snippet = buildSubagentFavoriteSnippet();
                   if (snippet) {
                     props.onInsertFavoritesPrompt?.(snippet);
+                    setCheckedFavKeys(new Set());
                     props.onClose();
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-medium text-primary transition-colors hover:bg-primary/25"
-                title="Insert delegate_task favorite config(s) into your composer prompt"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors",
+                  checkedFavKeys.size > 0
+                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                    : "bg-primary/15 text-primary hover:bg-primary/25",
+                )}
+                title={
+                  checkedFavKeys.size > 0
+                    ? `Insert ${checkedFavKeys.size} selected favorite(s) for delegate_task`
+                    : `Insert all ${displayedModels.length} favorites for delegate_task`
+                }
               >
                 <SendIcon className="size-2.5" />
                 <span>
-                  {favSelectMode && checkedFavKeys.size > 0
+                  {checkedFavKeys.size > 0
                     ? `Insert (${checkedFavKeys.size})`
-                    : "Insert for subagents"}
+                    : `Insert all (${displayedModels.length})`}
                 </span>
               </button>
             ) : null}
@@ -1128,7 +1150,13 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
               title="Copy delegate_task favorite config(s) to clipboard"
             >
               <CopyIcon className="size-2.5" />
-              <span>{favCopiedFlash ? "Copied" : "Copy"}</span>
+              <span>
+                {favCopiedFlash
+                  ? "Copied"
+                  : checkedFavKeys.size > 0
+                    ? `Copy (${checkedFavKeys.size})`
+                    : "Copy all"}
+              </span>
             </button>
           </div>
         </div>
@@ -1168,7 +1196,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                   const favIndex = favoriteIndexByKey.get(item.key);
                   const favAlias = props.favoritePresets?.[item.key]?.alias;
                   const isFavChecked = checkedFavKeys.has(item.key);
-                  const inFavSelect = selectedTab === "favorites" && favSelectMode;
+                  const showFavCheckbox = selectedTab === "favorites" && query.length === 0 && !props.multiSelect;
                   const rowEffort = getRowEffortLevels(item);
                   const showProviderIcon = query.length > 0 || selectedTab === "favorites";
 
@@ -1183,15 +1211,6 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                       }}
                       onClick={() => {
                         if (editingAliasKey === item.key) return;
-                        if (inFavSelect) {
-                          setCheckedFavKeys((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(item.key)) next.delete(item.key);
-                            else next.add(item.key);
-                            return next;
-                          });
-                          return;
-                        }
                         if (props.multiSelect && props.onToggleMultiModel) {
                           props.onToggleMultiModel(item.instanceId, item.model.slug);
                         } else {
@@ -1204,7 +1223,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                         }
                       }}
                       onDoubleClick={() => {
-                        if (!props.multiSelect && !inFavSelect && editingAliasKey !== item.key) {
+                        if (!props.multiSelect && editingAliasKey !== item.key) {
                           const presetOpts = props.favoritePresets?.[item.key]?.options;
                           props.onSelectModel(
                             item.instanceId,
@@ -1224,18 +1243,43 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                       )}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                        {inFavSelect || props.multiSelect ? (
+                        {showFavCheckbox ? (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCheckedFavKeys((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(item.key)) next.delete(item.key);
+                                else next.add(item.key);
+                                return next;
+                              });
+                            }}
+                            title={
+                              isFavChecked
+                                ? "Uncheck from subagent selection"
+                                : "Check to include in subagent insert/copy"
+                            }
+                            className={cn(
+                              "flex size-3.5 shrink-0 items-center justify-center rounded border transition-colors",
+                              isFavChecked
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border/80 bg-background/60 hover:border-primary/70",
+                            )}
+                          >
+                            {isFavChecked ? <CheckIcon className="size-2.5" /> : null}
+                          </button>
+                        ) : props.multiSelect ? (
                           <span
                             className={cn(
                               "flex size-3.5 shrink-0 items-center justify-center rounded border",
-                              (inFavSelect ? isFavChecked : isSelected)
+                              isSelected
                                 ? "border-primary bg-primary text-primary-foreground"
                                 : "border-border/80 bg-background/60",
                             )}
                           >
-                            {(inFavSelect ? isFavChecked : isSelected) ? (
-                              <CheckIcon className="size-2.5" />
-                            ) : null}
+                            {isSelected ? <CheckIcon className="size-2.5" /> : null}
                           </span>
                         ) : isActive ? (
                           <CheckIcon className="size-3.5 shrink-0 text-primary" />

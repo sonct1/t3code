@@ -47,7 +47,10 @@ import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../state/server";
 import {
   CustomModelPickerPanel,
   CustomPermissionsSliderSection,
+  formatSingleFavoriteInline,
+  type SubagentFavoriteEntry,
 } from "./CustomModelPicker";
+import { providerModelKey } from "../modelOrdering";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 function parseComposerRouteTarget(pathname: string): ComposerThreadTarget | null {
@@ -449,6 +452,141 @@ function ActiveComposerModelPickerHost(props: {
   );
 }
 
+function FavoriteAliasAutocomplete(props: {
+  target: ComposerThreadTarget;
+  environmentId: EnvironmentId;
+}) {
+  const { target, environmentId } = props;
+  const prompt = useComposerDraftStore(
+    (s) => s.draftsByThreadKey[composerTargetKey(target)]?.prompt ?? "",
+  );
+  const stickyOptions = useComposerDraftStore((s) => s.stickyOptionsByModelByProvider);
+  const favoritePresets = useCustomWorkspaceStore((s) => s.favoritePresets);
+  const { favorites } = useEnvironmentModelPreferences(environmentId);
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+
+  const match = useMemo(() => {
+    const m = /(?:^|\s)@([a-zA-Z0-9._#-]+)$/.exec(prompt);
+    if (!m || !m[1]) return null;
+    return { fullToken: `@${m[1]}`, query: m[1].toLowerCase() };
+  }, [prompt]);
+
+  const candidates = useMemo<SubagentFavoriteEntry[]>(() => {
+    if (!match || favorites.length === 0) return [];
+    const q = match.query;
+    const out: SubagentFavoriteEntry[] = [];
+    favorites.forEach((fav, idx) => {
+      const key = providerModelKey(fav.provider, fav.model);
+      const preset = favoritePresets[key];
+      const alias = preset?.alias;
+      const numTag = `#${idx + 1}`;
+      const matchesAlias = alias ? alias.toLowerCase().includes(q) : false;
+      const matchesNum = q.startsWith("#") && numTag.startsWith(q);
+      if (!matchesAlias && !matchesNum) return;
+      const options = preset?.options ?? stickyOptions[fav.provider]?.[fav.model];
+      out.push({
+        index: idx + 1,
+        providerInstanceId: String(fav.provider),
+        model: fav.model,
+        alias,
+        options,
+      });
+    });
+    return out.slice(0, 6);
+  }, [match, favorites, favoritePresets, stickyOptions]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+    if (!match || match.fullToken !== dismissedToken) {
+      setDismissedToken(null);
+    }
+  }, [match?.fullToken]);
+
+  const visible = Boolean(match && candidates.length > 0 && dismissedToken !== match?.fullToken);
+
+  const applyCandidate = useCallback(
+    (entry: SubagentFavoriteEntry) => {
+      if (!match) return;
+      const store = useComposerDraftStore.getState();
+      const cur = store.draftsByThreadKey[composerTargetKey(target)]?.prompt ?? "";
+      const replacement = `${formatSingleFavoriteInline(entry)} `;
+      const nextPrompt = cur.endsWith(match.fullToken)
+        ? `${cur.slice(0, cur.length - match.fullToken.length)}${replacement}`
+        : `${cur} ${replacement}`;
+      store.setPrompt(target, nextPrompt);
+      setDismissedToken(null);
+    },
+    [match, target],
+  );
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const chosen = candidates[selectedIdx] ?? candidates[0];
+        if (!chosen) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        applyCandidate(chosen);
+      } else if (e.key === "ArrowRight" && e.altKey) {
+        e.preventDefault();
+        setSelectedIdx((i) => (i + 1) % candidates.length);
+      } else if (e.key === "Escape") {
+        setDismissedToken(match?.fullToken ?? null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [visible, candidates, selectedIdx, applyCandidate, match?.fullToken]);
+
+  if (!visible) return null;
+
+  const trigger = document.querySelector<HTMLElement>(".group\\/model-trigger");
+  const rect = trigger?.getBoundingClientRect() ?? null;
+  const style: CSSProperties = rect
+    ? {
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 420)),
+        bottom: Math.max(8, window.innerHeight - rect.top + 8),
+      }
+    : {
+        left: Math.max(8, Math.round((window.innerWidth - 400) / 2)),
+        bottom: 72,
+      };
+
+  return createPortal(
+    <div
+      style={style}
+      className="fixed z-[190] flex max-w-[min(28rem,calc(100vw-16px))] flex-wrap items-center gap-1 rounded-xl border border-amber-500/40 bg-popover/95 px-2 py-1.5 text-[11px] text-popover-foreground shadow-xl backdrop-blur-md"
+    >
+      <span className="mr-0.5 text-[10px] font-medium text-amber-500">Fav (Tab):</span>
+      {candidates.map((entry, idx) => (
+        <button
+          key={`${entry.providerInstanceId}:${entry.model}`}
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            applyCandidate(entry);
+          }}
+          className={
+            idx === selectedIdx
+              ? "inline-flex items-center gap-1 rounded-md bg-primary/20 px-1.5 py-0.5 font-medium text-foreground ring-1 ring-primary/50"
+              : "inline-flex items-center gap-1 rounded-md bg-muted/60 px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          }
+          title={formatSingleFavoriteInline(entry)}
+        >
+          <span className="font-mono text-[10px] text-amber-500">
+            {entry.alias ? `@${entry.alias}` : `#${entry.index}`}
+          </span>
+          <span className="max-w-32 truncate text-[10.5px]">{entry.model}</span>
+        </button>
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
 /**
  * Zero-upstream-file Composer Model Picker bridge mounted inside CustomOuterShell.
  * Intercepts clicks on `.group/model-trigger` and `Permissions:` composer controls across
@@ -574,16 +712,23 @@ export function CustomComposerModelPicker() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [sidebarMode, hasLiveComposer, customModelPickerEnabled, setCustomModelPickerEnabled]);
 
-  if (overlay.kind === "closed" || !target || !resolvedEnvironmentId) {
+  if (!target || !resolvedEnvironmentId) {
     return null;
   }
 
   return (
-    <ActiveComposerModelPickerHost
-      target={target}
-      environmentId={resolvedEnvironmentId}
-      overlay={overlay}
-      onClose={closeOverlay}
-    />
+    <>
+      {hasLiveComposer && sidebarMode !== "stock" ? (
+        <FavoriteAliasAutocomplete target={target} environmentId={resolvedEnvironmentId} />
+      ) : null}
+      {overlay.kind !== "closed" ? (
+        <ActiveComposerModelPickerHost
+          target={target}
+          environmentId={resolvedEnvironmentId}
+          overlay={overlay}
+          onClose={closeOverlay}
+        />
+      ) : null}
+    </>
   );
 }

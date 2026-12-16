@@ -5,6 +5,7 @@ import {
   applyOptionChangeToDescriptors,
   extractEffortLevelsFromDescriptors,
   formatFavoritesForSubagents,
+  formatSingleFavoriteInline,
   isCustomReasoningControl,
   splitCustomControls,
 } from "./CustomModelPicker";
@@ -131,5 +132,16 @@ describe("CustomModelPicker cross-provider option routing", () => {
     expect(out).toContain("delegate_task");
     expect(out).toContain('`#10` (@coral-fast): `providerInstanceId="pi"`, `model="bifrost/Coralbricks/deepseek-v4.1-flash-fast"`, `options={"thinking":"high"}`');
     expect(out).toContain('`#15`: `providerInstanceId="acpRegistry_mistral_vibe"`, `model="mistral-large-4-0"`');
+
+    const inline = formatSingleFavoriteInline({
+      index: 1,
+      providerInstanceId: "codex",
+      model: "gpt-6.3-astra",
+      alias: "astra-med",
+      options: [{ id: "reasoningEffort", value: "medium" }],
+    });
+    expect(inline).toBe(
+      '@astra-med [providerInstanceId="codex", model="gpt-6.3-astra", options={"reasoningEffort":"medium"}]',
+    );
   });
 });

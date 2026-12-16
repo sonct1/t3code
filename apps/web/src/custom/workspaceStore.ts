@@ -1140,6 +1140,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             swarmPresets: s.swarmPresets,
             swarms: s.swarms,
             sharedSwarmLaneLimits: s.sharedSwarmLaneLimits,
+            favoritePresets: s.favoritePresets,
           },
           null,
           2,
@@ -1175,6 +1176,10 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
               parsed.sharedSwarmLaneLimits && typeof parsed.sharedSwarmLaneLimits === "object"
                 ? normalizeSharedLaneLimits(parsed.sharedSwarmLaneLimits)
                 : state.sharedSwarmLaneLimits,
+            favoritePresets:
+              parsed.favoritePresets && typeof parsed.favoritePresets === "object"
+                ? parsed.favoritePresets
+                : state.favoritePresets,
           }));
           return true;
         } catch {
