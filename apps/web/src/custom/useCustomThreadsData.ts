@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useMemo } from "react";
 
 import {
@@ -10,27 +9,13 @@ import {
 import { useProjects } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
 import { createInitialDemoEnvironments } from "./demoData";
-import { resolveAutoGroupId, resolveThreadActivityMs } from "./filterUtils";
-import type { CustomEnvironmentItem, CustomThreadItem, CustomThreadStatus } from "./types";
+import {
+  deriveCustomThreadStatus,
+  resolveAutoGroupId,
+  resolveThreadActivityMs,
+} from "./filterUtils";
+import type { CustomEnvironmentItem, CustomThreadItem } from "./types";
 import { useCustomWorkspaceStore } from "./workspaceStore";
-
-function deriveRealStatus(shell: EnvironmentThreadShell): CustomThreadStatus {
-  if (shell.archivedAt) return "archived";
-  const runState = shell.latestRun?.status;
-  const isWorking =
-    shell.remoteWorking === true ||
-    runState === "running" ||
-    runState === "starting" ||
-    (shell.runningSubagentCount ?? 0) > 0;
-  if (isWorking) return "working";
-  if (
-    shell.settledOverride === "settled" ||
-    (shell.settledAt && shell.settledOverride !== "active")
-  ) {
-    return "settled";
-  }
-  return "idle";
-}
 
 export function useCustomThreadsData() {
   const demoMode = useCustomWorkspaceStore((s) => s.demoMode);
@@ -128,7 +113,7 @@ export function useCustomThreadsData() {
           title: s.title || "Untitled thread",
           branch: s.branch,
           cwd,
-          status: deriveRealStatus(s),
+          status: deriveCustomThreadStatus(s),
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
           updatedAtMs: resolveThreadActivityMs(s),

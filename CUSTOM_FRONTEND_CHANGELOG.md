@@ -4,6 +4,13 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
 ## 2026-12-16
 
+### Fixed
+- **Strict Status Filtering for Settled Threads (`filterUtils.ts`, `useCustomThreadsData.ts`, `CustomSidebarShell.tsx`, `CustomCanvasView.tsx`, `workspaceStore.ts`)**:
+  - Unified status derivation into `deriveCustomThreadStatus` with upstream `archived > settled > working > idle` precedence so settled threads never misclassify as `working` when stale run or subagent flags exist.
+  - Stopped the Sidebar ancestor walk from pulling settled or archived parent threads back into `working + idle` views when a child thread matches; matching children whose parent is filtered out now promote cleanly to root rows.
+  - Enforced the active status constraint on Fleet Canvas `basePool` (and removed the `activePinnedSpots` filter bypass) so settled threads never leak onto the Canvas via dragged coordinates, shelf pins, attached notes/terminals/panels, parent hierarchy, or `threadLinks`.
+  - Cloned live Sidebar filters into `canvasFilters` atomically when detaching or editing Canvas filters from `Sync sidebar` mode so status selections never snap back to stale filters.
+
 ### Added
 - **Unified Redesigned Model Picker Across Composer, Advisory Council & Agent Swarm (`CustomStepSlider.tsx`, `CustomModelPicker.tsx`, `CustomComposerModelPicker.tsx`, `Alt+M`)**:
   - **Zero Additional Upstream Files Touched**: Keeps `AppSidebarLayout.tsx` as the sole modified upstream file by mounting `CustomComposerModelPicker` inside `CustomOuterShell` with capture-phase interception of `.group/model-trigger` and `Permissions:` controls across all new draft threads (`/draft/*`), existing threads (`/:envId/:threadId`), and Fleet Canvas Quick View, writing straight to T3's live stores (`useComposerDraftStore`, `draftFanoutSelectionsAtom`, `useApplyThreadModelPick`) with a 1-click `Stock` fallback toggle (re-enable anytime with `Alt+M`).

@@ -5,10 +5,47 @@ import type {
   CustomGroup,
   CustomSidebarFilters,
   CustomThreadItem,
+  CustomThreadLink,
   CustomThreadStatus,
   TimeDirection,
   TimeWindowFilter,
 } from "./types";
+
+export interface ThreadStatusInput {
+  readonly archivedAt?: string | null | undefined;
+  readonly settledOverride?: "settled" | "active" | null | undefined;
+  readonly settledAt?: string | null | undefined;
+  readonly remoteWorking?: boolean | null | undefined;
+  readonly runningSubagentCount?: number | null | undefined;
+  readonly latestRun?: {
+    readonly status?: string | null | undefined;
+  } | null | undefined;
+}
+
+/**
+ * Derives a custom UI thread status from a real T3 Code thread shell.
+ * Matches upstream precedence: archived > settled > working > idle, so a settled
+ * thread never leaks into Working/Idle filters even if stale run/subagent flags exist.
+ */
+export function deriveCustomThreadStatus(shell: ThreadStatusInput): CustomThreadStatus {
+  if (shell.archivedAt) return "archived";
+  if (
+    shell.settledOverride === "settled" ||
+    (Boolean(shell.settledAt) && shell.settledOverride !== "active")
+  ) {
+    return "settled";
+  }
+  const runState = shell.latestRun?.status;
+  const isWorking =
+    shell.remoteWorking === true ||
+    runState === "running" ||
+    runState === "starting" ||
+    runState === "preparing" ||
+    runState === "queued" ||
+    (shell.runningSubagentCount ?? 0) > 0;
+  if (isWorking) return "working";
+  return "idle";
+}
 
 export interface ThreadActivityTimestampInput {
   readonly createdAt: string;
@@ -214,6 +251,221 @@ export function matchesStatusFilter(
   statuses: readonly CustomThreadStatus[],
 ): boolean {
   return statuses.length === 0 || statuses.includes(status);
+}
+
+/**
+ * Enforces the active status filter. When `statuses` is empty ("All"),
+ * archived threads remain hidden while working, idle, and settled threads pass.
+ * When `statuses` is non-empty, only explicitly selected statuses pass.
+ */
+export function passesStatusConstraint(
+  status: CustomThreadStatus,
+  statuses: readonly CustomThreadStatus[],
+): boolean {
+  if (statuses.length === 0) return status !== "archived";
+  return statuses.includes(status);
+}
+
+export function cloneCustomFilters(filters: CustomSidebarFilters): CustomSidebarFilters {
+  return {
+    ...filters,
+    environmentIds: [...filters.environmentIds],
+    projectIds: [...filters.projectIds],
+    groupIds: [...filters.groupIds],
+    labelIds: [...filters.labelIds],
+    statuses: [...filters.statuses],
+  };
+}
+
+export interface SidebarVisibleKeysInput {
+  readonly allThreads: readonly CustomThreadItem[];
+  readonly statuses: readonly CustomThreadStatus[];
+  readonly effectiveParentOf: ReadonlyMap<string, string>;
+  readonly excludedKeys: ReadonlySet<string>;
+  readonly matchesFilter: (thread: CustomThreadItem) => boolean;
+}
+
+/**
+ * Computes the set of thread keys visible in the custom sidebar.
+ * Retains ancestors of matching children only when the ancestor itself obeys
+ * the active status constraint (preventing settled/archived parents from leaking
+ * into e.g. `working + idle` views).
+ */
+export function collectVisibleSidebarThreadKeys(input: SidebarVisibleKeysInput): Set<string> {
+  const { allThreads, statuses, effectiveParentOf, excludedKeys, matchesFilter } = input;
+  const threadByKey = new Map(allThreads.map((t) => [t.key, t]));
+  const directlyMatching = new Set<string>();
+  for (const t of allThreads) {
+    if (!excludedKeys.has(t.key) && matchesFilter(t)) {
+      directlyMatching.add(t.key);
+    }
+  }
+  const visible = new Set<string>(directlyMatching);
+  for (const k of directlyMatching) {
+    const seen = new Set<string>([k]);
+    let cur = effectiveParentOf.get(k);
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      if (excludedKeys.has(cur)) break;
+      const parent = threadByKey.get(cur);
+      if (!parent || !passesStatusConstraint(parent.status, statuses)) break;
+      visible.add(cur);
+      cur = effectiveParentOf.get(cur);
+    }
+  }
+  return visible;
+}
+
+/**
+ * A visible thread is rendered as a top-level root row whenever it has no parent
+ * or its parent is currently filtered out (promoting matching children whose
+ * settled/archived parent is hidden).
+ */
+export function isVisibleSidebarRoot(
+  threadKey: string,
+  effectiveParentOf: ReadonlyMap<string, string>,
+  visibleKeySet: ReadonlySet<string>,
+): boolean {
+  const parentKey = effectiveParentOf.get(threadKey);
+  return !parentKey || !visibleKeySet.has(parentKey);
+}
+
+export interface CanvasVisibleThreadsInput {
+  readonly allThreads: readonly CustomThreadItem[];
+  readonly activeFilters: CustomSidebarFilters;
+  readonly liveOnly: boolean;
+  readonly activePinnedSpots: Readonly<Record<string, unknown>>;
+  readonly pinnedShelfKeys: readonly string[];
+  readonly attachedOwnerKeys: ReadonlySet<string>;
+  readonly groups: readonly CustomGroup[];
+  readonly groupOfThread: ReadonlyMap<string, string>;
+  readonly effectiveLabelsOfThread: ReadonlyMap<string, readonly string[]>;
+  readonly parentByThreadKey: Readonly<Record<string, string>>;
+  readonly threadLinks: readonly CustomThreadLink[];
+  readonly nowMs?: number;
+}
+
+/**
+ * Computes Fleet Canvas visible threads and bottom-shelf threads with strict
+ * status-filter enforcement: threads excluded by `activeFilters.statuses`
+ * (such as settled threads when viewing `working + idle`) never leak onto the
+ * canvas via dragged coordinates (`activePinnedSpots`), shelf pins, attached
+ * notes/terminals/panels, parent hierarchy, or `threadLinks`.
+ */
+export function computeCanvasVisibleThreadSets(input: CanvasVisibleThreadsInput): {
+  visibleThreads: CustomThreadItem[];
+  shelfThreads: CustomThreadItem[];
+} {
+  const {
+    allThreads,
+    activeFilters,
+    liveOnly,
+    activePinnedSpots,
+    pinnedShelfKeys,
+    attachedOwnerKeys,
+    groups,
+    groupOfThread,
+    effectiveLabelsOfThread,
+    parentByThreadKey,
+    threadLinks,
+    nowMs = Date.now(),
+  } = input;
+
+  const q = activeFilters.query.trim().toLowerCase();
+  const expandedGroupIds = expandGroupFilterIds(activeFilters.groupIds, groups);
+  const groupNameById = new Map(groups.map((g) => [g.id, g.name.toLowerCase()]));
+
+  const basePool = allThreads.filter((t) =>
+    passesStatusConstraint(t.status, activeFilters.statuses),
+  );
+
+  const matchesAllFilters = (t: CustomThreadItem): boolean => {
+    if (
+      activeFilters.environmentIds.length > 0 &&
+      !activeFilters.environmentIds.includes(t.environmentId)
+    ) {
+      return false;
+    }
+    if (activeFilters.projectIds.length > 0 && !activeFilters.projectIds.includes(t.projectId)) {
+      return false;
+    }
+    if (activeFilters.groupIds.length > 0) {
+      const gid = groupOfThread.get(t.key);
+      const matchUngrouped = !gid && expandedGroupIds.has("ungrouped");
+      const matchGroup = Boolean(gid && expandedGroupIds.has(gid));
+      if (!matchUngrouped && !matchGroup) return false;
+    }
+    if (activeFilters.labelIds.length > 0) {
+      const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
+      if (!activeFilters.labelIds.some((lid) => tLabels.includes(lid))) return false;
+    }
+    if (!passesStatusConstraint(t.status, activeFilters.statuses)) {
+      return false;
+    }
+    if (liveOnly) {
+      if (!(t.status === "working" || t.hasPendingApproval || t.pinned || activePinnedSpots[t.key])) {
+        return false;
+      }
+    } else if (
+      !matchesTimeWindow(
+        t.updatedAtMs,
+        activeFilters.timeWindow,
+        activeFilters.customHours,
+        activeFilters.timeDirection,
+        nowMs,
+        t.status === "working",
+      )
+    ) {
+      return false;
+    }
+    if (q) {
+      const gid = groupOfThread.get(t.key);
+      const gName = gid ? (groupNameById.get(gid) ?? "") : "";
+      const hit =
+        t.title.toLowerCase().includes(q) ||
+        t.projectName.toLowerCase().includes(q) ||
+        t.environmentLabel.toLowerCase().includes(q) ||
+        (t.branch?.toLowerCase().includes(q) ?? false) ||
+        gName.includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  };
+
+  const pinnedShelfSet = new Set(pinnedShelfKeys);
+
+  const seedSet = new Set<string>();
+  for (const t of basePool) {
+    if (matchesAllFilters(t) || pinnedShelfSet.has(t.key) || attachedOwnerKeys.has(t.key)) {
+      seedSet.add(t.key);
+    }
+  }
+
+  // Pull in directly linked hubs/parents that also pass the active status filter (basePool)
+  const expanded = new Set<string>(seedSet);
+  const poolMap = new Map(basePool.map((t) => [t.key, t]));
+  for (const key of seedSet) {
+    const t = poolMap.get(key);
+    if (!t) continue;
+    if (t.nativeParentKey && poolMap.has(t.nativeParentKey)) expanded.add(t.nativeParentKey);
+    const mp = parentByThreadKey[key];
+    if (mp && poolMap.has(mp)) expanded.add(mp);
+  }
+  for (const link of threadLinks) {
+    if (seedSet.has(link.fromKey) && poolMap.has(link.toKey)) expanded.add(link.toKey);
+    if (seedSet.has(link.toKey) && poolMap.has(link.fromKey)) expanded.add(link.fromKey);
+  }
+
+  const visibleThreads = basePool.filter((t) => expanded.has(t.key));
+  const shelfThreads = basePool.filter(
+    (t) =>
+      !expanded.has(t.key) &&
+      t.status !== "settled" &&
+      t.status !== "archived" &&
+      (activeFilters.environmentIds.length === 0 ||
+        activeFilters.environmentIds.includes(t.environmentId)),
+  );
+  return { visibleThreads, shelfThreads };
 }
 
 export function normalizeFilters(

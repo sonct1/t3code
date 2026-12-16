@@ -140,11 +140,9 @@ import { CompactSubscriptionQuotas, useSubscriptionQuotas } from "./Subscription
 import { GROUP_COLOR_SWATCHES, GROUP_ICON_OPTIONS, GroupIcon } from "./GroupIconBadge";
 import {
   buildHierarchicalGroupOptions,
-  expandGroupFilterIds,
+  computeCanvasVisibleThreadSets,
   formatTimeFilterChip,
   getLabelBadgeStyle,
-  matchesStatusFilter,
-  matchesTimeWindow,
 } from "./filterUtils";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import type { CustomThreadItem, CustomThreadStatus, TimeWindowFilter } from "./types";
@@ -507,110 +505,27 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
     return count;
   }, [activeFilters]);
 
-  // Compute visible threads with FULL sidebar filter parity (retaining linked parents/spokes!)
+  // Compute visible threads with FULL sidebar filter parity (strict status enforcement!)
   const { visibleThreads, shelfThreads } = useMemo(() => {
-    const now = Date.now();
-    const q = activeFilters.query.trim().toLowerCase();
-    const includeArchived = activeFilters.statuses.includes("archived");
-    const expandedGroupIds = expandGroupFilterIds(activeFilters.groupIds, groups);
-    const groupNameById = new Map(groups.map((g) => [g.id, g.name.toLowerCase()]));
-
-    const basePool = allThreads.filter((t) => includeArchived || t.status !== "archived");
-
-    const matchesAllFilters = (t: CustomThreadItem): boolean => {
-      if (activePinnedSpots[t.key] && !q) return true;
-      if (
-        activeFilters.environmentIds.length > 0 &&
-        !activeFilters.environmentIds.includes(t.environmentId)
-      ) {
-        return false;
-      }
-      if (activeFilters.projectIds.length > 0 && !activeFilters.projectIds.includes(t.projectId)) {
-        return false;
-      }
-      if (activeFilters.groupIds.length > 0) {
-        const gid = groupOfThread.get(t.key);
-        const matchUngrouped = !gid && expandedGroupIds.has("ungrouped");
-        const matchGroup = Boolean(gid && expandedGroupIds.has(gid));
-        if (!matchUngrouped && !matchGroup) return false;
-      }
-      if (activeFilters.labelIds.length > 0) {
-        const tLabels = effectiveLabelsOfThread.get(t.key) ?? [];
-        if (!activeFilters.labelIds.some((lid) => tLabels.includes(lid))) return false;
-      }
-      if (!matchesStatusFilter(t.status, activeFilters.statuses)) {
-        return false;
-      }
-      if (liveOnly) {
-        if (!(t.status === "working" || t.hasPendingApproval || t.pinned || activePinnedSpots[t.key])) {
-          return false;
-        }
-      } else if (
-        !matchesTimeWindow(
-          t.updatedAtMs,
-          activeFilters.timeWindow,
-          activeFilters.customHours,
-          activeFilters.timeDirection,
-          now,
-          t.status === "working",
-        )
-      ) {
-        return false;
-      }
-      if (q) {
-        const gid = groupOfThread.get(t.key);
-        const gName = gid ? groupNameById.get(gid) ?? "" : "";
-        const hit =
-          t.title.toLowerCase().includes(q) ||
-          t.projectName.toLowerCase().includes(q) ||
-          t.environmentLabel.toLowerCase().includes(q) ||
-          (t.branch?.toLowerCase().includes(q) ?? false) ||
-          gName.includes(q);
-        if (!hit) return false;
-      }
-      return true;
-    };
-
-    const pinnedShelfSet = new Set(persisted.pinnedShelfKeys);
-    const attachedOwnerSet = new Set<string>([
+    const attachedOwnerKeys = new Set<string>([
       ...persisted.notes.map((n) => n.ownerKey).filter((k): k is string => Boolean(k)),
       ...persisted.previews.map((p) => p.ownerKey).filter((k): k is string => Boolean(k)),
       ...persisted.terminals.map((t) => t.ownerKey).filter((k): k is string => Boolean(k)),
       ...persisted.pinnedPanels.map((p) => p.ownerKey),
     ]);
-
-    const seedSet = new Set<string>();
-    for (const t of basePool) {
-      if (matchesAllFilters(t) || pinnedShelfSet.has(t.key) || attachedOwnerSet.has(t.key)) {
-        seedSet.add(t.key);
-      }
-    }
-
-    // Pull in directly linked hubs/parents so conceptual & delegation edges stay connected
-    const expanded = new Set<string>(seedSet);
-    const poolMap = new Map(basePool.map((t) => [t.key, t]));
-    for (const key of seedSet) {
-      const t = poolMap.get(key);
-      if (!t) continue;
-      if (t.nativeParentKey && poolMap.has(t.nativeParentKey)) expanded.add(t.nativeParentKey);
-      const mp = parentByThreadKey[key];
-      if (mp && poolMap.has(mp)) expanded.add(mp);
-    }
-    for (const link of threadLinks) {
-      if (seedSet.has(link.fromKey) && poolMap.has(link.toKey)) expanded.add(link.toKey);
-      if (seedSet.has(link.toKey) && poolMap.has(link.fromKey)) expanded.add(link.fromKey);
-    }
-
-    const visible = basePool.filter((t) => expanded.has(t.key));
-    const shelf = basePool.filter(
-      (t) =>
-        !expanded.has(t.key) &&
-        t.status !== "settled" &&
-        t.status !== "archived" &&
-        (activeFilters.environmentIds.length === 0 ||
-          activeFilters.environmentIds.includes(t.environmentId)),
-    );
-    return { visibleThreads: visible, shelfThreads: shelf };
+    return computeCanvasVisibleThreadSets({
+      allThreads,
+      activeFilters,
+      liveOnly,
+      activePinnedSpots,
+      pinnedShelfKeys: persisted.pinnedShelfKeys,
+      attachedOwnerKeys,
+      groups,
+      groupOfThread,
+      effectiveLabelsOfThread,
+      parentByThreadKey,
+      threadLinks,
+    });
   }, [
     allThreads,
     activeFilters,

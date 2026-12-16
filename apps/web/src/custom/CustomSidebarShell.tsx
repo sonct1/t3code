@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
@@ -88,14 +87,17 @@ import { createInitialDemoEnvironments } from "./demoData";
 import {
   type BulkEligibilityResult,
   buildHierarchicalGroupOptions,
+  collectVisibleSidebarThreadKeys,
+  deriveCustomThreadStatus,
   expandGroupFilterIds,
   filterBulkEligibleThreads,
   formatTimeFilterChip,
   getGroupContainerStyle,
   getGroupHeaderStyle,
   getLabelBadgeStyle,
-  matchesStatusFilter,
+  isVisibleSidebarRoot,
   matchesTimeWindow,
+  passesStatusConstraint,
   resolveAutoGroupId,
   resolveThreadActivityMs,
   resolveTimeWindowMs,
@@ -116,21 +118,6 @@ function formatRelativeTime(ms: number): string {
   if (hrs < 24) return `${hrs}h`;
   const days = Math.floor(hrs / 24);
   return `${days}d`;
-}
-
-function deriveRealStatus(shell: EnvironmentThreadShell): CustomThreadStatus {
-  if (shell.archivedAt) return "archived";
-  const runState = shell.latestRun?.status;
-  const isWorking =
-    shell.remoteWorking === true ||
-    runState === "running" ||
-    runState === "starting" ||
-    (shell.runningSubagentCount ?? 0) > 0;
-  if (isWorking) return "working";
-  if (shell.settledOverride === "settled" || (shell.settledAt && shell.settledOverride !== "active")) {
-    return "settled";
-  }
-  return "idle";
 }
 
 function StatusDot({
@@ -429,7 +416,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             String(s.projectId),
           title: s.title || "Untitled thread",
           branch: s.branch,
-          status: deriveRealStatus(s),
+          status: deriveCustomThreadStatus(s),
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
           updatedAtMs: resolveThreadActivityMs(s),
@@ -558,9 +545,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   }, [filters]);
 
   const matchesFilter = (t: CustomThreadItem): boolean => {
-    if (filters.statuses.length === 0) {
-      if (t.status === "archived") return false;
-    } else if (!matchesStatusFilter(t.status, filters.statuses)) {
+    if (!passesStatusConstraint(t.status, filters.statuses)) {
       return false;
     }
     if (filters.environmentIds.length > 0 && !filters.environmentIds.includes(t.environmentId)) {
@@ -615,24 +600,36 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     (t.nativeParentKey !== null && swarmOrchKeys.has(t.nativeParentKey));
 
   const filteredThreads = useMemo(() => {
-    const directlyMatching = new Set(
-      allThreads
-        .filter((t) => !isCollapsedIntoSurface(t) && matchesFilter(t))
-        .map((t) => t.key),
-    );
-    // Keep parent visible if any child matches so nested hierarchy stays intact
-    const visible = new Set(directlyMatching);
-    for (const k of directlyMatching) {
-      let cur = effectiveParentOf.get(k);
-      while (cur) {
-        if (!councilThreadKeys.has(cur) && !swarmOrchKeys.has(cur)) visible.add(cur);
-        cur = effectiveParentOf.get(cur);
-      }
+    const excludedKeys = new Set<string>();
+    for (const t of allThreads) {
+      if (isCollapsedIntoSurface(t)) excludedKeys.add(t.key);
     }
+    const visible = collectVisibleSidebarThreadKeys({
+      allThreads,
+      statuses: filters.statuses,
+      effectiveParentOf,
+      excludedKeys,
+      matchesFilter,
+    });
     return allThreads
-      .filter((t) => !councilThreadKeys.has(t.key) && visible.has(t.key))
+      .filter((t) => !excludedKeys.has(t.key) && visible.has(t.key))
       .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  }, [allThreads, councilThreadKeys, filters, groupOfThread, threadLabels, labelById, groups, effectiveParentOf]);
+  }, [
+    allThreads,
+    councilThreadKeys,
+    swarmOrchKeys,
+    filters,
+    groupOfThread,
+    effectiveLabelsOfThread,
+    labelById,
+    groups,
+    effectiveParentOf,
+  ]);
+
+  const filteredKeySet = useMemo(
+    () => new Set(filteredThreads.map((t) => t.key)),
+    [filteredThreads],
+  );
 
   const parentsWithWorkingChild = useMemo(() => {
     const s = new Set<string>();
@@ -656,9 +653,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const pinnedThreads = useMemo(
     () =>
       filteredThreads
-        .filter((t) => t.pinned && !effectiveParentOf.has(t.key))
+        .filter((t) => t.pinned && isVisibleSidebarRoot(t.key, effectiveParentOf, filteredKeySet))
         .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
-    [filteredThreads, effectiveParentOf],
+    [filteredThreads, effectiveParentOf, filteredKeySet],
   );
 
   const workingThreads = useMemo(() => {
@@ -681,9 +678,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         (t) =>
           !pinnedKeySet.has(t.key) &&
           !workingKeySet.has(t.key) &&
-          !effectiveParentOf.has(t.key),
+          isVisibleSidebarRoot(t.key, effectiveParentOf, filteredKeySet),
       ),
-    [filteredThreads, pinnedKeySet, workingKeySet, effectiveParentOf],
+    [filteredThreads, pinnedKeySet, workingKeySet, effectiveParentOf, filteredKeySet],
   );
 
   const topLevelGroups = useMemo(
@@ -821,7 +818,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   const renderThreadRow = (t: CustomThreadItem, depth = 0, showChildren = true) => {
     const children = (childrenByParent.get(t.key) ?? []).filter((c) =>
-      filteredThreads.some((f) => f.key === c.key),
+      filteredKeySet.has(c.key),
     );
     const hasChildren = showChildren && children.length > 0;
     const isCollapsed = Boolean(collapsedParents[t.key]);
