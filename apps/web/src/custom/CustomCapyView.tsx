@@ -4,23 +4,27 @@ import {
   AlertCircleIcon,
   ArchiveIcon,
   ArrowLeftIcon,
+  BarChart3Icon,
+  BellIcon,
+  BellOffIcon,
   BotIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   ClipboardCopyIcon,
   Code2Icon,
   CpuIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   EyeIcon,
   EyeOffIcon,
   FolderIcon,
   GitPullRequestIcon,
+  HistoryIcon,
   KeyRoundIcon,
-  LayersIcon,
   ListTodoIcon,
   Loader2Icon,
+  MailOpenIcon,
   PaperclipIcon,
+  PencilIcon,
   PinIcon,
   PlayIcon,
   PlusIcon,
@@ -33,7 +37,7 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
   SquareIcon,
-  TerminalIcon,
+  UserPlusIcon,
   UsersIcon,
   Wand2Icon,
   WrenchIcon,
@@ -46,98 +50,100 @@ import { useSidebar } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
 import {
   CapyApiError,
-  addCapyCaptainCrew,
   archiveCapyThread,
+  attachCapyThreadProject,
   buildCapyToT3AcpLinkMap,
-  cancelCapyAutomationRun,
   cancelQueuedCapyMessage,
   capyThreadWebUrl,
   checkLocalCapyAcpKeyStatus,
   clearCapyLocalKey,
-  commentOnCapyIssue,
-  createCapyCaptain,
-  createCapyIssue,
   createCapyThread,
   dedupeAndSortCapyThreads,
+  detachCapyThreadProject,
   exportCapyThreadAsMarkdown,
   extractCapyThreadId,
   fetchAllCapyThreadMessages,
   fetchLocalCapyAcpSessions,
   fileCapyThreadsInFolder,
   formatCapyRelativeTime,
-  getCapyCaptainDigest,
-  getCapyReviewSettings,
   getCapyThread,
+  getCapyThreadAttachmentDownloadUrl,
   getCapyUsageBalance,
-  getCapyUsageReport,
   interruptCapyThread,
-  listCapyAutomationRuns,
-  listCapyAutomations,
-  listCapyCaptainCrew,
+  joinCapyThread,
+  leaveCapyThread,
   listCapyCaptains,
   listCapyDocks,
   listCapyFolders,
-  listCapyIssueComments,
-  listCapyIssues,
-  listCapyIssueStates,
+  listCapyFolderThreads,
+  listCapyMessageVersions,
   listCapyModels,
-  listCapyProjectEnvVars,
   listCapyProjects,
-  listCapyReviewRules,
   listCapySubagentMessages,
   listCapySubagents,
+  listCapyThreadAttachments,
   listCapyThreads,
+  listCapyUsers,
   loadCapyLocalConfig,
   markCapyThreadRead,
+  markCapyThreadUnread,
   mergeCapyMessages,
-  parseGitHubPrReference,
   pinCapyThreads,
   regenerateCapyThreadTitle,
-  removeCapyCaptainCrew,
+  removeCapyThreadsFromFolder,
   renameCapyThread,
   saveCapyLocalConfig,
   sendCapyMessage,
   sendQueuedCapyMessageNow,
-  setCapyProjectEnvVars,
-  startCapyReview,
   streamCapySse,
+  subscribeCapyThread,
   syncCapyKeyToLocalAcp,
   takeOverCapyThread,
-  toggleCapyAutomation,
-  triggerCapyAutomation,
   unarchiveCapyThread,
   unpinCapyThreads,
-  updateCapyIssue,
+  unsubscribeCapyThread,
   uploadCapyFiles,
-  type CapyAutomation,
-  type CapyAutomationRun,
   type CapyCaptain,
   type CapyDeliveryMode,
   type CapyDock,
   type CapyDockPool,
   type CapyFolder,
-  type CapyIssue,
-  type CapyIssueState,
   type CapyLocalConfig,
   type CapyMachineSize,
   type CapyMessage,
   type CapyModelItem,
   type CapyProject,
-  type CapyProjectEnvVar,
   type CapyReasoningMode,
-  type CapyReviewRule,
   type CapySubagent,
   type CapyT3AcpCandidate,
   type CapyThread,
+  type CapyThreadAttachment,
   type CapyUsageBalance,
+  type CapyUser,
 } from "./capyApi";
+import {
+  CapyAutomationsTab,
+  CapyCaptainsTab,
+  CapyInfraTab,
+  CapyIssuesTab,
+  CapyReviewsTab,
+  CapyStatusDotGrid,
+  CapyUsageTab,
+} from "./CapySecondaryTabs";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
-type CapyMainTab = "threads" | "captains" | "infra" | "issues" | "reviews" | "automations";
+type CapyMainTab =
+  | "threads"
+  | "captains"
+  | "infra"
+  | "issues"
+  | "reviews"
+  | "automations"
+  | "usage";
 
 const MACHINE_SIZES: CapyMachineSize[] = ["small", "medium", "large", "ultra", "hyper", "bigguy"];
-const REASONING_MODES: CapyReasoningMode[] = [
+const ALL_REASONING_MODES: CapyReasoningMode[] = [
   "none",
   "instant",
   "minimal",
@@ -164,21 +170,6 @@ interface CachedThreadEntry {
   touchedAt: number;
 }
 
-function statusDotClass(status: string): string {
-  switch (status) {
-    case "working":
-      return "bg-emerald-400 animate-pulse";
-    case "waiting":
-      return "bg-amber-400 animate-pulse";
-    case "failed":
-      return "bg-rose-500";
-    case "archived":
-      return "bg-muted-foreground/40";
-    default:
-      return "bg-muted-foreground/60";
-  }
-}
-
 function formatBalanceLabel(b: CapyUsageBalance | null): string | null {
   if (!b) return null;
   if (b.unlimited) return "Unlimited";
@@ -194,19 +185,14 @@ function formatBalanceLabel(b: CapyUsageBalance | null): string | null {
             : null;
   if (val === null) return null;
   const cur = (b.currency || "USD").toUpperCase();
-  if (cur === "USD") return `$${val.toFixed(2)}`;
-  return `${val.toFixed(2)} ${cur}`;
+  return cur === "USD" ? `$${val.toFixed(2)}` : `${val.toFixed(2)} ${cur}`;
 }
 
-function resolveProjectRepo(p: CapyProject): string | null {
-  const firstRepo = p.repos?.[0]?.repoFullName;
-  if (firstRepo) return firstRepo;
-  if (p.repoName && p.repoName.includes("/")) return p.repoName;
-  if (p.repositoryUrl) {
-    const m = p.repositoryUrl.match(/github\.com\/([^/\s]+\/[^/\s]+)/i);
-    if (m?.[1]) return m[1].replace(/\.git$/i, "");
-  }
-  return null;
+function formatModelLabel(m: CapyModelItem): string {
+  const id = m.modelId || m.id || "";
+  const base = m.displayName || m.name || m.label || id;
+  if (m.billing && m.billing !== "Capy API") return `${base} · ${m.billing}`;
+  return base;
 }
 
 function isThreadUnread(t: CapyThread): boolean {
@@ -229,7 +215,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [acpKeySynced, setAcpKeySynced] = useState<boolean>(false);
   const [acpSessionMap, setAcpSessionMap] = useState<Record<string, string>>({});
 
-  // Settings modal drafts
+  // Settings drafts
   const [draftKey, setDraftKey] = useState(config.apiKey);
   const [draftLiveStream, setDraftLiveStream] = useState(config.liveStream);
   const [draftSyncAcp, setDraftSyncAcp] = useState(true);
@@ -248,8 +234,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [docks, setDocks] = useState<CapyDock[]>([]);
   const [pools, setPools] = useState<CapyDockPool[]>([]);
   const [folders, setFolders] = useState<CapyFolder[]>([]);
+  const [folderThreadIds, setFolderThreadIds] = useState<Record<string, Set<string>>>({});
   const [captains, setCaptains] = useState<CapyCaptain[]>([]);
+  const [users, setUsers] = useState<CapyUser[]>([]);
   const [balance, setBalance] = useState<CapyUsageBalance | null>(null);
+  const [selectedCaptainId, setSelectedCaptainId] = useState<string | null>(null);
 
   // Threads state
   const [threads, setThreads] = useState<CapyThread[]>([]);
@@ -260,16 +249,15 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [selectedThreadMeta, setSelectedThreadMeta] = useState<CapyThread | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(Boolean(initialThreadId));
 
-  // Thread list filters
+  // Capy-native sidebar filters
   const [searchQuery, setSearchQuery] = useState("");
+  const [smartView, setSmartView] = useState<"all" | "needsYou" | "unread" | "acp">("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [needsYouOnly, setNeedsYouOnly] = useState(false);
   const [projectFilter, setProjectFilter] = useState<string>("all");
-  const [originFilter, setOriginFilter] = useState<"all" | "acp" | "external">("all");
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [pinnedFirst, setPinnedFirst] = useState(true);
 
-  // Transcript & SSE state (LRU cache + race guards)
+  // Transcript, Attachments, Versions & SSE state (race-guarded + LRU cached)
   const [messages, setMessages] = useState<CapyMessage[]>([]);
   const messagesCacheRef = useRef<Map<string, CachedThreadEntry>>(new Map());
   const selectedThreadIdRef = useRef<string | null>(selectedThreadId);
@@ -283,6 +271,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [activeSubagentId, setActiveSubagentId] = useState<string | null>(null);
   const [subagentMessages, setSubagentMessages] = useState<CapyMessage[]>([]);
   const [loadingSubagentMsgs, setLoadingSubagentMsgs] = useState(false);
+  const [attachments, setAttachments] = useState<CapyThreadAttachment[]>([]);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [versionsForMsgId, setVersionsForMsgId] = useState<string | null>(null);
+  const [msgVersions, setMsgVersions] = useState<CapyMessage[]>([]);
 
   const [sseConnected, setSseConnected] = useState(false);
   const [liveFrames, setLiveFrames] = useState<LiveStreamFrame[]>([]);
@@ -294,10 +286,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [renameDraft, setRenameDraft] = useState("");
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
 
-  // Composer state
+  // Capy-native Composer state
   const [composerText, setComposerText] = useState("");
   const [composerDelivery, setComposerDelivery] = useState<CapyDeliveryMode>("steer");
   const [composerModelId, setComposerModelId] = useState<string>("");
+  const [composerReasoning, setComposerReasoning] = useState<CapyReasoningMode | "">("");
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [composerFiles, setComposerFiles] = useState<Array<{ fileId: string; name: string }>>([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
@@ -317,61 +311,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [ntCaptainId, setNtCaptainId] = useState("");
   const [ntEnvRaw, setNtEnvRaw] = useState("");
   const [creatingThread, setCreatingThread] = useState(false);
-
-  // Captains tab state
-  const [selectedCaptainId, setSelectedCaptainId] = useState<string | null>(null);
-  const [captainCrew, setCaptainCrew] = useState<CapyThread[]>([]);
-  const [captainDigest, setCaptainDigest] = useState<Record<string, unknown> | null>(null);
-  const [loadingCaptainDetail, setLoadingCaptainDetail] = useState(false);
-  const [newCapOpen, setNewCapOpen] = useState(false);
-  const [newCapName, setNewCapName] = useState("");
-  const [newCapBrief, setNewCapBrief] = useState("");
-  const [newCapProj, setNewCapProj] = useState("");
-  const [creatingCap, setCreatingCap] = useState(false);
-  const [crewAddThreadId, setCrewAddThreadId] = useState("");
-
-  // Infra (Docks & Projects) env vars state
-  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
-  const [projectEnvVars, setProjectEnvVars] = useState<CapyProjectEnvVar[]>([]);
-  const [loadingEnvVars, setLoadingEnvVars] = useState(false);
-  const [newEnvName, setNewEnvName] = useState("");
-  const [newEnvVal, setNewEnvVal] = useState("");
-  const [newEnvDesc, setNewEnvDesc] = useState("");
-  const [savingEnvVar, setSavingEnvVar] = useState(false);
-
-  // Issues tab state
-  const [issues, setIssues] = useState<CapyIssue[]>([]);
-  const [issueStates, setIssueStates] = useState<CapyIssueState[]>([]);
-  const [loadingIssues, setLoadingIssues] = useState(false);
-  const [issueSearch, setIssueSearch] = useState("");
-  const [issueStateFilter, setIssueStateFilter] = useState("all");
-  const [selectedIssueCode, setSelectedIssueCode] = useState<string | null>(null);
-  const [issueComments, setIssueComments] = useState<
-    Array<{ id: string; body?: string | undefined; text?: string | undefined; authorName?: string | undefined; createdAt?: string | undefined }>
-  >([]);
-  const [commentDraft, setCommentDraft] = useState("");
-  const [newIssueOpen, setNewIssueOpen] = useState(false);
-  const [newIssueTitle, setNewIssueTitle] = useState("");
-  const [newIssueDesc, setNewIssueDesc] = useState("");
-  const [newIssueProj, setNewIssueProj] = useState("");
-  const [creatingIssue, setCreatingIssue] = useState(false);
-
-  // Reviews tab state
-  const [reviewRules, setReviewRules] = useState<CapyReviewRule[]>([]);
-  const [reviewRepoFilter, setReviewRepoFilter] = useState("");
-  const [reviewSettings, setReviewSettings] = useState<Record<string, unknown> | null>(null);
-  const [loadingReviews, setLoadingReviews] = useState(false);
-  const [prUrlDraft, setPrUrlDraft] = useState("");
-  const [startingReview, setStartingReview] = useState(false);
-  const [lastReviewResult, setLastReviewResult] = useState<Record<string, unknown> | null>(null);
-
-  // Automations & Usage tab state
-  const [automations, setAutomations] = useState<CapyAutomation[]>([]);
-  const [usageReport, setUsageReport] = useState<Record<string, unknown> | null>(null);
-  const [loadingAuto, setLoadingAuto] = useState(false);
-  const [expandedAutoId, setExpandedAutoId] = useState<string | null>(null);
-  const [autoRuns, setAutoRuns] = useState<CapyAutomationRun[]>([]);
-  const [loadingRuns, setLoadingRuns] = useState(false);
 
   const isConnected = Boolean(config.apiKey.trim());
 
@@ -414,40 +353,29 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setSubagents([]);
     setActiveSubagentId(null);
     setSubagentMessages([]);
+    setAttachments([]);
     setLiveFrames([]);
     setModels([]);
     setProjects([]);
     setDocks([]);
     setPools([]);
     setFolders([]);
+    setFolderThreadIds({});
     setCaptains([]);
-    setSelectedCaptainId(null);
-    setCaptainCrew([]);
-    setCaptainDigest(null);
-    setIssues([]);
-    setIssueStates([]);
-    setSelectedIssueCode(null);
-    setIssueComments([]);
-    setReviewRules([]);
-    setReviewSettings(null);
-    setAutomations([]);
-    setUsageReport(null);
+    setUsers([]);
     setBalance(null);
     setBannerError(null);
   }, []);
 
-  // Keep selectedThreadIdRef synchronized
   useEffect(() => {
     selectedThreadIdRef.current = selectedThreadId;
   }, [selectedThreadId]);
 
-  // Check local ACP key sync status & ACP session map on mount
   useEffect(() => {
     void checkLocalCapyAcpKeyStatus().then(setAcpKeySynced);
     void fetchLocalCapyAcpSessions().then(setAcpSessionMap);
   }, []);
 
-  // Sync T3 ACP threads map for exact 1:1 cross-linking
   const t3AcpCandidates = useMemo<CapyT3AcpCandidate[]>(() => {
     const groupById = new Map(t3Groups.map((g) => [g.id, g]));
     return t3Threads.map((t) => {
@@ -475,9 +403,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
   const projectNameById = useMemo(() => {
     const m = new Map<string, string>();
-    for (const p of projects) {
-      m.set(p.id, p.name || p.repoName || p.slug || p.id);
-    }
+    for (const p of projects) m.set(p.id, p.name || p.repoName || p.slug || p.id);
     return m;
   }, [projects]);
 
@@ -488,16 +414,22 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     return m;
   }, [docks, pools]);
 
-  const availableRepos = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of projects) {
-      const repo = resolveProjectRepo(p);
-      if (repo) set.add(repo);
-    }
-    return [...set];
-  }, [projects]);
+  // Real pinned thread IDs derived from Capy's Pinned folder (if present) + thread.pinned
+  const pinnedFolder = useMemo(
+    () => folders.find((f) => f.name.toLowerCase() === "pinned") ?? null,
+    [folders],
+  );
 
-  // Load catalog + threads when connected
+  const isThreadPinned = useCallback(
+    (t: CapyThread): boolean => {
+      if (t.pinned) return true;
+      if (pinnedFolder && folderThreadIds[pinnedFolder.id]?.has(t.id)) return true;
+      return false;
+    },
+    [pinnedFolder, folderThreadIds],
+  );
+
+  // Load catalog + threads
   const loadCatalogAndThreads = useCallback(async () => {
     if (!config.apiKey.trim()) return;
     setLoadingThreads(true);
@@ -510,21 +442,22 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         docksRes,
         foldersRes,
         captainsRes,
+        usersRes,
         balRes,
         sessionsMap,
       ] = await Promise.allSettled([
-        listCapyThreads(config.apiKey, { limit: 50 }),
+        listCapyThreads(config.apiKey, { limit: 60 }),
         listCapyModels(config.apiKey),
         listCapyProjects(config.apiKey),
         listCapyDocks(config.apiKey),
         listCapyFolders(config.apiKey),
         listCapyCaptains(config.apiKey),
+        listCapyUsers(config.apiKey),
         getCapyUsageBalance(config.apiKey),
         fetchLocalCapyAcpSessions(),
       ]);
 
       if (sessionsMap.status === "fulfilled") setAcpSessionMap(sessionsMap.value);
-
       if (threadsRes.status === "fulfilled") {
         const sorted = dedupeAndSortCapyThreads(threadsRes.value.items);
         setThreads(sorted);
@@ -533,31 +466,34 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       } else {
         showError(threadsRes.reason);
       }
-
       if (modelsRes.status === "fulfilled") {
         setModels(modelsRes.value.items ?? []);
         const defId = modelsRes.value.default?.modelId || "";
         setDefaultModelId(defId);
         setNtModelId((prev) => prev || defId);
       }
-      if (projectsRes.status === "fulfilled") {
-        setProjects(projectsRes.value);
-        const firstProj = projectsRes.value[0];
-        if (firstProj) {
-          setNewIssueProj((prev) => prev || firstProj.id);
-          const repo = resolveProjectRepo(firstProj);
-          if (repo) setReviewRepoFilter((prev) => prev || repo);
-        }
-      }
+      if (projectsRes.status === "fulfilled") setProjects(projectsRes.value);
       if (docksRes.status === "fulfilled") {
         setDocks(docksRes.value.docks ?? []);
         setPools(docksRes.value.pools ?? []);
       }
-      if (foldersRes.status === "fulfilled") setFolders(foldersRes.value);
+      if (foldersRes.status === "fulfilled") {
+        setFolders(foldersRes.value);
+        // Preload Pinned folder membership
+        const pf = foldersRes.value.find((f) => f.name.toLowerCase() === "pinned");
+        if (pf) {
+          void listCapyFolderThreads(config.apiKey, pf.id)
+            .then((ft) =>
+              setFolderThreadIds((prev) => ({ ...prev, [pf.id]: new Set(ft.map((x) => x.id)) })),
+            )
+            .catch(() => {});
+        }
+      }
       if (captainsRes.status === "fulfilled") {
         setCaptains(captainsRes.value);
         setSelectedCaptainId((prev) => prev ?? captainsRes.value[0]?.id ?? null);
       }
+      if (usersRes.status === "fulfilled") setUsers(usersRes.value);
       if (balRes.status === "fulfilled") setBalance(balRes.value);
     } finally {
       setLoadingThreads(false);
@@ -565,10 +501,24 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   }, [config.apiKey, showError]);
 
   useEffect(() => {
-    if (isConnected) {
-      void loadCatalogAndThreads();
-    }
+    if (isConnected) void loadCatalogAndThreads();
   }, [isConnected, loadCatalogAndThreads]);
+
+  // Load folder thread IDs when user clicks a folder in sidebar
+  useEffect(() => {
+    if (!activeFolderId || !isConnected) return;
+    const ctrl = new AbortController();
+    void listCapyFolderThreads(config.apiKey, activeFolderId, ctrl.signal)
+      .then((ft) => {
+        if (ctrl.signal.aborted) return;
+        setFolderThreadIds((prev) => ({ ...prev, [activeFolderId]: new Set(ft.map((x) => x.id)) }));
+        if (ft.length > 0) {
+          setThreads((prev) => dedupeAndSortCapyThreads([...prev, ...ft]));
+        }
+      })
+      .catch(showError);
+    return () => ctrl.abort();
+  }, [activeFolderId, isConnected, config.apiKey, showError]);
 
   // Race-safe thread load with forward pagination (`after=cursor`)
   const loadSelectedThread = useCallback(
@@ -585,7 +535,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
       try {
         const cached = messagesCacheRef.current.get(threadId);
-        const [metaRes, msgsRes, subRes] = await Promise.allSettled([
+        const [metaRes, msgsRes, subRes, attRes] = await Promise.allSettled([
           getCapyThread(config.apiKey, threadId, ctrl.signal),
           fetchAllCapyThreadMessages(config.apiKey, threadId, {
             after: silent ? cached?.cursor : undefined,
@@ -598,6 +548,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             },
           }),
           listCapySubagents(config.apiKey, threadId, ctrl.signal),
+          listCapyThreadAttachments(config.apiKey, threadId, ctrl.signal),
         ]);
 
         if (ctrl.signal.aborted || selectedThreadIdRef.current !== threadId) return;
@@ -615,17 +566,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               ? mergeCapyMessages(cached.messages, msgsRes.value.items)
               : msgsRes.value.items;
           const tailCursor =
-            msgsRes.value.cursor ??
-            finalMsgs[finalMsgs.length - 1]?.id ??
-            cached?.cursor;
+            msgsRes.value.cursor ?? finalMsgs[finalMsgs.length - 1]?.id ?? cached?.cursor;
           lastEventIdRef.current = tailCursor;
           setMessages(finalMsgs);
           writeCache(threadId, finalMsgs, tailCursor);
         }
 
-        if (subRes.status === "fulfilled") {
-          setSubagents(subRes.value);
-        }
+        if (subRes.status === "fulfilled") setSubagents(subRes.value);
+        if (attRes.status === "fulfilled") setAttachments(attRes.value);
       } finally {
         if (!ctrl.signal.aborted && selectedThreadIdRef.current === threadId) {
           setLoadingMessages(false);
@@ -642,6 +590,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       setMessages([]);
       setSelectedThreadMeta(null);
       setSubagents([]);
+      setAttachments([]);
       setActiveSubagentId(null);
       setLiveFrames([]);
       setTranscriptReadyForSse(false);
@@ -651,6 +600,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setVisibleLimit(INITIAL_VISIBLE_MESSAGES);
     setActiveSubagentId(null);
     setSubagentMessages([]);
+    setAttachmentsOpen(false);
+    setVersionsForMsgId(null);
+    setEditingMsgId(null);
     setLiveFrames([]);
     setRenaming(false);
     setFolderMenuOpen(false);
@@ -671,7 +623,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedThreadId, isConnected]);
 
-  // Direct-reconciling Live SSE stream (zero refetch storms, appends deltas, honors Retry-After & retry:)
+  // Direct-reconciling Live SSE stream for selected thread
   useEffect(() => {
     if (
       !isConnected ||
@@ -746,11 +698,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       const idx = prev.findIndex((f) => f.kind === "assistant" && f.callId === callId);
                       if (idx >= 0) {
                         const copy = [...prev];
-                        copy[idx] = {
-                          kind: "assistant",
-                          callId,
-                          text: (copy[idx]?.text ?? "") + delta,
-                        };
+                        copy[idx] = { kind: "assistant", callId, text: (copy[idx]?.text ?? "") + delta };
                         return copy;
                       }
                       return [...prev, { kind: "assistant", callId, text: delta }];
@@ -770,7 +718,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     return [...prev, { kind: "tool", callId, name, text }];
                   });
                 } else if (evt.event === "transcript") {
-                  // Direct in-memory reconciliation — zero HTTP refetch storm!
                   const msgId = typeof d.id === "string" ? d.id : evt.id;
                   if (msgId && typeof d.source === "string") {
                     const committed: CapyMessage = {
@@ -810,11 +757,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           );
 
           setSseConnected(false);
-          if (!active || ctrl.signal.aborted) break;
-          if (sawDone) {
-            // Stream ended cleanly; stop tight loop until user sends another message or refreshes
-            break;
-          }
+          if (!active || ctrl.signal.aborted || sawDone) break;
           attempt += 1;
           await new Promise((r) => setTimeout(r, Math.min(retryMs * attempt, 15_000)));
         } catch (err) {
@@ -842,75 +785,34 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       if (subagentRefreshTimer) clearTimeout(subagentRefreshTimer);
       setSseConnected(false);
     };
-  }, [
-    isConnected,
-    selectedThreadId,
-    config.apiKey,
-    config.liveStream,
-    activeTab,
-    transcriptReadyForSse,
-    writeCache,
-  ]);
+  }, [isConnected, selectedThreadId, config.apiKey, config.liveStream, activeTab, transcriptReadyForSse, writeCache]);
 
-  // Tab-specific lazy loading
+  // Live SSE streaming for open Subagent drawer
   useEffect(() => {
-    if (!isConnected) return;
+    if (!activeSubagentId || !isConnected || !config.liveStream) return;
+    const subId = activeSubagentId;
     const ctrl = new AbortController();
-
-    if (activeTab === "captains" && selectedCaptainId) {
-      setLoadingCaptainDetail(true);
-      void Promise.allSettled([
-        listCapyCaptainCrew(config.apiKey, selectedCaptainId, ctrl.signal),
-        getCapyCaptainDigest(config.apiKey, selectedCaptainId, ctrl.signal),
-      ]).then(([crewRes, digRes]) => {
-        if (ctrl.signal.aborted) return;
-        if (crewRes.status === "fulfilled") setCaptainCrew(crewRes.value);
-        else showError(crewRes.reason);
-        if (digRes.status === "fulfilled") setCaptainDigest(digRes.value);
-        setLoadingCaptainDetail(false);
-      });
-    } else if (activeTab === "issues") {
-      setLoadingIssues(true);
-      void Promise.allSettled([
-        listCapyIssues(config.apiKey, ctrl.signal),
-        listCapyIssueStates(config.apiKey, ctrl.signal),
-      ]).then(([issRes, stRes]) => {
-        if (ctrl.signal.aborted) return;
-        if (issRes.status === "fulfilled") setIssues(issRes.value);
-        else showError(issRes.reason);
-        if (stRes.status === "fulfilled") setIssueStates(stRes.value);
-        setLoadingIssues(false);
-      });
-    } else if (activeTab === "reviews") {
-      setLoadingReviews(true);
-      const repo = reviewRepoFilter.trim();
-      void Promise.allSettled([
-        listCapyReviewRules(config.apiKey, ctrl.signal),
-        repo ? getCapyReviewSettings(config.apiKey, repo, ctrl.signal) : Promise.resolve(null),
-      ]).then(([rulesRes, setRes]) => {
-        if (ctrl.signal.aborted) return;
-        if (rulesRes.status === "fulfilled") setReviewRules(rulesRes.value);
-        else showError(rulesRes.reason);
-        if (setRes.status === "fulfilled") setReviewSettings(setRes.value);
-        else if (repo) setReviewSettings(null);
-        setLoadingReviews(false);
-      });
-    } else if (activeTab === "automations") {
-      setLoadingAuto(true);
-      void Promise.allSettled([
-        listCapyAutomations(config.apiKey, ctrl.signal),
-        getCapyUsageReport(config.apiKey, ctrl.signal),
-      ]).then(([autoRes, repRes]) => {
-        if (ctrl.signal.aborted) return;
-        if (autoRes.status === "fulfilled") setAutomations(autoRes.value);
-        else showError(autoRes.reason);
-        if (repRes.status === "fulfilled") setUsageReport(repRes.value);
-        setLoadingAuto(false);
-      });
-    }
-
-    return () => ctrl.abort();
-  }, [activeTab, isConnected, config.apiKey, selectedCaptainId, reviewRepoFilter, showError]);
+    let active = true;
+    void streamCapySse(config.apiKey, `/subagents/${encodeURIComponent(subId)}/stream`, {
+      signal: ctrl.signal,
+      onEvent: (evt) => {
+        if (!active || evt.event !== "transcript") return;
+        const d = (evt.data && typeof evt.data === "object"
+          ? (evt.data as Record<string, unknown>)
+          : {}) as Record<string, unknown>;
+        const msgId = typeof d.id === "string" ? d.id : evt.id;
+        if (msgId && typeof d.source === "string") {
+          setSubagentMessages((prev) =>
+            mergeCapyMessages(prev, [{ ...(d as Record<string, unknown>), id: msgId, source: d.source }]),
+          );
+        }
+      },
+    }).catch(() => {});
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [activeSubagentId, isConnected, config.apiKey, config.liveStream]);
 
   // Escape key layering
   useEffect(() => {
@@ -920,26 +822,41 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       e.stopImmediatePropagation();
       if (settingsOpen) setSettingsOpen(false);
       else if (newThreadOpen) setNewThreadOpen(false);
-      else if (newIssueOpen) setNewIssueOpen(false);
-      else if (newCapOpen) setNewCapOpen(false);
+      else if (editingMsgId) setEditingMsgId(null);
+      else if (versionsForMsgId) setVersionsForMsgId(null);
+      else if (attachmentsOpen) setAttachmentsOpen(false);
       else if (activeSubagentId) setActiveSubagentId(null);
       else if (searchQuery) setSearchQuery("");
       else closeSurface();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [settingsOpen, newThreadOpen, newIssueOpen, newCapOpen, activeSubagentId, searchQuery, closeSurface]);
+  }, [settingsOpen, newThreadOpen, editingMsgId, versionsForMsgId, attachmentsOpen, activeSubagentId, searchQuery, closeSurface]);
 
-  // Filtered threads
+  // Derived counts & filtered threads
+  const needsYouCount = useMemo(
+    () => threads.filter((t) => !t.archived && (t.needsYou || t.ask || (t.mentionCount ?? 0) > 0)).length,
+    [threads],
+  );
+  const unreadCount = useMemo(
+    () => threads.filter((t) => !t.archived && isThreadUnread(t)).length,
+    [threads],
+  );
+
   const filteredThreads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const activeFolderSet = activeFolderId ? folderThreadIds[activeFolderId] : null;
     const list = threads.filter((t) => {
       if (!showArchived && t.archived) return false;
-      if (needsYouOnly && !t.needsYou && !t.ask) return false;
+      if (activeFolderId && activeFolderSet && !activeFolderSet.has(t.id)) return false;
+      if (smartView === "needsYou" && !t.needsYou && !t.ask && !(t.mentionCount ?? 0)) return false;
+      if (smartView === "unread" && !isThreadUnread(t)) return false;
+      if (smartView === "acp" && !acpLinkMap.has(t.id)) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
-      if (projectFilter !== "all" && (t.projectId || "") !== projectFilter) return false;
-      if (originFilter === "acp" && !acpLinkMap.has(t.id)) return false;
-      if (originFilter === "external" && acpLinkMap.has(t.id)) return false;
+      if (projectFilter !== "all") {
+        if (projectFilter === "__none__" && t.projectId) return false;
+        if (projectFilter !== "__none__" && (t.projectId || "") !== projectFilter) return false;
+      }
       if (q) {
         const dock = resolveThreadDock(t);
         const hay = [
@@ -955,40 +872,61 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       }
       return true;
     });
-    if (pinnedFirst) {
-      return [...list].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-    }
-    return list;
+    return [...list].sort((a, b) => Number(isThreadPinned(b)) - Number(isThreadPinned(a)));
   }, [
     threads,
     showArchived,
-    needsYouOnly,
+    activeFolderId,
+    folderThreadIds,
+    smartView,
     statusFilter,
     projectFilter,
-    originFilter,
     searchQuery,
     acpLinkMap,
     projectNameById,
     dockNameById,
-    pinnedFirst,
+    isThreadPinned,
   ]);
 
-  // Race-safe activeThread: ONLY use selectedThreadMeta when its ID matches selectedThreadId
   const activeThread = useMemo(() => {
     if (!selectedThreadId) return null;
-    if (selectedThreadMeta && selectedThreadMeta.id === selectedThreadId) {
-      return selectedThreadMeta;
-    }
+    if (selectedThreadMeta && selectedThreadMeta.id === selectedThreadId) return selectedThreadMeta;
     return threads.find((t) => t.id === selectedThreadId) ?? null;
   }, [selectedThreadMeta, threads, selectedThreadId]);
 
+  // Separate queued messages (displayed cleanly above the composer just like Capy!)
+  const queuedMessages = useMemo(() => messages.filter((m) => Boolean(m.queued)), [messages]);
+  const committedMessages = useMemo(() => messages.filter((m) => !m.queued), [messages]);
   const visibleMessages = useMemo(() => {
-    if (messages.length <= visibleLimit) return messages;
-    return messages.slice(messages.length - visibleLimit);
-  }, [messages, visibleLimit]);
-  const hiddenMsgCount = Math.max(0, messages.length - visibleMessages.length);
+    if (committedMessages.length <= visibleLimit) return committedMessages;
+    return committedMessages.slice(committedMessages.length - visibleLimit);
+  }, [committedMessages, visibleLimit]);
+  const hiddenMsgCount = Math.max(0, committedMessages.length - visibleMessages.length);
+
+  // Per-model supported reasoning modes
+  const selectedComposerModel = useMemo(
+    () => models.find((m) => (m.modelId || m.id) === composerModelId) ?? null,
+    [models, composerModelId],
+  );
+  const composerReasoningOptions = useMemo(() => {
+    if (selectedComposerModel?.reasoningModes && selectedComposerModel.reasoningModes.length > 0) {
+      return selectedComposerModel.reasoningModes;
+    }
+    return ALL_REASONING_MODES;
+  }, [selectedComposerModel]);
 
   // Handlers
+  const handleSyncAcpNow = async (keyToSync = config.apiKey) => {
+    const ok = await syncCapyKeyToLocalAcp(keyToSync);
+    setAcpKeySynced(ok);
+    if (!ok) {
+      setBannerError(
+        "Could not reach :3774/api/capy-acp-key to sync ~/.config/capy/api-key. Make sure you are on localhost or Tailscale :3774.",
+      );
+    }
+    return ok;
+  };
+
   const handleTestAndSaveKey = async () => {
     const key = draftKey.trim();
     if (!key) {
@@ -999,13 +937,17 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setConnError(null);
     try {
       await listCapyModels(key);
-      const keyChanged = key !== config.apiKey.trim();
-      if (keyChanged) resetAllAccountState();
+      if (key !== config.apiKey.trim()) resetAllAccountState();
       const saved = saveCapyLocalConfig({ apiKey: key, liveStream: draftLiveStream });
       setConfig(saved);
       if (draftSyncAcp) {
         const synced = await syncCapyKeyToLocalAcp(key);
         setAcpKeySynced(synced);
+        if (!synced) {
+          setBannerError(
+            "Connected to Capy API, but syncing ~/.config/capy/api-key for local capy-acp failed. Click 'Sync ACP Key' in the header.",
+          );
+        }
       }
       setSettingsOpen(false);
     } catch (err) {
@@ -1016,8 +958,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   };
 
   const handleDisconnect = async () => {
-    const cleared = clearCapyLocalKey();
-    setConfig(cleared);
+    setConfig(clearCapyLocalKey());
     setDraftKey("");
     resetAllAccountState();
     if (alsoClearAcpOnDisconnect) {
@@ -1027,46 +968,31 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setSettingsOpen(false);
   };
 
-  const handleSearchEnter = () => {
-    const extracted = extractCapyThreadId(searchQuery);
-    if (!extracted || !config.apiKey.trim()) return;
-    setSelectedThreadId(extracted);
-    setMobileDetailOpen(true);
-    setActiveTab("threads");
-    setSearchQuery("");
-  };
-
-  const handleLoadMoreThreads = async () => {
-    if (!nextCursor || loadingMore || !config.apiKey.trim()) return;
-    setLoadingMore(true);
-    try {
-      const res = await listCapyThreads(config.apiKey, { limit: 50, cursor: nextCursor });
-      setThreads((prev) => dedupeAndSortCapyThreads([...prev, ...res.items]));
-      setNextCursor(res.nextCursor);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
-  const handleSendMessage = async () => {
+  const handleSendMessage = async (overrideDelivery?: CapyDeliveryMode) => {
     const targetId = selectedThreadIdRef.current;
     if (!targetId || !activeThread || activeThread.id !== targetId || !config.apiKey.trim()) return;
     const text = composerText.trim();
     if (!text && composerFiles.length === 0) return;
+    const delivery = overrideDelivery ?? composerDelivery;
     setSendingMsg(true);
     setBannerError(null);
     try {
+      const modelSel = composerModelId
+        ? {
+            modelId: composerModelId,
+            reasoningMode: composerReasoning ? (composerReasoning as CapyReasoningMode) : undefined,
+          }
+        : undefined;
       await sendCapyMessage(config.apiKey, targetId, {
         text: text || "(attached files)",
-        delivery: composerDelivery,
-        model: composerModelId ? { modelId: composerModelId } : undefined,
+        delivery,
+        model: modelSel,
         files: composerFiles.length > 0 ? composerFiles : undefined,
+        editOf: editingMsgId ?? undefined,
       });
       setComposerText("");
       setComposerFiles([]);
-      // Trigger SSE re-attach if stream had ended on `done`
+      setEditingMsgId(null);
       setTranscriptReadyForSse(false);
       await loadSelectedThread(targetId, true);
       setTimeout(() => transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
@@ -1074,19 +1000,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       showError(err);
     } finally {
       setSendingMsg(false);
-    }
-  };
-
-  const handleUploadFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0 || !config.apiKey.trim()) return;
-    setUploadingFiles(true);
-    try {
-      const uploaded = await uploadCapyFiles(config.apiKey, Array.from(fileList));
-      setComposerFiles((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setUploadingFiles(false);
     }
   };
 
@@ -1145,8 +1058,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setActiveSubagentId(subId);
     setLoadingSubagentMsgs(true);
     try {
-      const msgs = await listCapySubagentMessages(config.apiKey, subId);
-      setSubagentMessages(msgs);
+      setSubagentMessages(await listCapySubagentMessages(config.apiKey, subId));
     } catch (err) {
       showError(err);
     } finally {
@@ -1154,83 +1066,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     }
   };
 
-  const handleOpenProjectEnvVars = async (projectId: string) => {
-    if (expandedProjectId === projectId) {
-      setExpandedProjectId(null);
-      return;
-    }
-    setExpandedProjectId(projectId);
-    setLoadingEnvVars(true);
-    try {
-      const vars = await listCapyProjectEnvVars(config.apiKey, projectId);
-      setProjectEnvVars(vars);
-    } catch (err) {
-      showError(err);
-      setProjectEnvVars([]);
-    } finally {
-      setLoadingEnvVars(false);
-    }
-  };
-
-  const handleSaveProjectEnvVar = async (projectId: string) => {
-    if (!newEnvName.trim()) return;
-    setSavingEnvVar(true);
-    try {
-      await setCapyProjectEnvVars(config.apiKey, projectId, [
-        {
-          name: newEnvName.trim(),
-          value: newEnvVal,
-          description: newEnvDesc.trim() || undefined,
-        },
-      ]);
-      setNewEnvName("");
-      setNewEnvVal("");
-      setNewEnvDesc("");
-      const vars = await listCapyProjectEnvVars(config.apiKey, projectId);
-      setProjectEnvVars(vars);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setSavingEnvVar(false);
-    }
-  };
-
-  const handleOpenIssue = async (code: string) => {
-    setSelectedIssueCode(code);
-    try {
-      const comments = await listCapyIssueComments(config.apiKey, code);
-      setIssueComments(comments);
-    } catch (err) {
-      showError(err);
-      setIssueComments([]);
-    }
-  };
-
-  const handleOpenAutoRuns = async (autoId: string) => {
-    if (expandedAutoId === autoId) {
-      setExpandedAutoId(null);
-      return;
-    }
-    setExpandedAutoId(autoId);
-    setLoadingRuns(true);
-    try {
-      const runs = await listCapyAutomationRuns(config.apiKey, autoId);
-      setAutoRuns(runs);
-    } catch (err) {
-      showError(err);
-      setAutoRuns([]);
-    } finally {
-      setLoadingRuns(false);
-    }
-  };
-
-  const openLinkedT3Thread = (envId: string, t3Id: string) => {
-    closeSurface();
-    void router.navigate({
-      to: "/$environmentId/$threadId",
-      params: { environmentId: envId, threadId: t3Id },
-    });
-  };
+  const openThreadFromAnywhere = useCallback((tid: string) => {
+    setSelectedThreadId(tid);
+    setMobileDetailOpen(true);
+    setActiveTab("threads");
+  }, []);
 
   const balanceLabel = formatBalanceLabel(balance);
 
@@ -1248,7 +1088,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             <span className="inline-flex size-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
               <SparklesIcon className="size-3.5" />
             </span>
-            <span className="text-sm font-semibold">Capy Control Plane</span>
+            <span className="text-sm font-semibold">Capy</span>
             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
               API v1 + Native ACP
             </span>
@@ -1272,7 +1112,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               <div>
                 <h2 className="text-base font-semibold">Connect Capy API v1</h2>
                 <p className="text-xs text-muted-foreground">
-                  Full Capy threads, Cloud &amp; Dock machines, Captains, Issues, Reviews &amp; Automations — plus 1-click key sync for native T3 Code ACP.
+                  Native Capy threads, Captains, Docks, Issues, PR Reviews, Automations &amp; Usage — plus 1-click key sync for T3 Code&apos;s Capy ACP provider.
                 </p>
               </div>
             </div>
@@ -1311,9 +1151,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 {showKey ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
               </button>
             </div>
-            <p className="mb-3 text-[11px] text-muted-foreground">
-              Stored only in this device&apos;s local storage — never written to `:3774` workspace sync.
-            </p>
 
             <div className="mb-4 space-y-2 rounded-xl border border-border/60 bg-background/50 p-3 text-xs">
               <label className="flex cursor-pointer items-center gap-2">
@@ -1324,8 +1161,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   className="accent-emerald-500"
                 />
                 <span>
-                  Also sync key to local <code className="font-mono text-[11px]">~/.config/capy/api-key</code>{" "}
-                  (unlocks native <strong>Capy ACP</strong> in Fleet Canvas &amp; Composer)
+                  Also sync key to <code className="font-mono text-[11px]">~/.config/capy/api-key</code>{" "}
+                  (populates live Capy models in T3 Composer &amp; Fleet Canvas)
                 </span>
               </label>
               <label className="flex cursor-pointer items-center gap-2">
@@ -1335,7 +1172,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   onChange={(e) => setDraftLiveStream(e.target.checked)}
                   className="accent-emerald-500"
                 />
-                <span>Live SSE streaming for open threads</span>
+                <span>Live SSE streaming for open threads &amp; subagents</span>
               </label>
             </div>
 
@@ -1353,7 +1190,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
                 {testingConn ? <Loader2Icon className="size-3.5 animate-spin" /> : <SparklesIcon className="size-3.5" />}
-                {testingConn ? "Connecting..." : "Test & Connect"}
+                {testingConn ? "Connecting…" : "Test & Connect"}
               </button>
             </div>
           </div>
@@ -1380,23 +1217,35 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           </div>
 
           {balanceLabel ? (
-            <span
-              className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-500"
-              title="Capy credit balance"
+            <button
+              type="button"
+              onClick={() => setActiveTab("usage")}
+              className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-500 hover:bg-emerald-500/20"
+              title="View Usage & Credits"
             >
               {balanceLabel}
-            </span>
+            </button>
           ) : null}
 
           {acpKeySynced ? (
             <span
               className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-500"
-              title="Local ~/.config/capy/api-key synced for native capy-acp provider"
+              title="~/.config/capy/api-key synced for native capy-acp"
             >
               <ShieldCheckIcon className="size-2.5" />
-              ACP ready
+              ACP synced
             </span>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleSyncAcpNow()}
+              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500 hover:bg-amber-500/25"
+              title="Sync this API key to ~/.config/capy/api-key so T3 Composer populates all Capy models"
+            >
+              <KeyRoundIcon className="size-2.5" />
+              Sync ACP Key
+            </button>
+          )}
 
           <span className="h-4 w-px shrink-0 bg-border/60" />
 
@@ -1412,9 +1261,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   Icon: ServerIcon,
                   count: docks.length + projects.length,
                 },
-                { id: "issues" as const, label: "Issues", Icon: ListTodoIcon, count: issues.length },
-                { id: "reviews" as const, label: "Reviews", Icon: GitPullRequestIcon, count: reviewRules.length },
-                { id: "automations" as const, label: "Automations", Icon: ZapIcon, count: automations.length },
+                { id: "issues" as const, label: "Issues", Icon: ListTodoIcon, count: 0 },
+                { id: "reviews" as const, label: "Reviews", Icon: GitPullRequestIcon, count: 0 },
+                { id: "automations" as const, label: "Automations", Icon: ZapIcon, count: 0 },
+                { id: "usage" as const, label: "Usage", Icon: BarChart3Icon, count: 0 },
               ] as const
             ).map(({ id, label, Icon, count }) => (
               <button
@@ -1491,10 +1341,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         </div>
       ) : null}
 
-      {/* TAB 1: THREADS */}
+      {/* TAB 1: CAPY-NATIVE THREADS WORKSPACE */}
       {activeTab === "threads" ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left Sidebar (responsive: hidden on mobile when detail is open) */}
+          {/* Capy-Native Left Sidebar */}
           <div
             className={cn(
               "w-full md:w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/30",
@@ -1502,6 +1352,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             )}
           >
             <div className="space-y-2 border-b border-border/60 p-2.5">
+              {/* Search / Direct jam_ jump */}
               <div className="relative">
                 <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
@@ -1509,78 +1360,133 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") handleSearchEnter();
+                    if (e.key === "Enter") {
+                      const extracted = extractCapyThreadId(searchQuery);
+                      if (extracted) {
+                        openThreadFromAnywhere(extracted);
+                        setSearchQuery("");
+                      }
+                    }
                   }}
-                  placeholder="Search or paste jam_... / Capy URL"
+                  placeholder="Search or paste jam_... / URL"
                   className="w-full rounded-lg border border-border/70 bg-background py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-1">
-                {(["all", "working", "waiting", "idle", "failed"] as const).map((st) => (
+              {/* Capy Smart Views: All | Needs you | Unread | T3 ACP */}
+              <div className="grid grid-cols-4 gap-1 text-[10.5px]">
+                {(
+                  [
+                    { id: "all" as const, label: "All", badge: 0 },
+                    { id: "needsYou" as const, label: "Needs you", badge: needsYouCount },
+                    { id: "unread" as const, label: "Unread", badge: unreadCount },
+                    { id: "acp" as const, label: "T3 ACP", badge: acpLinkMap.size },
+                  ] as const
+                ).map((sv) => (
                   <button
-                    key={st}
+                    key={sv.id}
                     type="button"
-                    onClick={() => setStatusFilter(st)}
+                    onClick={() => {
+                      setSmartView(sv.id);
+                      setActiveFolderId(null);
+                    }}
                     className={cn(
-                      "rounded-md px-1.5 py-0.5 text-[10.5px] font-medium capitalize transition-colors",
-                      statusFilter === st
-                        ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                      "inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 font-medium transition-colors",
+                      smartView === sv.id && !activeFolderId
+                        ? sv.id === "needsYou"
+                          ? "bg-amber-500/20 text-amber-500"
+                          : "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                         : "bg-muted/50 text-muted-foreground hover:bg-accent",
                     )}
                   >
-                    {st}
+                    <span className="truncate">{sv.label}</span>
+                    {sv.badge > 0 ? (
+                      <span className="rounded-full bg-background/70 px-1 font-mono text-[9px]">
+                        {sv.badge}
+                      </span>
+                    ) : null}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setNeedsYouOnly((v) => !v)}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors",
-                    needsYouOnly
-                      ? "bg-amber-500/20 text-amber-500"
-                      : "bg-muted/50 text-muted-foreground hover:bg-accent",
-                  )}
-                >
-                  <AlertCircleIcon className="size-2.5" />
-                  Needs you
-                </button>
               </div>
 
+              {/* Status & Project row */}
               <div className="flex items-center gap-1.5">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="rounded-md border border-border/70 bg-background px-1.5 py-1 text-[11px]"
+                >
+                  <option value="all">Any status</option>
+                  <option value="working">Working</option>
+                  <option value="waiting">Waiting</option>
+                  <option value="idle">Idle</option>
+                  <option value="failed">Failed</option>
+                </select>
                 <select
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
                   className="min-w-0 flex-1 rounded-md border border-border/70 bg-background px-2 py-1 text-[11px]"
                 >
                   <option value="all">All projects</option>
+                  <option value="__none__">No project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name || p.repoName || p.id}
                     </option>
                   ))}
                 </select>
-                <select
-                  value={originFilter}
-                  onChange={(e) => setOriginFilter(e.target.value as "all" | "acp" | "external")}
-                  className="rounded-md border border-border/70 bg-background px-1.5 py-1 text-[11px]"
-                >
-                  <option value="all">All</option>
-                  <option value="acp">T3 ACP</option>
-                  <option value="external">External</option>
-                </select>
               </div>
 
+              {/* Capy Folders strip */}
+              {folders.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {folders.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setActiveFolderId((prev) => (prev === f.id ? null : f.id))}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+                        activeFolderId === f.id
+                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500"
+                          : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent",
+                      )}
+                    >
+                      <FolderIcon className="size-2.5" />
+                      <span className="max-w-[90px] truncate">{f.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Quick Captains jump strip */}
+              {captains.length > 0 ? (
+                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">
+                    Captains:
+                  </span>
+                  {captains.slice(0, 6).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => openThreadFromAnywhere(c.id)}
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+                        selectedThreadId === c.id
+                          ? "border-violet-500/50 bg-violet-500/15 text-violet-500"
+                          : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent",
+                      )}
+                      title="Open Captain chat"
+                    >
+                      <UsersIcon className="size-2.5" />
+                      <span className="max-w-[96px] truncate">{c.name || c.title || c.id}</span>
+                      {c.crewNeedsYou ? <span className="size-1.5 rounded-full bg-amber-400" /> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                <label className="flex cursor-pointer items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={pinnedFirst}
-                    onChange={(e) => setPinnedFirst(e.target.checked)}
-                    className="accent-emerald-500"
-                  />
-                  Pinned ↑
-                </label>
                 <label className="flex cursor-pointer items-center gap-1">
                   <input
                     type="checkbox"
@@ -1588,12 +1494,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     onChange={(e) => setShowArchived(e.target.checked)}
                     className="accent-emerald-500"
                   />
-                  Archived
+                  Show archived
                 </label>
-                <span>{filteredThreads.length} shown</span>
+                <span>{filteredThreads.length} threads</span>
               </div>
             </div>
 
+            {/* Thread List */}
             <div className="flex-1 overflow-y-auto p-1.5">
               {loadingThreads && threads.length === 0 ? (
                 <div className="flex items-center justify-center py-10 text-xs text-muted-foreground">
@@ -1612,14 +1519,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     const dock = resolveThreadDock(t);
                     const dockLabel = dock ? dockNameById.get(dock) || dock : null;
                     const unread = isThreadUnread(t);
+                    const pinned = isThreadPinned(t);
+                    const credits = t.usage?.totalCredits;
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedThreadId(t.id);
-                          setMobileDetailOpen(true);
-                        }}
+                        onClick={() => openThreadFromAnywhere(t.id)}
                         className={cn(
                           "w-full rounded-lg border px-2.5 py-2 text-left transition-colors",
                           selected
@@ -1627,17 +1533,17 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             : "border-transparent hover:bg-accent/60",
                         )}
                       >
-                        <div className="flex items-center gap-1.5">
-                          <span className={cn("size-2 shrink-0 rounded-full", statusDotClass(t.status))} />
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                        <div className="flex items-center gap-2">
+                          <CapyStatusDotGrid status={t.status} />
+                          <span className={cn("min-w-0 flex-1 truncate text-xs", unread ? "font-semibold" : "font-medium")}>
                             {t.title || t.id}
                           </span>
                           {t.needsYou || t.ask ? (
                             <span className="rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-500">
-                              !
+                              Needs you
                             </span>
                           ) : null}
-                          {t.pinned ? <PinIcon className="size-3 shrink-0 text-amber-500" /> : null}
+                          {pinned ? <PinIcon className="size-3 shrink-0 text-amber-500" /> : null}
                           {unread ? <span className="size-1.5 shrink-0 rounded-full bg-sky-400" /> : null}
                           <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                             {formatCapyRelativeTime(t.lastActivityAt || t.updatedAt || t.createdAt)}
@@ -1645,7 +1551,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
                           {projLabel ? (
-                            <span className="max-w-[130px] truncate rounded bg-muted/70 px-1.5 py-0.2">
+                            <span className="max-w-[125px] truncate rounded bg-muted/70 px-1.5 py-0.2">
                               {projLabel}
                             </span>
                           ) : null}
@@ -1665,6 +1571,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               @{t.mentionCount}
                             </span>
                           ) : null}
+                          {typeof credits === "number" && credits > 0 ? (
+                            <span className="rounded bg-muted/60 px-1 font-mono text-[9.5px]">
+                              ${credits.toFixed(2)}
+                            </span>
+                          ) : null}
                           {acpLink ? (
                             <span className="rounded bg-sky-500/15 px-1.5 py-0.2 font-medium text-sky-500">
                               T3 ACP{acpLink.groupName ? ` · ${acpLink.groupName}` : ""}
@@ -1678,7 +1589,16 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     <button
                       type="button"
                       disabled={loadingMore}
-                      onClick={() => void handleLoadMoreThreads()}
+                      onClick={() => {
+                        setLoadingMore(true);
+                        void listCapyThreads(config.apiKey, { limit: 50, cursor: nextCursor })
+                          .then((res) => {
+                            setThreads((prev) => dedupeAndSortCapyThreads([...prev, ...res.items]));
+                            setNextCursor(res.nextCursor);
+                          })
+                          .catch(showError)
+                          .finally(() => setLoadingMore(false));
+                      }}
                       className="mt-1 w-full rounded-lg border border-border/70 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       {loadingMore ? "Loading…" : "Load more threads"}
@@ -1689,7 +1609,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             </div>
           </div>
 
-          {/* Right Pane: Selected Thread Transcript */}
+          {/* Right Pane: Capy-Native Conversation Workspace */}
           <div
             className={cn(
               "min-w-0 flex-1 flex-col overflow-hidden",
@@ -1699,7 +1619,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             {!activeThread ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
                 <SparklesIcon className="size-8 opacity-30" />
-                <p>Select a Capy thread or launch a new one on Cloud or a registered Dock.</p>
+                <p>Select a Capy thread or Captain, or launch a new thread on Cloud or a registered Dock.</p>
               </div>
             ) : (
               <>
@@ -1711,11 +1631,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         type="button"
                         onClick={() => setMobileDetailOpen(false)}
                         className="rounded-md p-1 text-muted-foreground hover:bg-accent md:hidden"
-                        title="Back to thread list"
                       >
                         <ArrowLeftIcon className="size-4" />
                       </button>
-                      <span className={cn("size-2.5 shrink-0 rounded-full", statusDotClass(activeThread.status))} />
+                      <CapyStatusDotGrid status={activeThread.status} />
                       {renaming ? (
                         <div className="flex items-center gap-1">
                           <input
@@ -1768,30 +1687,28 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           {activeThread.title || activeThread.id}
                         </button>
                       )}
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
-                        {activeThread.status}
-                      </span>
-                      {activeThread.needsYou || activeThread.ask ? (
-                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-                          {activeThread.ask?.kind ? `Ask: ${activeThread.ask.kind}` : "Needs you"}
-                        </span>
-                      ) : null}
                       {sseConnected ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
                           <RadioIcon className="size-2.5 animate-pulse" />
-                          Live SSE
+                          Live
                         </span>
                       ) : null}
                     </div>
 
-                    {/* Action buttons */}
+                    {/* Full Capy Thread Controls */}
                     <div className="flex flex-wrap items-center gap-1">
                       {(() => {
                         const acpLink = acpLinkMap.get(activeThread.id);
                         return acpLink ? (
                           <button
                             type="button"
-                            onClick={() => openLinkedT3Thread(acpLink.environmentId, acpLink.t3ThreadId)}
+                            onClick={() => {
+                              closeSurface();
+                              void router.navigate({
+                                to: "/$environmentId/$threadId",
+                                params: { environmentId: acpLink.environmentId, threadId: acpLink.t3ThreadId },
+                              });
+                            }}
                             className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-500 hover:bg-sky-500/25"
                           >
                             Open in T3 ↗
@@ -1807,27 +1724,135 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           }
                           className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-medium text-rose-500 hover:bg-rose-500/25"
                         >
-                          <SquareIcon className="size-3" /> Stop
+                          <SquareIcon className="size-3" /> Stop run
+                        </button>
+                      ) : null}
+
+                      {/* Attach/Detach Project */}
+                      <select
+                        value={activeThread.projectId || ""}
+                        onChange={(e) => {
+                          const nextPid = e.target.value;
+                          const op = nextPid
+                            ? attachCapyThreadProject(config.apiKey, activeThread.id, nextPid)
+                            : detachCapyThreadProject(config.apiKey, activeThread.id);
+                          void op
+                            .then((u) => {
+                              setSelectedThreadMeta(u);
+                              setThreads((prev) => dedupeAndSortCapyThreads([u, ...prev]));
+                            })
+                            .catch(showError);
+                        }}
+                        className="max-w-[130px] rounded-md border border-border/60 bg-background px-1.5 py-1 text-[10.5px]"
+                        title="Attach or detach project"
+                      >
+                        <option value="">No project</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name || p.repoName || p.id}
+                          </option>
+                        ))}
+                      </select>
+
+                      {attachments.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setAttachmentsOpen((v) => !v)}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-md border border-border/60 px-2 py-1 text-[11px]",
+                            attachmentsOpen ? "bg-emerald-500/15 text-emerald-500" : "text-muted-foreground hover:bg-accent",
+                          )}
+                          title="Thread attachments"
+                        >
+                          <PaperclipIcon className="size-3" />
+                          {attachments.length}
                         </button>
                       ) : null}
 
                       <button
                         type="button"
-                        onClick={() =>
-                          void (activeThread.pinned
+                        onClick={() => {
+                          const pinned = isThreadPinned(activeThread);
+                          void (pinned
                             ? unpinCapyThreads(config.apiKey, [activeThread.id])
                             : pinCapyThreads(config.apiKey, [activeThread.id])
+                          )
+                            .then(() => {
+                              if (pinnedFolder) {
+                                setFolderThreadIds((prev) => {
+                                  const nextSet = new Set(prev[pinnedFolder.id] ?? []);
+                                  if (pinned) nextSet.delete(activeThread.id);
+                                  else nextSet.add(activeThread.id);
+                                  return { ...prev, [pinnedFolder.id]: nextSet };
+                                });
+                              }
+                              return loadSelectedThread(activeThread.id, true);
+                            })
+                            .catch(showError);
+                        }}
+                        className={cn(
+                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
+                          isThreadPinned(activeThread) && "border-amber-500/40 bg-amber-500/10 text-amber-500",
+                        )}
+                        title={isThreadPinned(activeThread) ? "Unpin" : "Pin"}
+                      >
+                        <PinIcon className="size-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void (activeThread.subscribed
+                            ? unsubscribeCapyThread(config.apiKey, activeThread.id)
+                            : subscribeCapyThread(config.apiKey, activeThread.id)
+                          )
+                            .then((u) => setSelectedThreadMeta(u))
+                            .catch(showError)
+                        }
+                        className={cn(
+                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
+                          activeThread.subscribed && "text-emerald-500",
+                        )}
+                        title={activeThread.subscribed ? "Unsubscribe" : "Subscribe"}
+                      >
+                        {activeThread.subscribed ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void (activeThread.member
+                            ? leaveCapyThread(config.apiKey, activeThread.id)
+                            : joinCapyThread(config.apiKey, activeThread.id)
                           )
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className={cn(
-                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground",
-                          activeThread.pinned && "border-amber-500/40 bg-amber-500/10 text-amber-500",
-                        )}
-                        title={activeThread.pinned ? "Unpin" : "Pin"}
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        title={activeThread.member ? "Leave thread" : "Join thread"}
                       >
-                        <PinIcon className="size-3.5" />
+                        <UserPlusIcon className="size-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isThreadUnread(activeThread)) {
+                            const lastId = lastEventIdRef.current ?? messages[messages.length - 1]?.id;
+                            if (!lastId) return;
+                            void markCapyThreadRead(config.apiKey, activeThread.id, lastId)
+                              .then(() => loadSelectedThread(activeThread.id, true))
+                              .catch(showError);
+                          } else {
+                            void markCapyThreadUnread(config.apiKey, activeThread.id)
+                              .then(() => loadSelectedThread(activeThread.id, true))
+                              .catch(showError);
+                          }
+                        }}
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        title={isThreadUnread(activeThread) ? "Mark read" : "Mark unread"}
+                      >
+                        <MailOpenIcon className="size-3.5" />
                       </button>
 
                       <button
@@ -1837,7 +1862,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
                         title="Regenerate title"
                       >
                         <Wand2Icon className="size-3.5" />
@@ -1850,56 +1875,56 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded-md border border-border/60 px-2 py-1 text-[10.5px] text-muted-foreground hover:bg-accent"
                         title="Take over thread ownership"
                       >
                         Take Over
                       </button>
-
-                      {isThreadUnread(activeThread) && messages.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const lastId = lastEventIdRef.current ?? messages[messages.length - 1]?.id;
-                            if (!lastId) return;
-                            void markCapyThreadRead(config.apiKey, activeThread.id, lastId)
-                              .then(() => loadSelectedThread(activeThread.id, true))
-                              .catch(showError);
-                          }}
-                          className="rounded-md border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
-                        >
-                          Mark Read
-                        </button>
-                      ) : null}
 
                       {folders.length > 0 ? (
                         <div className="relative">
                           <button
                             type="button"
                             onClick={() => setFolderMenuOpen((v) => !v)}
-                            className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                            title="File in folder"
+                            className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                            title="Add / remove from folder"
                           >
                             <FolderIcon className="size-3.5" />
                           </button>
                           {folderMenuOpen ? (
-                            <div className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-border bg-popover p-1 shadow-xl">
-                              {folders.map((f) => (
-                                <button
-                                  key={f.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setFolderMenuOpen(false);
-                                    void fileCapyThreadsInFolder(config.apiKey, f.id, [activeThread.id]).catch(
-                                      showError,
-                                    );
-                                  }}
-                                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-accent"
-                                >
-                                  <FolderIcon className="size-3" />
-                                  <span className="truncate">{f.name}</span>
-                                </button>
-                              ))}
+                            <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-border bg-popover p-1 shadow-xl">
+                              {folders.map((f) => {
+                                const inFolder = Boolean(folderThreadIds[f.id]?.has(activeThread.id));
+                                return (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setFolderMenuOpen(false);
+                                      const op = inFolder
+                                        ? removeCapyThreadsFromFolder(config.apiKey, f.id, [activeThread.id])
+                                        : fileCapyThreadsInFolder(config.apiKey, f.id, [activeThread.id]);
+                                      void op
+                                        .then(() =>
+                                          setFolderThreadIds((prev) => {
+                                            const s = new Set(prev[f.id] ?? []);
+                                            if (inFolder) s.delete(activeThread.id);
+                                            else s.add(activeThread.id);
+                                            return { ...prev, [f.id]: s };
+                                          }),
+                                        )
+                                        .catch(showError);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                                  >
+                                    <span className="flex items-center gap-1.5 truncate">
+                                      <FolderIcon className="size-3" />
+                                      <span className="truncate">{f.name}</span>
+                                    </span>
+                                    {inFolder ? <CheckIcon className="size-3 text-emerald-500" /> : null}
+                                  </button>
+                                );
+                              })}
                             </div>
                           ) : null}
                         </div>
@@ -1915,7 +1940,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadCatalogAndThreads())
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
                         title={activeThread.archived ? "Unarchive" : "Archive"}
                       >
                         <ArchiveIcon className="size-3.5" />
@@ -1925,7 +1950,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         type="button"
                         onClick={() => setShowRawJson((v) => !v)}
                         className={cn(
-                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground",
+                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
                           showRawJson && "bg-accent text-foreground",
                         )}
                         title="Toggle Raw JSON"
@@ -1936,13 +1961,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <button
                         type="button"
                         onClick={() => {
-                          const md = exportCapyThreadAsMarkdown(activeThread, messages);
-                          void navigator.clipboard.writeText(md);
+                          void navigator.clipboard.writeText(exportCapyThreadAsMarkdown(activeThread, messages));
                           setCopiedMd(true);
                           setTimeout(() => setCopiedMd(false), 1800);
                         }}
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        title="Copy Markdown transcript"
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        title="Copy Markdown"
                       >
                         {copiedMd ? <CheckIcon className="size-3.5 text-emerald-500" /> : <ClipboardCopyIcon className="size-3.5" />}
                       </button>
@@ -1951,7 +1975,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         href={capyThreadWebUrl(activeThread.id)}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
                         title="Open in Capy Web"
                       >
                         <ExternalLinkIcon className="size-3.5" />
@@ -1962,61 +1986,99 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   {/* Metadata subtitle */}
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
                     <span>{activeThread.id}</span>
-                    {activeThread.projectId ? (
-                      <span>· {projectNameById.get(activeThread.projectId) || activeThread.projectId}</span>
-                    ) : null}
                     {(() => {
                       const dock = resolveThreadDock(activeThread);
-                      if (dock) {
-                        return (
-                          <span className="text-violet-500">
-                            · Dock: {dockNameById.get(dock) || dock}
-                          </span>
-                        );
-                      }
-                      if (activeThread.machineSize) {
-                        return <span>· Cloud: {activeThread.machineSize}</span>;
-                      }
+                      if (dock) return <span className="text-violet-500">· Dock: {dockNameById.get(dock) || dock}</span>;
+                      if (activeThread.machineSize) return <span>· Cloud: {activeThread.machineSize}</span>;
                       return null;
                     })()}
                     {activeThread.lastModelId ? <span>· {activeThread.lastModelId}</span> : null}
+                    {activeThread.captain?.jamId ? (
+                      <button
+                        type="button"
+                        onClick={() => openThreadFromAnywhere(activeThread.captain!.jamId!)}
+                        className="text-violet-500 hover:underline"
+                      >
+                        · Captain: {activeThread.captain.name || activeThread.captain.jamId}
+                      </button>
+                    ) : null}
+                    {typeof activeThread.usage?.totalCredits === "number" ? (
+                      <span>· ${activeThread.usage.totalCredits.toFixed(2)}</span>
+                    ) : null}
                     <span>· {messages.length} msgs</span>
                   </div>
 
-                  {/* Subagents strip */}
+                  {/* 3-level Subagents tree strip */}
                   {subagents.length > 0 ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
                       <span className="text-[10.5px] font-medium text-muted-foreground">
                         Subagents ({subagents.length}):
                       </span>
-                      {subagents.map((sa) => (
-                        <button
-                          key={sa.id}
-                          type="button"
-                          onClick={() => void handleOpenSubagent(sa.id)}
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors",
-                            activeSubagentId === sa.id
-                              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500"
-                              : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
-                          )}
-                        >
-                          <span className={cn("size-1.5 rounded-full", statusDotClass(sa.status))} />
-                          <span className="max-w-[160px] truncate">
-                            {sa.title || sa.subagentPath || sa.id}
-                          </span>
-                        </button>
-                      ))}
+                      {subagents.map((sa) => {
+                        const depth = (sa.subagentPath || "").split("/").filter(Boolean).length;
+                        return (
+                          <button
+                            key={sa.id}
+                            type="button"
+                            onClick={() => void handleOpenSubagent(sa.id)}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors",
+                              activeSubagentId === sa.id
+                                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500"
+                                : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                            )}
+                          >
+                            <CapyStatusDotGrid status={sa.status} />
+                            {depth > 1 ? <span className="font-mono text-[9px] opacity-60">L{depth}</span> : null}
+                            <span className="max-w-[160px] truncate">{sa.title || sa.subagentPath || sa.id}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : null}
                 </div>
 
-                {/* Collapsible Subagent Transcript Drawer */}
+                {/* Attachments Drawer */}
+                {attachmentsOpen && attachments.length > 0 ? (
+                  <div className="shrink-0 border-b border-border/60 bg-muted/30 px-4 py-2.5">
+                    <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+                      <span>Thread Attachments ({attachments.length})</span>
+                      <button type="button" onClick={() => setAttachmentsOpen(false)}>
+                        <XIcon className="size-3.5 text-muted-foreground" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {attachments.map((att) => (
+                        <button
+                          key={att.id}
+                          type="button"
+                          onClick={() =>
+                            void getCapyThreadAttachmentDownloadUrl(config.apiKey, activeThread.id, att.id)
+                              .then(({ url }) => window.open(url, "_blank", "noopener,noreferrer"))
+                              .catch(showError)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] hover:bg-accent"
+                        >
+                          <DownloadIcon className="size-3 text-emerald-500" />
+                          <span>{att.name || att.title || att.id}</span>
+                          {typeof att.sizeBytes === "number" ? (
+                            <span className="font-mono text-[9.5px] text-muted-foreground">
+                              {(att.sizeBytes / 1024).toFixed(1)}KB
+                            </span>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Live Subagent Drawer */}
                 {activeSubagentId ? (
                   <div className="max-h-64 shrink-0 overflow-y-auto border-b border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        Subagent Transcript · {activeSubagentId}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <RadioIcon className="size-3 animate-pulse" />
+                        Subagent Live Transcript · {activeSubagentId}
                       </span>
                       <button
                         type="button"
@@ -2035,10 +2097,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     ) : (
                       <div className="space-y-2">
                         {subagentMessages.map((m) => (
-                          <div
-                            key={m.id}
-                            className="rounded-lg border border-border/60 bg-background/80 p-2 text-xs"
-                          >
+                          <div key={m.id} className="rounded-lg border border-border/60 bg-background/80 p-2 text-xs">
                             <div className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">
                               {m.source === "tool" ? `Tool: ${m.tool || "tool"}` : m.source}
                             </div>
@@ -2054,7 +2113,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <div className="flex-1 overflow-y-auto px-4 py-4">
                   {showRawJson ? (
                     <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-3 font-mono text-[11px]">
-                      {JSON.stringify({ thread: activeThread, subagents, messages }, null, 2)}
+                      {JSON.stringify({ thread: activeThread, subagents, attachments, messages }, null, 2)}
                     </pre>
                   ) : loadingMessages && messages.length === 0 ? (
                     <div className="flex items-center justify-center py-12 text-xs text-muted-foreground">
@@ -2082,9 +2141,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               <summary className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-muted-foreground">
                                 <WrenchIcon className="size-3 text-emerald-500" />
                                 <span className="font-semibold text-foreground">{m.tool || "tool"}</span>
-                                {m.text ? (
-                                  <span className="truncate opacity-70">{m.text.slice(0, 120)}</span>
-                                ) : null}
+                                {m.text ? <span className="truncate opacity-70">{m.text.slice(0, 120)}</span> : null}
                               </summary>
                               {m.text ? (
                                 <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-background/80 p-2 font-mono text-[11px]">
@@ -2100,54 +2157,51 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           <div
                             key={m.id}
                             className={cn(
-                              "rounded-xl border px-3.5 py-2.5",
+                              "group rounded-xl border px-3.5 py-2.5",
                               isUser
                                 ? "ml-4 sm:ml-6 border-emerald-500/30 bg-emerald-500/8"
                                 : "border-border/60 bg-card/60",
                             )}
                           >
                             <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
-                              <div className="flex items-center gap-1.5 font-medium">
-                                <span className={isUser ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}>
-                                  {isUser ? m.authorName || "You" : m.model ? `Capy · ${m.model}` : "Capy"}
-                                </span>
-                                {m.queued ? (
-                                  <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9.5px] text-amber-500">
-                                    Queued
-                                  </span>
-                                ) : null}
-                              </div>
+                              <span className={cn("font-medium", isUser ? "text-emerald-600 dark:text-emerald-400" : "text-foreground")}>
+                                {isUser ? m.authorName || "You" : m.model ? `Capy · ${m.model}` : "Capy"}
+                              </span>
                               <div className="flex items-center gap-1.5">
-                                {m.queued ? (
+                                {isUser ? (
                                   <>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        void sendQueuedCapyMessageNow(config.apiKey, activeThread.id, m.id)
-                                          .then(() => loadSelectedThread(activeThread.id, true))
-                                          .catch(showError)
-                                      }
-                                      className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500 hover:bg-emerald-500/25"
+                                      onClick={() => {
+                                        setEditingMsgId(m.id);
+                                        setComposerText(m.text || "");
+                                      }}
+                                      className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
+                                      title="Edit message (creates new version)"
                                     >
-                                      Send now
+                                      <PencilIcon className="size-3" />
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        void cancelQueuedCapyMessage(config.apiKey, activeThread.id, m.id)
-                                          .then(() => loadSelectedThread(activeThread.id, true))
-                                          .catch(showError)
-                                      }
-                                      className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-500 hover:bg-rose-500/25"
+                                      onClick={() => {
+                                        if (versionsForMsgId === m.id) {
+                                          setVersionsForMsgId(null);
+                                          return;
+                                        }
+                                        setVersionsForMsgId(m.id);
+                                        void listCapyMessageVersions(config.apiKey, activeThread.id, m.id)
+                                          .then(setMsgVersions)
+                                          .catch(showError);
+                                      }}
+                                      className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
+                                      title="Message version history"
                                     >
-                                      Cancel
+                                      <HistoryIcon className="size-3" />
                                     </button>
                                   </>
                                 ) : null}
                                 {m.createdAt ? (
-                                  <span className="font-mono text-[10px]">
-                                    {formatCapyRelativeTime(m.createdAt)}
-                                  </span>
+                                  <span className="font-mono text-[10px]">{formatCapyRelativeTime(m.createdAt)}</span>
                                 ) : null}
                               </div>
                             </div>
@@ -2156,17 +2210,26 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                 <ChatMarkdown text={m.text} cwd={undefined} />
                               </div>
                             ) : null}
-                            {m.files && m.files.length > 0 ? (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                {m.files.map((f, idx) => (
-                                  <span
-                                    key={f.id || idx}
-                                    className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[10.5px]"
-                                  >
-                                    <PaperclipIcon className="size-2.5" />
-                                    {f.name || f.id}
-                                  </span>
-                                ))}
+                            {versionsForMsgId === m.id ? (
+                              <div className="mt-2 space-y-1 rounded-lg border border-border/60 bg-background/80 p-2 text-[11px]">
+                                <div className="flex items-center justify-between font-semibold text-muted-foreground">
+                                  <span>Versions ({msgVersions.length})</span>
+                                  <button type="button" onClick={() => setVersionsForMsgId(null)}>
+                                    <XIcon className="size-3" />
+                                  </button>
+                                </div>
+                                {msgVersions.length === 0 ? (
+                                  <div className="text-muted-foreground">No earlier versions.</div>
+                                ) : (
+                                  msgVersions.map((v, idx) => (
+                                    <div key={v.id || idx} className="rounded bg-muted/40 p-1.5">
+                                      <div className="font-mono text-[9.5px] text-muted-foreground">
+                                        v{idx + 1} · {formatCapyRelativeTime(v.createdAt)}
+                                      </div>
+                                      <div className="whitespace-pre-wrap">{v.text}</div>
+                                    </div>
+                                  ))
+                                )}
                               </div>
                             ) : null}
                           </div>
@@ -2179,8 +2242,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           key={`${f.kind}-${f.callId}`}
                           className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 px-3.5 py-2.5"
                         >
-                          <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-500">
-                            <Loader2Icon className="size-3 animate-spin" />
+                          <div className="mb-1 flex items-center gap-2 text-[10.5px] font-medium text-emerald-500">
+                            <CapyStatusDotGrid status="working" />
                             <span>{f.kind === "tool" ? `Running ${f.name || "tool"}…` : "Capy streaming…"}</span>
                           </div>
                           {f.kind === "tool" ? (
@@ -2200,51 +2263,163 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   )}
                 </div>
 
-                {/* Composer */}
-                <div className="shrink-0 border-t border-border/60 bg-sidebar/40 p-3">
+                {/* Capy-Native Above-Composer Cards (Needs You + Queued/Steered Messages + Editing Banner) */}
+                <div className="shrink-0 border-t border-border/60 bg-sidebar/40 px-3 py-2.5">
                   <div className="mx-auto max-w-4xl space-y-2">
+                    {/* Needs You Card (just like Capy's native app!) */}
+                    {activeThread.needsYou || activeThread.ask ? (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+                        <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-500" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-amber-600 dark:text-amber-400">
+                            Needs you{activeThread.ask?.kind ? ` · ${activeThread.ask.kind}` : ""}
+                            {activeThread.ask?.requestKind ? ` (${activeThread.ask.requestKind})` : ""}
+                          </div>
+                          {activeThread.ask?.text ? (
+                            <div className="mt-0.5 text-foreground/90">{activeThread.ask.text}</div>
+                          ) : (
+                            <div className="mt-0.5 text-muted-foreground">
+                              Reply below to answer Capy&apos;s request.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Steered / Queued Messages Strip (above composer, with Send Now / Edit / Cancel) */}
+                    {queuedMessages.length > 0 ? (
+                      <div className="space-y-1 rounded-xl border border-border/70 bg-background/80 p-2 text-xs">
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Waiting above composer ({queuedMessages.length})
+                        </div>
+                        {queuedMessages.map((qm) => (
+                          <div key={qm.id} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5">
+                            <span className="min-w-0 flex-1 truncate">{qm.text}</span>
+                            <div className="flex shrink-0 items-center gap-1.5 text-[10.5px]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void sendQueuedCapyMessageNow(config.apiKey, activeThread.id, qm.id)
+                                    .then(() => loadSelectedThread(activeThread.id, true))
+                                    .catch(showError)
+                                }
+                                className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-500 hover:bg-emerald-500/25"
+                              >
+                                Send now
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setComposerText(qm.text || "");
+                                  void cancelQueuedCapyMessage(config.apiKey, activeThread.id, qm.id)
+                                    .then(() => loadSelectedThread(activeThread.id, true))
+                                    .catch(showError);
+                                }}
+                                className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void cancelQueuedCapyMessage(config.apiKey, activeThread.id, qm.id)
+                                    .then(() => loadSelectedThread(activeThread.id, true))
+                                    .catch(showError)
+                                }
+                                className="rounded bg-rose-500/15 px-1.5 py-0.5 font-medium text-rose-500 hover:bg-rose-500/25"
+                              >
+                                Discard
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {/* Editing existing message indicator */}
+                    {editingMsgId ? (
+                      <div className="flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-500">
+                        <span>Editing message {editingMsgId} (Esc to cancel)</span>
+                        <button type="button" onClick={() => setEditingMsgId(null)}>
+                          <XIcon className="size-3.5" />
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {/* Composer controls row */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-1">
-                        <span className="text-muted-foreground">Delivery:</span>
-                        {(["steer", "interrupt", "queue"] as const).map((mode) => (
+                        {(
+                          [
+                            { id: "steer" as const, label: "Steer", keyHint: "↵" },
+                            { id: "interrupt" as const, label: "Interrupt", keyHint: "⌘↵" },
+                            { id: "queue" as const, label: "Queue", keyHint: "⌥↵" },
+                          ] as const
+                        ).map((mode) => (
                           <button
-                            key={mode}
+                            key={mode.id}
                             type="button"
-                            onClick={() => setComposerDelivery(mode)}
+                            onClick={() => setComposerDelivery(mode.id)}
                             className={cn(
-                              "rounded-md px-2 py-0.5 font-medium capitalize",
-                              composerDelivery === mode
+                              "inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium",
+                              composerDelivery === mode.id
                                 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                                 : "bg-muted/60 text-muted-foreground hover:bg-accent",
                             )}
                           >
-                            {mode}
+                            <span>{mode.label}</span>
+                            <kbd className="hidden sm:inline font-mono text-[9.5px] opacity-70">{mode.keyHint}</kbd>
                           </button>
                         ))}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <select
                           value={composerModelId}
-                          onChange={(e) => setComposerModelId(e.target.value)}
-                          className="max-w-[200px] rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px]"
+                          onChange={(e) => {
+                            setComposerModelId(e.target.value);
+                            setComposerReasoning("");
+                          }}
+                          className="max-w-[190px] rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px]"
                         >
                           <option value="">Thread default model</option>
                           {models.map((m) => {
                             const id = m.modelId || m.id || "";
                             return id ? (
                               <option key={id} value={id}>
-                                {m.displayName || m.name || id}
+                                {formatModelLabel(m)}
                               </option>
                             ) : null;
                           })}
                         </select>
+                        {composerModelId ? (
+                          <select
+                            value={composerReasoning}
+                            onChange={(e) => setComposerReasoning(e.target.value as CapyReasoningMode | "")}
+                            className="rounded-md border border-border/70 bg-background px-1.5 py-0.5 text-[11px]"
+                          >
+                            <option value="">Default effort</option>
+                            {composerReasoningOptions.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
                         <input
                           ref={fileInputRef}
                           type="file"
                           multiple
                           className="hidden"
-                          onChange={(e) => void handleUploadFiles(e.target.files)}
+                          onChange={(e) => {
+                            const fl = e.target.files;
+                            if (!fl || fl.length === 0) return;
+                            setUploadingFiles(true);
+                            void uploadCapyFiles(config.apiKey, Array.from(fl))
+                              .then((u) => setComposerFiles((prev) => [...prev, ...u]))
+                              .catch(showError)
+                              .finally(() => setUploadingFiles(false));
+                          }}
                         />
                         <button
                           type="button"
@@ -2277,18 +2452,20 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       </div>
                     ) : null}
 
+                    {/* Capy-native keyboard composer: Enter=Steer, Ctrl/Cmd+Enter=Interrupt, Alt+Enter=Queue, Shift+Enter=newline */}
                     <div className="flex items-end gap-2">
                       <textarea
                         rows={2}
                         value={composerText}
                         onChange={(e) => setComposerText(e.target.value)}
                         onKeyDown={(e) => {
-                          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                            e.preventDefault();
-                            void handleSendMessage();
-                          }
+                          if (e.key !== "Enter" || e.shiftKey) return;
+                          e.preventDefault();
+                          if (e.metaKey || e.ctrlKey) void handleSendMessage("interrupt");
+                          else if (e.altKey) void handleSendMessage("queue");
+                          else void handleSendMessage();
                         }}
-                        placeholder={`Send a ${composerDelivery} message to this Capy thread… (Ctrl/⌘+Enter)`}
+                        placeholder="Message Capy… (Enter: Steer · Ctrl/⌘+Enter: Interrupt · Alt+Enter: Queue · Shift+Enter: Newline)"
                         className="min-h-[44px] flex-1 resize-none rounded-xl border border-border/80 bg-background px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
                       />
                       <button
@@ -2298,7 +2475,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                       >
                         {sendingMsg ? <Loader2Icon className="size-3.5 animate-spin" /> : <SendIcon className="size-3.5" />}
-                        Send
+                        {editingMsgId ? "Save" : "Send"}
                       </button>
                     </div>
                   </div>
@@ -2309,787 +2486,67 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         </div>
       ) : null}
 
-      {/* TAB 2: CAPTAINS & CREWS */}
       {activeTab === "captains" ? (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div
-            className={cn(
-              "w-full md:w-72 shrink-0 flex-col border-r border-border/60 bg-sidebar/30 p-3",
-              selectedCaptainId ? "hidden md:flex" : "flex",
-            )}
-          >
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold">Captains ({captains.length})</span>
-              <button
-                type="button"
-                onClick={() => setNewCapOpen(true)}
-                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
-              >
-                <PlusIcon className="size-3" /> New
-              </button>
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto">
-              {captains.length === 0 ? (
-                <div className="py-8 text-center text-xs text-muted-foreground">No Captains yet.</div>
-              ) : (
-                captains.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setSelectedCaptainId(c.id)}
-                    className={cn(
-                      "w-full rounded-lg border px-2.5 py-2 text-left text-xs",
-                      selectedCaptainId === c.id
-                        ? "border-emerald-500/40 bg-emerald-500/10"
-                        : "border-transparent hover:bg-accent/60",
-                    )}
-                  >
-                    <div className="truncate font-medium">{c.name || c.title || c.id}</div>
-                    <div className="mt-0.5 text-[10px] text-muted-foreground">
-                      {c.status || "active"} · {formatCapyRelativeTime(c.lastActivityAt || c.updatedAt)}
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div
-            className={cn(
-              "flex-1 overflow-y-auto p-5",
-              selectedCaptainId ? "block" : "hidden md:block",
-            )}
-          >
-            {!selectedCaptainId ? (
-              <div className="py-12 text-center text-xs text-muted-foreground">
-                Select a Captain to inspect its crew and digest.
-              </div>
-            ) : loadingCaptainDetail ? (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2Icon className="size-4 animate-spin" /> Loading captain crew &amp; digest…
-              </div>
-            ) : (
-              <div className="mx-auto max-w-4xl space-y-5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCaptainId(null)}
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground md:hidden"
-                >
-                  <ArrowLeftIcon className="size-3.5" /> All Captains
-                </button>
-
-                <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">Crew Threads ({captainCrew.length})</h3>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={crewAddThreadId}
-                        onChange={(e) => setCrewAddThreadId(e.target.value)}
-                        className="rounded-md border border-border bg-background px-2 py-1 text-xs"
-                      >
-                        <option value="">Assign thread to crew…</option>
-                        {threads.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.title || t.id}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={!crewAddThreadId}
-                        onClick={() => {
-                          if (!crewAddThreadId) return;
-                          void addCapyCaptainCrew(config.apiKey, selectedCaptainId, crewAddThreadId)
-                            .then(() => {
-                              setCrewAddThreadId("");
-                              return listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(setCaptainCrew);
-                            })
-                            .catch(showError);
-                        }}
-                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
-                  {captainCrew.length === 0 ? (
-                    <div className="text-xs text-muted-foreground">No threads assigned to this Captain.</div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {captainCrew.map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedThreadId(t.id);
-                              setMobileDetailOpen(true);
-                              setActiveTab("threads");
-                            }}
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
-                          >
-                            <span className={cn("size-2 rounded-full", statusDotClass(t.status))} />
-                            <span className="truncate font-medium">{t.title || t.id}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void removeCapyCaptainCrew(config.apiKey, selectedCaptainId, t.id)
-                                .then(() =>
-                                  listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(setCaptainCrew),
-                                )
-                                .catch(showError)
-                            }
-                            className="ml-2 text-[11px] text-rose-500 hover:underline"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-                  <h3 className="mb-2 text-sm font-semibold">Captain Digest</h3>
-                  {captainDigest && typeof captainDigest.markdown === "string" && captainDigest.markdown.trim() ? (
-                    <div className="text-xs leading-relaxed">
-                      <ChatMarkdown text={captainDigest.markdown} cwd={undefined} />
-                    </div>
-                  ) : captainDigest ? (
-                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-3 font-mono text-[11px]">
-                      {JSON.stringify(captainDigest, null, 2)}
-                    </pre>
-                  ) : (
-                    <div className="text-xs text-muted-foreground">No digest available yet.</div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <CapyCaptainsTab
+          apiKey={config.apiKey}
+          captains={captains}
+          setCaptains={setCaptains}
+          threads={threads}
+          projects={projects}
+          selectedCaptainId={selectedCaptainId}
+          setSelectedCaptainId={setSelectedCaptainId}
+          onOpenThread={openThreadFromAnywhere}
+          onError={showError}
+        />
       ) : null}
 
-      {/* TAB 3: DOCKS & PROJECTS */}
       {activeTab === "infra" ? (
-        <div className="flex-1 overflow-y-auto p-5">
-          <div className="mx-auto max-w-5xl space-y-6">
-            <div>
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <ServerIcon className="size-4 text-emerald-500" />
-                Registered Docks &amp; Compute Pools ({docks.length} docks · {pools.length} pools)
-              </h3>
-              {docks.length === 0 && pools.length === 0 ? (
-                <div className="rounded-xl border border-border/60 bg-card/40 p-4 text-xs text-muted-foreground">
-                  No registered Docks found. Threads launch on Capy Cloud sandboxes (`small`–`bigguy`) by default.
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {docks.map((d) => (
-                    <div
-                      key={d.id}
-                      className="flex flex-col justify-between rounded-xl border border-border/70 bg-card/60 p-3.5"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-semibold">{d.name || d.id}</span>
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                              d.online
-                                ? "bg-emerald-500/15 text-emerald-500"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {d.paused ? "Paused" : d.online ? "Online" : "Offline"}
-                          </span>
-                        </div>
-                        <div className="mt-1 font-mono text-[10px] text-muted-foreground">{d.id}</div>
-                        <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-muted-foreground">
-                          {d.verified ? <span className="rounded bg-sky-500/15 px-1.5 text-sky-500">verified</span> : null}
-                          {d.docker ? <span className="rounded bg-muted px-1.5">docker {d.docker}</span> : null}
-                          {typeof d.maxSandboxes === "number" ? (
-                            <span className="rounded bg-muted px-1.5">max {d.maxSandboxes} sandboxes</span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNtTarget(d.id);
-                          setNewThreadOpen(true);
-                        }}
-                        className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
-                      >
-                        <PlayIcon className="size-3" /> Launch Thread on Dock
-                      </button>
-                    </div>
-                  ))}
-                  {pools.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-col justify-between rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold">Pool: {p.name || p.id}</span>
-                          <LayersIcon className="size-3.5 text-violet-500" />
-                        </div>
-                        <div className="mt-1 font-mono text-[10px] text-muted-foreground">{p.id}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNtTarget(p.id);
-                          setNewThreadOpen(true);
-                        }}
-                        className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 py-1.5 text-[11px] font-medium text-violet-500 hover:bg-violet-500/20"
-                      >
-                        <PlayIcon className="size-3" /> Launch on Pool
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <TerminalIcon className="size-4 text-emerald-500" />
-                Projects &amp; Environment Variables ({projects.length})
-              </h3>
-              <div className="space-y-2">
-                {projects.map((p) => {
-                  const expanded = expandedProjectId === p.id;
-                  const repo = resolveProjectRepo(p);
-                  return (
-                    <div key={p.id} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleOpenProjectEnvVars(p.id)}
-                          className="flex items-center gap-2 text-left"
-                        >
-                          {expanded ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
-                          <div>
-                            <div className="text-xs font-semibold">{p.name || repo || p.id}</div>
-                            <div className="font-mono text-[10.5px] text-muted-foreground">
-                              {repo || p.repositoryUrl || p.id} {p.defaultBranch ? `· ${p.defaultBranch}` : ""}
-                            </div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNtProjectId(p.id);
-                            setNewThreadOpen(true);
-                          }}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
-                        >
-                          + Thread
-                        </button>
-                      </div>
-
-                      {expanded ? (
-                        <div className="mt-3 border-t border-border/50 pt-3">
-                          <div className="mb-2 text-[11px] font-medium text-muted-foreground">
-                            Environment Variables (secret values are write-only)
-                          </div>
-                          {loadingEnvVars ? (
-                            <div className="text-xs text-muted-foreground">Loading…</div>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {projectEnvVars.map((v, idx) => (
-                                <div
-                                  key={`${v.name}-${idx}`}
-                                  className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono font-semibold">{v.name}</span>
-                                    {v.description ? (
-                                      <span className="text-muted-foreground">{v.description}</span>
-                                    ) : null}
-                                  </div>
-                                  <span className="font-mono text-[10px] text-muted-foreground">
-                                    {v.updatedAt ? `updated ${formatCapyRelativeTime(v.updatedAt)}` : "configured"}
-                                  </span>
-                                </div>
-                              ))}
-                              <div className="mt-2 flex flex-wrap gap-1.5">
-                                <input
-                                  type="text"
-                                  value={newEnvName}
-                                  onChange={(e) => setNewEnvName(e.target.value)}
-                                  placeholder="VAR_NAME"
-                                  className="w-40 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
-                                />
-                                <input
-                                  type="password"
-                                  value={newEnvVal}
-                                  onChange={(e) => setNewEnvVal(e.target.value)}
-                                  placeholder="Value"
-                                  className="min-w-[140px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
-                                />
-                                <input
-                                  type="text"
-                                  value={newEnvDesc}
-                                  onChange={(e) => setNewEnvDesc(e.target.value)}
-                                  placeholder="Description (optional)"
-                                  className="w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={savingEnvVar || !newEnvName.trim()}
-                                  onClick={() => void handleSaveProjectEnvVar(p.id)}
-                                  className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
-                                >
-                                  Set
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
+        <CapyInfraTab
+          apiKey={config.apiKey}
+          docks={docks}
+          pools={pools}
+          projects={projects}
+          onLaunchTarget={(tid) => {
+            setNtTarget(tid);
+            setNewThreadOpen(true);
+          }}
+          onLaunchProject={(pid) => {
+            setNtProjectId(pid);
+            setNewThreadOpen(true);
+          }}
+          onError={showError}
+        />
       ) : null}
 
-      {/* TAB 4: ISSUES */}
       {activeTab === "issues" ? (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div
-            className={cn(
-              "flex-1 flex-col overflow-hidden p-4",
-              selectedIssueCode ? "hidden md:flex" : "flex",
-            )}
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={issueSearch}
-                  onChange={(e) => setIssueSearch(e.target.value)}
-                  placeholder="Filter issues…"
-                  className="w-56 rounded-lg border border-border bg-background px-2.5 py-1 text-xs"
-                />
-                <select
-                  value={issueStateFilter}
-                  onChange={(e) => setIssueStateFilter(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
-                >
-                  <option value="all">All states</option>
-                  {issueStates.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNewIssueOpen(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
-              >
-                <PlusIcon className="size-3.5" /> New Issue
-              </button>
-            </div>
-
-            {loadingIssues ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">Loading issues…</div>
-            ) : (
-              <div className="flex-1 space-y-1.5 overflow-y-auto">
-                {issues
-                  .filter((iss) => {
-                    const stId = iss.stateId || iss.state?.id || "";
-                    if (issueStateFilter !== "all" && stId !== issueStateFilter) return false;
-                    if (issueSearch.trim()) {
-                      const q = issueSearch.toLowerCase();
-                      return (
-                        iss.code.toLowerCase().includes(q) ||
-                        iss.title.toLowerCase().includes(q)
-                      );
-                    }
-                    return true;
-                  })
-                  .map((iss) => (
-                    <div
-                      key={iss.code}
-                      onClick={() => void handleOpenIssue(iss.code)}
-                      className={cn(
-                        "flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs transition-colors",
-                        selectedIssueCode === iss.code
-                          ? "border-emerald-500/40 bg-emerald-500/10"
-                          : "border-border/60 bg-card/50 hover:bg-accent/50",
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] text-emerald-500">{iss.code}</span>
-                          <span className="truncate font-medium">{iss.title}</span>
-                        </div>
-                      </div>
-                      <select
-                        value={iss.stateId || iss.state?.id || ""}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => {
-                          const stateId = e.target.value;
-                          void updateCapyIssue(config.apiKey, iss.code, { stateId })
-                            .then((u) => {
-                              setIssues((prev) => prev.map((x) => (x.code === iss.code ? { ...x, ...u } : x)));
-                            })
-                            .catch(showError);
-                        }}
-                        className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px]"
-                      >
-                        {issueStates.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          {selectedIssueCode ? (
-            <div className="flex w-full md:w-96 shrink-0 flex-col border-l border-border/60 bg-sidebar/30 p-4">
-              {(() => {
-                const iss = issues.find((x) => x.code === selectedIssueCode);
-                if (!iss) return null;
-                return (
-                  <>
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedIssueCode(null)}
-                          className="rounded p-0.5 text-muted-foreground hover:bg-accent md:hidden"
-                        >
-                          <ArrowLeftIcon className="size-3.5" />
-                        </button>
-                        <span className="font-mono text-xs font-semibold text-emerald-500">{iss.code}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIssueCode(null)}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    </div>
-                    <h4 className="mb-2 text-sm font-semibold">{iss.title}</h4>
-                    {iss.description ? (
-                      <div className="mb-3 rounded-lg border border-border/60 bg-background/70 p-2.5 text-xs">
-                        <ChatMarkdown text={iss.description} cwd={undefined} />
-                      </div>
-                    ) : null}
-                    <div className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">
-                      Comments ({issueComments.length})
-                    </div>
-                    <div className="flex-1 space-y-2 overflow-y-auto">
-                      {issueComments.map((c) => (
-                        <div key={c.id} className="rounded-lg border border-border/60 bg-background/70 p-2.5 text-xs">
-                          <div className="mb-1 text-[10px] text-muted-foreground">
-                            {c.authorName || "Comment"} · {formatCapyRelativeTime(c.createdAt)}
-                          </div>
-                          <div>{c.body || c.text}</div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="mt-3 flex gap-1.5">
-                      <input
-                        type="text"
-                        value={commentDraft}
-                        onChange={(e) => setCommentDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && commentDraft.trim()) {
-                            void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim())
-                              .then(() => {
-                                setCommentDraft("");
-                                return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
-                              })
-                              .catch(showError);
-                          }
-                        }}
-                        placeholder="Add comment…"
-                        className="flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
-                      />
-                      <button
-                        type="button"
-                        disabled={!commentDraft.trim()}
-                        onClick={() => {
-                          if (!commentDraft.trim()) return;
-                          void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim())
-                            .then(() => {
-                              setCommentDraft("");
-                              return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
-                            })
-                            .catch(showError);
-                        }}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                      >
-                        Post
-                      </button>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          ) : null}
-        </div>
+        <CapyIssuesTab
+          apiKey={config.apiKey}
+          projects={projects}
+          users={users}
+          onError={showError}
+        />
       ) : null}
 
-      {/* TAB 5: PR REVIEWS */}
       {activeTab === "reviews" ? (
-        <div className="flex-1 overflow-y-auto p-5">
-          <div className="mx-auto max-w-4xl space-y-5">
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <h3 className="mb-2 text-sm font-semibold">Start a Capy PR Review</h3>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={prUrlDraft}
-                  onChange={(e) => setPrUrlDraft(e.target.value)}
-                  placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123"
-                  className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  disabled={startingReview || !parseGitHubPrReference(prUrlDraft)}
-                  onClick={() => {
-                    const parsed = parseGitHubPrReference(prUrlDraft);
-                    if (!parsed) {
-                      setBannerError("Enter a valid GitHub PR URL or owner/repo#number.");
-                      return;
-                    }
-                    setStartingReview(true);
-                    void startCapyReview(config.apiKey, parsed)
-                      .then((res) => {
-                        setLastReviewResult(res);
-                        setPrUrlDraft("");
-                      })
-                      .catch(showError)
-                      .finally(() => setStartingReview(false));
-                  }}
-                  className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  {startingReview ? "Starting…" : "Start Review"}
-                </button>
-              </div>
-              {lastReviewResult ? (
-                <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-muted/40 p-2.5 font-mono text-[11px]">
-                  {JSON.stringify(lastReviewResult, null, 2)}
-                </pre>
-              ) : null}
-            </div>
-
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <h3 className="mb-2 text-sm font-semibold">Review Rules ({reviewRules.length})</h3>
-              {loadingReviews ? (
-                <div className="text-xs text-muted-foreground">Loading…</div>
-              ) : reviewRules.length === 0 ? (
-                <div className="text-xs text-muted-foreground">No custom review rules configured.</div>
-              ) : (
-                <div className="space-y-2">
-                  {reviewRules.map((r) => (
-                    <div key={r.id} className="rounded-lg border border-border/60 bg-background/60 p-3 text-xs">
-                      <div className="font-semibold">{r.name || r.title || r.id}</div>
-                      {r.description || r.instructions ? (
-                        <div className="mt-1 text-muted-foreground">{r.description || r.instructions}</div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Review Settings by Repo</h3>
-                <div className="flex items-center gap-1.5">
-                  {availableRepos.length > 0 ? (
-                    <select
-                      value={reviewRepoFilter}
-                      onChange={(e) => setReviewRepoFilter(e.target.value)}
-                      className="rounded-md border border-border bg-background px-2 py-1 text-xs"
-                    >
-                      <option value="">Select repository…</option>
-                      {availableRepos.map((repo) => (
-                        <option key={repo} value={repo}>
-                          {repo}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                  <input
-                    type="text"
-                    value={reviewRepoFilter}
-                    onChange={(e) => setReviewRepoFilter(e.target.value)}
-                    placeholder="owner/repo"
-                    className="w-44 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
-                  />
-                </div>
-              </div>
-              {reviewSettings ? (
-                <pre className="max-h-64 overflow-auto rounded-lg bg-muted/40 p-2.5 font-mono text-[11px]">
-                  {JSON.stringify(reviewSettings, null, 2)}
-                </pre>
-              ) : (
-                <div className="text-xs text-muted-foreground">
-                  Select or enter an <code className="font-mono">owner/repo</code> to inspect its review settings.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <CapyReviewsTab
+          apiKey={config.apiKey}
+          projects={projects}
+          models={models}
+          onError={showError}
+        />
       ) : null}
 
-      {/* TAB 6: AUTOMATIONS & USAGE */}
       {activeTab === "automations" ? (
-        <div className="flex-1 overflow-y-auto p-5">
-          <div className="mx-auto max-w-4xl space-y-5">
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <h3 className="mb-3 text-sm font-semibold">Automations ({automations.length})</h3>
-              {loadingAuto ? (
-                <div className="text-xs text-muted-foreground">Loading…</div>
-              ) : automations.length === 0 ? (
-                <div className="text-xs text-muted-foreground">No automations configured.</div>
-              ) : (
-                <div className="space-y-2">
-                  {automations.map((a) => {
-                    const expanded = expandedAutoId === a.id;
-                    return (
-                      <div key={a.id} className="rounded-lg border border-border/60 bg-background/60 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenAutoRuns(a.id)}
-                            className="flex items-center gap-2 font-semibold"
-                          >
-                            {expanded ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
-                            <span>{a.name || a.title || a.id}</span>
-                            {a.schedule ? (
-                              <span className="rounded bg-muted px-1.5 font-mono text-[10px] font-normal text-muted-foreground">
-                                {a.schedule}
-                              </span>
-                            ) : null}
-                          </button>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void toggleCapyAutomation(config.apiKey, a.id, !a.enabled)
-                                  .then(() => listCapyAutomations(config.apiKey).then(setAutomations))
-                                  .catch(showError)
-                              }
-                              className={cn(
-                                "rounded-md px-2 py-0.5 text-[11px] font-medium",
-                                a.enabled
-                                  ? "bg-emerald-500/15 text-emerald-500"
-                                  : "bg-muted text-muted-foreground",
-                              )}
-                            >
-                              {a.enabled ? "Enabled" : "Disabled"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void triggerCapyAutomation(config.apiKey, a.id)
-                                  .then(() => {
-                                    if (expandedAutoId === a.id) {
-                                      return listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns);
-                                    }
-                                  })
-                                  .catch(showError)
-                              }
-                              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-500"
-                            >
-                              <PlayIcon className="size-2.5" /> Trigger
-                            </button>
-                          </div>
-                        </div>
-                        {expanded ? (
-                          <div className="mt-2.5 space-y-1 border-t border-border/50 pt-2">
-                            {loadingRuns ? (
-                              <div className="text-xs text-muted-foreground">Loading runs…</div>
-                            ) : autoRuns.length === 0 ? (
-                              <div className="text-xs text-muted-foreground">No runs recorded.</div>
-                            ) : (
-                              autoRuns.map((run) => {
-                                const linkedThreadId = run.jamId || run.threadId || null;
-                                const failMsg = run.failure || run.error || null;
-                                return (
-                                  <div
-                                    key={run.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
-                                  >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-mono">{run.id.slice(0, 12)}</span>
-                                      <span className="capitalize text-muted-foreground">{run.status}</span>
-                                      {failMsg ? (
-                                        <span className="truncate text-rose-500 max-w-[260px]" title={failMsg}>
-                                          {failMsg}
-                                        </span>
-                                      ) : null}
-                                      {linkedThreadId ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedThreadId(linkedThreadId);
-                                            setMobileDetailOpen(true);
-                                            setActiveTab("threads");
-                                          }}
-                                          className="text-emerald-500 hover:underline"
-                                        >
-                                          Open Thread ↗
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                    {run.status === "running" || run.status === "pending" ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void cancelCapyAutomationRun(config.apiKey, a.id, run.id)
-                                            .then(() =>
-                                              listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns),
-                                            )
-                                            .catch(showError)
-                                        }
-                                        className="text-rose-500 hover:underline"
-                                      >
-                                        Cancel
-                                      </button>
-                                    ) : null}
-                                  </div>
-                                );
-                              })
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+        <CapyAutomationsTab
+          apiKey={config.apiKey}
+          projects={projects}
+          onOpenThread={openThreadFromAnywhere}
+          onError={showError}
+        />
+      ) : null}
 
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <h3 className="mb-2 text-sm font-semibold">Usage &amp; Balance</h3>
-              <pre className="max-h-72 overflow-auto rounded-lg bg-muted/40 p-3 font-mono text-[11px]">
-                {JSON.stringify({ balance, report: usageReport }, null, 2)}
-              </pre>
-            </div>
-          </div>
-        </div>
+      {activeTab === "usage" ? (
+        <CapyUsageTab apiKey={config.apiKey} balance={balance} onError={showError} />
       ) : null}
 
       {/* MODAL: NEW CAPY THREAD */}
@@ -3102,7 +2559,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <XIcon className="size-4 text-muted-foreground" />
               </button>
             </div>
-
             <div className="space-y-3 text-xs">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -3153,7 +2609,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     ))}
                   </select>
                 </div>
-
                 {ntTarget === "cloud" ? (
                   <div>
                     <label className="mb-1 block font-medium">Cloud Machine Size</label>
@@ -3201,7 +2656,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       const id = m.modelId || m.id || "";
                       return id ? (
                         <option key={id} value={id}>
-                          {m.displayName || m.name || id}
+                          {formatModelLabel(m)}
                         </option>
                       ) : null;
                     })}
@@ -3215,7 +2670,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     className="w-full rounded-lg border border-border bg-background px-2 py-1.5"
                   >
                     <option value="">Default</option>
-                    {REASONING_MODES.map((r) => (
+                    {ALL_REASONING_MODES.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -3264,7 +2719,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 />
               </div>
             </div>
-
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -3281,146 +2735,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               >
                 {creatingThread ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5" />}
                 Launch Thread
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* MODAL: NEW CAPTAIN */}
-      {newCapOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-popover p-5 shadow-2xl">
-            <h3 className="mb-3 text-sm font-semibold">Create Capy Captain</h3>
-            <div className="space-y-2.5 text-xs">
-              <input
-                type="text"
-                value={newCapName}
-                onChange={(e) => setNewCapName(e.target.value)}
-                placeholder="Captain name (required)"
-                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-              />
-              <select
-                value={newCapProj}
-                onChange={(e) => setNewCapProj(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-              >
-                <option value="">No project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || p.repoName || p.id}
-                  </option>
-                ))}
-              </select>
-              <textarea
-                rows={3}
-                value={newCapBrief}
-                onChange={(e) => setNewCapBrief(e.target.value)}
-                placeholder="Brief / mission instructions for this Captain (optional)…"
-                className="w-full rounded-lg border border-border bg-background p-2.5"
-              />
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setNewCapOpen(false)}
-                className="rounded-lg border border-border px-3 py-1.5 text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={creatingCap || !newCapName.trim()}
-                onClick={() => {
-                  setCreatingCap(true);
-                  void createCapyCaptain(config.apiKey, {
-                    name: newCapName.trim(),
-                    brief: newCapBrief.trim() || undefined,
-                    projectId: newCapProj || undefined,
-                  })
-                    .then((created) => {
-                      setCaptains((prev) => [created, ...prev]);
-                      setSelectedCaptainId(created.id);
-                      setNewCapOpen(false);
-                      setNewCapName("");
-                      setNewCapBrief("");
-                    })
-                    .catch(showError)
-                    .finally(() => setCreatingCap(false));
-                }}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                Create
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* MODAL: NEW ISSUE */}
-      {newIssueOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-popover p-5 shadow-2xl">
-            <h3 className="mb-3 text-sm font-semibold">Create Capy Issue</h3>
-            <div className="space-y-2.5 text-xs">
-              <select
-                value={newIssueProj}
-                onChange={(e) => setNewIssueProj(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-              >
-                <option value="">Select project (required)…</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || p.repoName || p.id}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={newIssueTitle}
-                onChange={(e) => setNewIssueTitle(e.target.value)}
-                placeholder="Issue title"
-                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-              />
-              <textarea
-                rows={4}
-                value={newIssueDesc}
-                onChange={(e) => setNewIssueDesc(e.target.value)}
-                placeholder="Description (Markdown supported)"
-                className="w-full rounded-lg border border-border bg-background p-2.5"
-              />
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setNewIssueOpen(false)}
-                className="rounded-lg border border-border px-3 py-1.5 text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={creatingIssue || !newIssueProj || !newIssueTitle.trim()}
-                onClick={() => {
-                  if (!newIssueProj) return;
-                  setCreatingIssue(true);
-                  void createCapyIssue(config.apiKey, {
-                    projectId: newIssueProj,
-                    title: newIssueTitle.trim(),
-                    description: newIssueDesc.trim() || undefined,
-                  })
-                    .then((created) => {
-                      setIssues((prev) => [created, ...prev]);
-                      setNewIssueOpen(false);
-                      setNewIssueTitle("");
-                      setNewIssueDesc("");
-                    })
-                    .catch(showError)
-                    .finally(() => setCreatingIssue(false));
-                }}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                Create Issue
               </button>
             </div>
           </div>
@@ -3456,7 +2770,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   </button>
                 </div>
               </div>
-
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -3466,10 +2779,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 />
                 <span>
                   Sync key to <code className="font-mono">~/.config/capy/api-key</code> for native{" "}
-                  <strong>capy-acp</strong> ({acpKeySynced ? "currently synced" : "not synced"})
+                  <strong>capy-acp</strong> ({acpKeySynced ? "synced" : "not synced"})
                 </span>
               </label>
-
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -3477,9 +2789,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   onChange={(e) => setDraftLiveStream(e.target.checked)}
                   className="accent-emerald-500"
                 />
-                <span>Enable live SSE streaming on open threads</span>
+                <span>Enable live SSE streaming on open threads &amp; subagents</span>
               </label>
-
               <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
                 <input
                   type="checkbox"
@@ -3489,14 +2800,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 />
                 <span>Also delete local ~/.config/capy/api-key on Disconnect</span>
               </label>
-
               {connError ? (
                 <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-rose-500">
                   {connError}
                 </div>
               ) : null}
             </div>
-
             <div className="mt-4 flex items-center justify-between">
               <button
                 type="button"

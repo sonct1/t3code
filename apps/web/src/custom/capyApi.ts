@@ -45,9 +45,31 @@ export interface CapyModelItem {
   name?: string | undefined;
   displayName?: string | undefined;
   label?: string | undefined;
+  billing?: string | undefined;
+  route?: "member_seat" | "member_credential" | "org_credential" | "capy" | string | undefined;
   provider?: string | undefined;
   reasoningModes?: string[] | undefined;
   modes?: string[] | undefined;
+  [key: string]: unknown;
+}
+
+export interface CapyUser {
+  id: string;
+  name?: string | undefined;
+  email?: string | undefined;
+  avatar?: string | undefined;
+  [key: string]: unknown;
+}
+
+export interface CapyThreadAttachment {
+  id: string;
+  name?: string | undefined;
+  mediaType?: string | undefined;
+  sizeBytes?: number | undefined;
+  title?: string | undefined;
+  messageId?: string | undefined;
+  source?: string | undefined;
+  createdAt?: string | undefined;
   [key: string]: unknown;
 }
 
@@ -114,8 +136,29 @@ export interface CapyThread {
   unread?: boolean | undefined;
   hasUnreads?: boolean | undefined;
   needsYou?: boolean | undefined;
+  crewNeedsYou?: boolean | undefined;
   mentionCount?: number | undefined;
-  ask?: { kind?: string | undefined; [key: string]: unknown } | null | undefined;
+  crewMentionCount?: number | undefined;
+  crewCount?: number | undefined;
+  member?: boolean | undefined;
+  subscribed?: boolean | undefined;
+  visibility?: string | undefined;
+  usage?: {
+    llmCredits?: number | undefined;
+    imageCredits?: number | undefined;
+    vmCredits?: number | undefined;
+    totalCredits?: number | undefined;
+    [key: string]: unknown;
+  } | undefined;
+  captain?: { jamId?: string | undefined; name?: string | undefined; avatar?: string | undefined } | null | undefined;
+  linearIssue?: { key?: string | undefined; url?: string | undefined } | null | undefined;
+  ask?: {
+    key?: string | undefined;
+    kind?: string | undefined;
+    requestKind?: string | undefined;
+    text?: string | undefined;
+    [key: string]: unknown;
+  } | null | undefined;
   lastModelId?: string | null | undefined;
   captainId?: string | null | undefined;
   dock?: string | null | undefined;
@@ -164,8 +207,12 @@ export interface CapyCaptain {
   projectId?: string | null | undefined;
   title?: string | null | undefined;
   name?: string | undefined;
+  brief?: string | undefined;
   status?: string | undefined;
   archived?: boolean | undefined;
+  crewCount?: number | undefined;
+  crewNeedsYou?: boolean | undefined;
+  crewMentionCount?: number | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
   lastActivityAt?: string | null | undefined;
@@ -372,12 +419,17 @@ export function resolveCapyProxyPrefix(): string | null {
 
 function resolveLocalAcpKeyEndpoint(): string | null {
   if (typeof window === "undefined") return null;
+  // Same-origin on `:3774` (works on BOTH localhost:3774 AND Tailscale Serve https://*.ts.net:3774!)
+  if (window.location.port === "3774") {
+    return "/api/capy-acp-key";
+  }
   const proto = window.location.protocol;
   const host = window.location.hostname;
   if (
     "desktopBridge" in window ||
     proto === "file:" ||
     proto === "app:" ||
+    proto === "t3:" ||
     proto === "t3code:" ||
     proto === "t3code-dev:" ||
     host === "127.0.0.1" ||
@@ -597,12 +649,65 @@ export async function getCapyUsageBalance(
 
 export async function getCapyUsageReport(
   apiKey: string,
-  signal?: AbortSignal,
+  opts?: { from?: string | undefined; to?: string | undefined; signal?: AbortSignal | undefined },
 ): Promise<Record<string, unknown>> {
-  return capyFetchJson<Record<string, unknown>>(apiKey, "/usage", {
+  const params = new URLSearchParams();
+  if (opts?.from) params.set("from", opts.from);
+  if (opts?.to) params.set("to", opts.to);
+  const qs = params.toString();
+  return capyFetchJson<Record<string, unknown>>(apiKey, `/usage${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    signal: opts?.signal ?? null,
+  });
+}
+
+export async function getCapyUsageSeries(
+  apiKey: string,
+  opts?: {
+    from?: string | undefined;
+    to?: string | undefined;
+    granularity?: "day" | "hour" | undefined;
+    groupBy?: "user" | "thread" | "item" | undefined;
+    limit?: number | undefined;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<{
+  currency?: string | undefined;
+  items: Array<{
+    start?: string | undefined;
+    end?: string | undefined;
+    dimensions?: Record<string, string | undefined> | undefined;
+    llmDollars?: number | undefined;
+    imageDollars?: number | undefined;
+    vmDollars?: number | undefined;
+    billedDollars?: number | undefined;
+    [key: string]: unknown;
+  }>;
+}> {
+  const params = new URLSearchParams();
+  if (opts?.from) params.set("from", opts.from);
+  if (opts?.to) params.set("to", opts.to);
+  if (opts?.granularity) params.set("granularity", opts.granularity);
+  if (opts?.groupBy) params.set("groupBy", opts.groupBy);
+  if (opts?.limit) params.set("limit", String(opts.limit));
+  const qs = params.toString();
+  const data = await capyFetchJson<Record<string, unknown>>(
+    apiKey,
+    `/usage/series${qs ? `?${qs}` : ""}`,
+    { method: "GET", signal: opts?.signal ?? null },
+  );
+  return {
+    currency: typeof data.currency === "string" ? data.currency : undefined,
+    items: extractArray(data, "items"),
+  };
+}
+
+export async function listCapyUsers(apiKey: string, signal?: AbortSignal): Promise<CapyUser[]> {
+  const data = await capyFetchJson<unknown>(apiKey, "/users", {
     method: "GET",
     signal: signal ?? null,
   });
+  return extractArray<CapyUser>(data, "items", "users");
 }
 
 // ---------------------------------------------------------------------------
@@ -733,6 +838,107 @@ export async function markCapyThreadRead(
   return capyFetchJson(apiKey, `/threads/${encodeURIComponent(threadId)}/read`, {
     method: "PUT",
     body: JSON.stringify({ eventId }),
+  });
+}
+
+export async function markCapyThreadUnread(apiKey: string, threadId: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/threads/${encodeURIComponent(threadId)}/unread`, {
+    method: "PUT",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function joinCapyThread(apiKey: string, threadId: string): Promise<CapyThread> {
+  return capyFetchJson<CapyThread>(apiKey, `/threads/${encodeURIComponent(threadId)}/join`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function leaveCapyThread(apiKey: string, threadId: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/threads/${encodeURIComponent(threadId)}/leave`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function subscribeCapyThread(apiKey: string, threadId: string): Promise<CapyThread> {
+  return capyFetchJson<CapyThread>(apiKey, `/threads/${encodeURIComponent(threadId)}/subscribe`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function unsubscribeCapyThread(apiKey: string, threadId: string): Promise<CapyThread> {
+  return capyFetchJson<CapyThread>(apiKey, `/threads/${encodeURIComponent(threadId)}/unsubscribe`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function attachCapyThreadProject(
+  apiKey: string,
+  threadId: string,
+  projectId: string,
+): Promise<CapyThread> {
+  return capyFetchJson<CapyThread>(apiKey, `/threads/${encodeURIComponent(threadId)}/project`, {
+    method: "PUT",
+    body: JSON.stringify({ projectId }),
+  });
+}
+
+export async function detachCapyThreadProject(apiKey: string, threadId: string): Promise<CapyThread> {
+  return capyFetchJson<CapyThread>(apiKey, `/threads/${encodeURIComponent(threadId)}/project`, {
+    method: "DELETE",
+  });
+}
+
+export async function listCapyThreadAttachments(
+  apiKey: string,
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<CapyThreadAttachment[]> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/threads/${encodeURIComponent(threadId)}/attachments?limit=100`,
+    { method: "GET", signal: signal ?? null },
+  );
+  return extractArray<CapyThreadAttachment>(data, "items", "attachments");
+}
+
+export async function getCapyThreadAttachmentDownloadUrl(
+  apiKey: string,
+  threadId: string,
+  fileId: string,
+): Promise<{ url: string; expiresAt?: string | undefined }> {
+  return capyFetchJson(
+    apiKey,
+    `/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(fileId)}/download`,
+    { method: "GET" },
+  );
+}
+
+export async function listCapyMessageVersions(
+  apiKey: string,
+  threadId: string,
+  eventId: string,
+): Promise<CapyMessage[]> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(eventId)}/versions`,
+    { method: "GET" },
+  );
+  return extractArray<CapyMessage>(data, "items", "versions");
+}
+
+export async function removeCapyThreadsFromFolder(
+  apiKey: string,
+  folderId: string,
+  threadIds: string[],
+): Promise<unknown> {
+  return capyFetchJson(apiKey, `/folders/${encodeURIComponent(folderId)}/threads`, {
+    method: "DELETE",
+    body: JSON.stringify({ threadIds }),
   });
 }
 
@@ -1134,10 +1340,11 @@ export async function addCapyCaptainCrew(
   apiKey: string,
   captainId: string,
   threadId: string,
+  confirmAccess = true,
 ): Promise<unknown> {
   return capyFetchJson(apiKey, `/captains/${encodeURIComponent(captainId)}/crew`, {
     method: "POST",
-    body: JSON.stringify({ threadId }),
+    body: JSON.stringify({ threadId, confirmAccess }),
   });
 }
 
@@ -1201,6 +1408,18 @@ export async function setCapyProjectEnvVars(
   );
 }
 
+export async function deleteCapyProjectEnvVars(
+  apiKey: string,
+  projectId: string,
+  names: string[],
+): Promise<unknown> {
+  return capyFetchJson(
+    apiKey,
+    `/projects/${encodeURIComponent(projectId)}/environment-variables`,
+    { method: "DELETE", body: JSON.stringify({ names }) },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Issues
 // ---------------------------------------------------------------------------
@@ -1259,14 +1478,91 @@ export async function createCapyIssue(
   });
 }
 
+export async function getCapyIssue(
+  apiKey: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<CapyIssue> {
+  return capyFetchJson<CapyIssue>(apiKey, `/issues/${encodeURIComponent(code)}`, {
+    method: "GET",
+    signal: signal ?? null,
+  });
+}
+
 export async function updateCapyIssue(
   apiKey: string,
   code: string,
-  patch: { title?: string | undefined; description?: string | undefined; stateId?: string | undefined },
+  patch: {
+    title?: string | undefined;
+    description?: string | undefined;
+    stateId?: string | undefined;
+    priority?: string | number | undefined;
+    assignees?: string[] | undefined;
+    labelIds?: string[] | undefined;
+  },
 ): Promise<CapyIssue> {
   return capyFetchJson<CapyIssue>(apiKey, `/issues/${encodeURIComponent(code)}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
+  });
+}
+
+export async function createCapyIssueLabel(
+  apiKey: string,
+  input: { name: string; color: string },
+): Promise<CapyIssueLabel> {
+  return capyFetchJson<CapyIssueLabel>(apiKey, "/issue-labels", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listCapyIssueTimeline(
+  apiKey: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<Array<Record<string, unknown>>> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/issues/${encodeURIComponent(code)}/timeline`,
+    { method: "GET", signal: signal ?? null },
+  );
+  return extractArray(data, "items", "events", "timeline");
+}
+
+export async function listCapyIssueRelations(
+  apiKey: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<Array<Record<string, unknown>>> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/issues/${encodeURIComponent(code)}/relations`,
+    { method: "GET", signal: signal ?? null },
+  );
+  return extractArray(data, "items", "relations");
+}
+
+export async function addCapyIssueRelation(
+  apiKey: string,
+  code: string,
+  relation: string,
+  issue: string,
+): Promise<unknown> {
+  return capyFetchJson(apiKey, `/issues/${encodeURIComponent(code)}/relations`, {
+    method: "POST",
+    body: JSON.stringify({ relation, issue }),
+  });
+}
+
+export async function removeCapyIssueRelation(
+  apiKey: string,
+  code: string,
+  issue: string,
+): Promise<unknown> {
+  return capyFetchJson(apiKey, `/issues/${encodeURIComponent(code)}/relations`, {
+    method: "DELETE",
+    body: JSON.stringify({ issue }),
   });
 }
 
@@ -1335,13 +1631,107 @@ export function parseGitHubPrReference(input: string): { repo: string; prNumber:
   return null;
 }
 
+export async function createCapyReviewRule(
+  apiKey: string,
+  input: { body: string; scopes?: string[] | undefined; file?: string | undefined; status?: string | undefined },
+): Promise<CapyReviewRule> {
+  return capyFetchJson<CapyReviewRule>(apiKey, "/review-rules", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteCapyReviewRule(apiKey: string, id: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/review-rules/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function updateCapyReviewSettings(
+  apiKey: string,
+  input: {
+    repo: string;
+    autoReview?: boolean | undefined;
+    postingThreshold?: string | undefined;
+    postInvestigate?: boolean | undefined;
+    postNotes?: boolean | undefined;
+    postStatusCheck?: boolean | undefined;
+  },
+): Promise<Record<string, unknown>> {
+  return capyFetchJson<Record<string, unknown>>(apiKey, "/review-settings", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listCapyReviewIgnorePaths(
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<Array<{ id: string; repo?: string | undefined; patterns?: string[] | undefined }>> {
+  const data = await capyFetchJson<unknown>(apiKey, "/review-filters/ignore-paths", {
+    method: "GET",
+    signal: signal ?? null,
+  });
+  return extractArray(data, "items", "ignorePaths");
+}
+
+export async function createCapyReviewIgnorePath(
+  apiKey: string,
+  repo: string,
+  patterns: string[],
+): Promise<unknown> {
+  return capyFetchJson(apiKey, "/review-filters/ignore-paths", {
+    method: "POST",
+    body: JSON.stringify({ repo, patterns }),
+  });
+}
+
+export async function deleteCapyReviewIgnorePath(apiKey: string, id: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/review-filters/ignore-paths/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getCapyReviewPull(
+  apiKey: string,
+  repo: string,
+  prNumber: number,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  return capyFetchJson<Record<string, unknown>>(
+    apiKey,
+    `/reviews/pulls?repo=${encodeURIComponent(repo)}&prNumber=${encodeURIComponent(String(prNumber))}`,
+    { method: "GET", signal: signal ?? null },
+  );
+}
+
+export async function getCapyReviewRound(
+  apiKey: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  return capyFetchJson<Record<string, unknown>>(
+    apiKey,
+    `/reviews/rounds/${encodeURIComponent(requestId)}`,
+    { method: "GET", signal: signal ?? null },
+  );
+}
+
 export async function startCapyReview(
   apiKey: string,
-  input: { repo: string; prNumber: number },
+  input: {
+    repo: string;
+    prNumber: number;
+    model?: string | undefined;
+    effort?: string | undefined;
+    forceRefresh?: boolean | undefined;
+  },
 ): Promise<Record<string, unknown>> {
+  const payload: Record<string, unknown> = { repo: input.repo, prNumber: input.prNumber };
+  if (input.model) payload.model = input.model;
+  if (input.effort) payload.effort = input.effort;
+  if (input.forceRefresh) payload.forceRefresh = true;
   return capyFetchJson<Record<string, unknown>>(apiKey, "/reviews", {
     method: "POST",
-    body: JSON.stringify({ repo: input.repo, prNumber: input.prNumber }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -1396,6 +1786,100 @@ export async function listCapyAutomationRuns(
     { method: "GET", signal: signal ?? null },
   );
   return extractArray<CapyAutomationRun>(data, "items", "runs");
+}
+
+export async function createCapyAutomation(
+  apiKey: string,
+  input: {
+    projectId: string;
+    name: string;
+    prompt: string;
+    triggers: Array<Record<string, unknown>>;
+    description?: string | undefined;
+    model?: CapyModelSelection | undefined;
+    machineSize?: CapyMachineSize | undefined;
+    dock?: string | undefined;
+    enabled?: boolean | undefined;
+  },
+): Promise<CapyAutomation> {
+  const payload: Record<string, unknown> = {
+    requestId: `t3-auto-create-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    projectId: input.projectId,
+    name: input.name,
+    prompt: input.prompt,
+    triggers: input.triggers,
+  };
+  if (input.description?.trim()) payload.description = input.description.trim();
+  if (input.model) payload.model = input.model;
+  if (input.dock) payload.dock = input.dock;
+  else if (input.machineSize) payload.machineSize = input.machineSize;
+  if (input.enabled !== undefined) payload.enabled = input.enabled;
+  return capyFetchJson<CapyAutomation>(apiKey, "/automations", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCapyAutomation(apiKey: string, automationId: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/automations/${encodeURIComponent(automationId)}/delete`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function restoreCapyAutomation(apiKey: string, automationId: string): Promise<unknown> {
+  return capyFetchJson(apiKey, `/automations/${encodeURIComponent(automationId)}/restore`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function rotateCapyAutomationWebhook(
+  apiKey: string,
+  automationId: string,
+): Promise<Record<string, unknown>> {
+  return capyFetchJson<Record<string, unknown>>(
+    apiKey,
+    `/automations/${encodeURIComponent(automationId)}/webhook/rotate`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export async function listCapyAutomationBatches(
+  apiKey: string,
+  automationId: string,
+  signal?: AbortSignal,
+): Promise<Array<Record<string, unknown>>> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/automations/${encodeURIComponent(automationId)}/batches`,
+    { method: "GET", signal: signal ?? null },
+  );
+  return extractArray(data, "items", "batches");
+}
+
+export async function flushCapyAutomationBatch(
+  apiKey: string,
+  automationId: string,
+  batchId: string,
+): Promise<unknown> {
+  return capyFetchJson(
+    apiKey,
+    `/automations/${encodeURIComponent(automationId)}/batches/${encodeURIComponent(batchId)}/flush`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export async function cancelCapyAutomationBatch(
+  apiKey: string,
+  automationId: string,
+  batchId: string,
+): Promise<unknown> {
+  return capyFetchJson(
+    apiKey,
+    `/automations/${encodeURIComponent(automationId)}/batches/${encodeURIComponent(batchId)}/cancel`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
 }
 
 export async function cancelCapyAutomationRun(
