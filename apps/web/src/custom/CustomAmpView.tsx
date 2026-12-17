@@ -48,6 +48,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
+import { useSidebar } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
 import {
   AMP_DEFAULT_BASE_URL,
@@ -63,7 +64,6 @@ import {
   exportAmpThreadAsMarkdown,
   extractAmpThreadId,
   extractSubThreadIds,
-  fetchAllAmpThreadMessages,
   fetchAmpActor,
   fetchAmpThreadMetadata,
   fetchAmpThreadUsage,
@@ -81,6 +81,7 @@ import {
   resolveAmpThreadDisplayTimestamp,
   saveAmpLocalConfig,
   saveAmpSavedLenses,
+  streamAmpThreadMessages,
   uploadAmpAttachment,
   type AmpActorIdentity,
   type AmpAgentStateKind,
@@ -108,6 +109,17 @@ import { useCustomWorkspaceStore } from "./workspaceStore";
 type ThreadGroupMode = "tree" | "recent" | "repo";
 
 const CLOUD_ORB_HOST_ID = "__cloud_orb__";
+const INITIAL_VISIBLE_TURNS = 100;
+const LOAD_EARLIER_STEP = 150;
+
+interface AmpThreadCacheEntry {
+  meta: AmpThread | null;
+  messages: AmpRawMessage[];
+  nextCursor: string | undefined;
+  lastPageStartCursor: string | undefined;
+  complete: boolean;
+  fetchedAtMs: number;
+}
 
 const AMP_SORT_LABELS: Record<AmpSortMode, string> = {
   recent: "Most recent",
@@ -1368,6 +1380,7 @@ export function CustomAmpView({
   initialThreadId?: string | null | undefined;
 }) {
   const router = useRouter();
+  const { open: mainSidebarOpen } = useSidebar();
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const t3Groups = useCustomWorkspaceStore((s) => s.groups);
   const { allThreads: t3Threads, groupOfThread: t3GroupOfThread } = useCustomThreadsData();
@@ -1385,10 +1398,16 @@ export function CustomAmpView({
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(initialThreadId);
   const [selectedThreadMeta, setSelectedThreadMeta] = useState<AmpThread | null>(null);
   const [rawMessages, setRawMessages] = useState<AmpRawMessage[]>([]);
-  const [messagesTruncated, setMessagesTruncated] = useState(false);
+  const [streamingMessages, setStreamingMessages] = useState(false);
+  const [messagesNextCursor, setMessagesNextCursor] = useState<string | undefined>(undefined);
+  const [visibleTurnLimit, setVisibleTurnLimit] = useState<number>(INITIAL_VISIBLE_TURNS);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [threadUsage, setThreadUsage] = useState<AmpThreadUsageResponse | null>(null);
+
+  // Per-thread in-memory cache so re-opening threads is instant and polls fetch only the tail
+  const threadCacheRef = useRef<Map<string, AmpThreadCacheEntry>>(new Map());
+  const activeStreamAbortRef = useRef<AbortController | null>(null);
 
   // Filters, sorting, saved lenses & tree expansion (collapsed by default!)
   const [filters, setFilters] = useState<AmpThreadFilters>(() => ({ ...DEFAULT_AMP_FILTERS }));
@@ -1430,6 +1449,28 @@ export function CustomAmpView({
 
   const caps = useMemo(() => getAmpCapabilities(actor), [actor]);
   const normalizedMessages = useMemo(() => normalizeAmpMessages(rawMessages), [rawMessages]);
+
+  // Pre-filter turns that have at least one visible block under current Thinking/Tools toggles
+  const displayableMessages = useMemo(() => {
+    if (showThinking && showTools) return normalizedMessages;
+    return normalizedMessages.filter((msg) =>
+      msg.blocks.some((b) => {
+        if (b.kind === "thinking" && !showThinking) return false;
+        if ((b.kind === "tool_use" || b.kind === "tool_result") && !showTools) return false;
+        return true;
+      }),
+    );
+  }, [normalizedMessages, showThinking, showTools]);
+
+  // Tail-windowed slice keeps 4,000+ msg threads 60fps smooth while showing latest turns first
+  const hiddenEarlierCount = Math.max(0, displayableMessages.length - visibleTurnLimit);
+  const windowedMessages = useMemo(
+    () =>
+      hiddenEarlierCount > 0
+        ? displayableMessages.slice(displayableMessages.length - visibleTurnLimit)
+        : displayableMessages,
+    [displayableMessages, hiddenEarlierCount, visibleTurnLimit],
+  );
 
   const activeThread = useMemo(() => {
     if (!selectedThreadId) return null;
@@ -1526,33 +1567,110 @@ export function CustomAmpView({
     }
   }, [selectedThreadId, threads]);
 
-  // Load selected thread metadata & messages
+  // Load selected thread metadata & progressively stream messages (with instant cache + tail-only refresh)
   const loadThreadDetail = useCallback(
-    async (threadId: string, opts?: { silent?: boolean; signal?: AbortSignal }) => {
+    async (
+      threadId: string,
+      opts?: {
+        silent?: boolean;
+        forceFull?: boolean;
+        resumeCursor?: string | undefined;
+        signal?: AbortSignal;
+      },
+    ) => {
       if (!config.token) return;
-      if (!opts?.silent) {
-        setLoadingDetail(true);
+      const cache = threadCacheRef.current;
+      const cached = opts?.forceFull ? undefined : cache.get(threadId);
+
+      // Paint cached messages immediately (0ms!) on thread switch before refreshing tail
+      if (cached && !opts?.silent && !opts?.resumeCursor) {
+        if (cached.meta) setSelectedThreadMeta(cached.meta);
+        setRawMessages(cached.messages);
+        setMessagesNextCursor(cached.nextCursor);
         setDetailError(null);
       }
-      try {
-        const [metaResult, msgsResult] = await Promise.allSettled([
-          fetchAmpThreadMetadata(config, threadId, opts?.signal),
-          fetchAllAmpThreadMessages(config, threadId, { signal: opts?.signal }),
-        ]);
 
+      if (!opts?.silent) {
+        if (!cached || cached.messages.length === 0) {
+          setLoadingDetail(true);
+        }
+        setStreamingMessages(true);
+        setDetailError(null);
+      }
+
+      const startCursor =
+        opts?.resumeCursor ??
+        (cached
+          ? cached.complete
+            ? cached.lastPageStartCursor
+            : cached.nextCursor
+          : undefined);
+      const initialMessages = cached ? cached.messages : undefined;
+
+      try {
+        const metaPromise = opts?.resumeCursor
+          ? Promise.resolve(cached?.meta ?? null)
+          : fetchAmpThreadMetadata(config, threadId, opts?.signal).then((meta) => {
+              if (opts?.signal?.aborted) return meta;
+              setSelectedThreadMeta(meta);
+              setThreads((prev) => dedupeAmpThreads([meta, ...prev]));
+              const prevEntry = cache.get(threadId);
+              cache.set(threadId, {
+                meta,
+                messages: prevEntry?.messages ?? [],
+                nextCursor: prevEntry?.nextCursor,
+                lastPageStartCursor: prevEntry?.lastPageStartCursor,
+                complete: prevEntry?.complete ?? false,
+                fetchedAtMs: Date.now(),
+              });
+              return meta;
+            });
+
+        const msgsPromise = streamAmpThreadMessages(config, threadId, {
+          initialMessages,
+          startCursor,
+          pageSize: 100,
+          maxPages: 250,
+          signal: opts?.signal,
+          onProgress: (prog) => {
+            if (opts?.signal?.aborted) return;
+            const prevEntry = cache.get(threadId);
+            cache.set(threadId, {
+              meta: prevEntry?.meta ?? null,
+              messages: prog.messages,
+              nextCursor: prog.nextCursor,
+              lastPageStartCursor: prog.lastPageStartCursor,
+              complete: prog.done,
+              fetchedAtMs: Date.now(),
+            });
+            setRawMessages(prog.messages);
+            setMessagesNextCursor(prog.nextCursor);
+            setLoadingDetail(false);
+            setDetailError(null);
+          },
+        });
+
+        const [metaResult, msgsResult] = await Promise.allSettled([metaPromise, msgsPromise]);
         if (opts?.signal?.aborted) return;
 
-        if (metaResult.status === "fulfilled") {
-          setSelectedThreadMeta(metaResult.value);
-          setThreads((prev) => dedupeAmpThreads([metaResult.value, ...prev]));
-        } else if (!opts?.silent) {
+        if (metaResult.status === "rejected" && !opts?.silent) {
           const reason = metaResult.reason;
           setDetailError(reason instanceof Error ? reason.message : String(reason));
         }
 
         if (msgsResult.status === "fulfilled") {
-          setRawMessages(msgsResult.value.messages);
-          setMessagesTruncated(msgsResult.value.truncated);
+          const prog = msgsResult.value;
+          const prevEntry = cache.get(threadId);
+          cache.set(threadId, {
+            meta: prevEntry?.meta ?? (metaResult.status === "fulfilled" ? metaResult.value : null),
+            messages: prog.messages,
+            nextCursor: prog.nextCursor,
+            lastPageStartCursor: prog.lastPageStartCursor,
+            complete: prog.done,
+            fetchedAtMs: Date.now(),
+          });
+          setRawMessages(prog.messages);
+          setMessagesNextCursor(prog.nextCursor);
           setDetailError(null);
         } else if (!opts?.silent) {
           const reason = msgsResult.reason;
@@ -1561,7 +1679,7 @@ export function CustomAmpView({
         }
 
         // Best-effort usage fetch for M2M actors
-        if (actor?.type === "m2m" && !opts?.silent) {
+        if (actor?.type === "m2m" && !opts?.silent && !opts?.resumeCursor) {
           fetchAmpThreadUsage(config, threadId, opts?.signal)
             .then((u) => {
               if (!opts?.signal?.aborted) setThreadUsage(u);
@@ -1573,25 +1691,36 @@ export function CustomAmpView({
       } finally {
         if (!opts?.signal?.aborted) {
           setLoadingDetail(false);
+          setStreamingMessages(false);
         }
       }
     },
-    [config, actor],
+    [config.token, config.baseUrl, actor],
   );
 
   useEffect(() => {
+    activeStreamAbortRef.current?.abort();
     if (!selectedThreadId || !config.token) {
       setSelectedThreadMeta(null);
       setRawMessages([]);
+      setMessagesNextCursor(undefined);
+      setStreamingMessages(false);
       setThreadUsage(null);
       setDetailError(null);
       return;
     }
     const ctrl = new AbortController();
+    activeStreamAbortRef.current = ctrl;
     setReplyError(null);
     setShowRawThreadJson(false);
+    setVisibleTurnLimit(INITIAL_VISIBLE_TURNS);
     void loadThreadDetail(selectedThreadId, { signal: ctrl.signal });
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      if (activeStreamAbortRef.current === ctrl) {
+        activeStreamAbortRef.current = null;
+      }
+    };
   }, [selectedThreadId, config.token, config.baseUrl, loadThreadDetail]);
 
   // Smart auto-polling: fast when selected thread is working/awaiting_approval/just-posted, slower for list refresh
@@ -1601,7 +1730,7 @@ export function CustomAmpView({
     Date.now() < justPostedUntilMs;
 
   useEffect(() => {
-    if (!config.token || !config.autoPoll || !selectedThreadId) return;
+    if (!config.token || !config.autoPoll || !selectedThreadId || streamingMessages) return;
     const intervalMs = (isSelectedLive ? config.pollWorkingSec : config.pollIdleSec) * 1000;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
@@ -1615,6 +1744,7 @@ export function CustomAmpView({
     config.pollIdleSec,
     selectedThreadId,
     isSelectedLive,
+    streamingMessages,
     loadThreadDetail,
   ]);
 
@@ -1627,12 +1757,17 @@ export function CustomAmpView({
     return () => window.clearInterval(timer);
   }, [config, actor, fetchThreadList]);
 
+  // Clear per-thread cache if token or baseUrl changes
+  useEffect(() => {
+    threadCacheRef.current.clear();
+  }, [config.token, config.baseUrl]);
+
   // Auto-scroll when following a thread at bottom
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el || !isAtBottom) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [normalizedMessages.length, isAtBottom]);
+    el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
+  }, [windowedMessages.length, isAtBottom]);
 
   // Escape key layering owned by CustomAmpView
   useEffect(() => {
@@ -2228,7 +2363,7 @@ export function CustomAmpView({
         >
           {/* Search, Sort, Filters & Saved Lenses */}
           <div className="space-y-2 border-b border-border/60 p-2.5">
-            <div className="flex items-center gap-1.5">
+            <div className={cn("flex items-center gap-1.5", !mainSidebarOpen && "pl-16")}>
               <div className="relative flex flex-1 items-center">
                 <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
                 <input
@@ -2818,7 +2953,7 @@ export function CustomAmpView({
             <>
               {/* Thread Detail Header */}
               <div className="shrink-0 border-b border-border/75 bg-card/50 px-4 py-2.5">
-                <div className="flex items-start gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setMobilePane("list")}
@@ -2950,6 +3085,23 @@ export function CustomAmpView({
                   <div className="flex shrink-0 flex-wrap items-center gap-1">
                     <button
                       type="button"
+                      onClick={() => {
+                        const chatOnly = !showThinking && !showTools;
+                        setShowThinking(chatOnly);
+                        setShowTools(chatOnly);
+                      }}
+                      className={cn(
+                        "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                        !showThinking && !showTools
+                          ? "border-orange-500/45 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                          : "border-border/70 text-muted-foreground hover:bg-accent",
+                      )}
+                      title="Show only user & assistant conversation messages (hide tool calls & thinking)"
+                    >
+                      Chat only
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowThinking((v) => !v)}
                       className={cn(
                         "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
@@ -3061,13 +3213,49 @@ export function CustomAmpView({
                     <Loader2Icon className="size-4 animate-spin" />
                     Loading transcript…
                   </div>
-                ) : normalizedMessages.length === 0 ? (
+                ) : windowedMessages.length === 0 && !streamingMessages ? (
                   <div className="py-16 text-center text-xs text-muted-foreground">
-                    No messages returned for this thread yet.
+                    {normalizedMessages.length > 0
+                      ? "All loaded turns are hidden by your Thinking/Tools toggles."
+                      : "No messages returned for this thread yet."}
                   </div>
                 ) : (
                   <div className="mx-auto flex max-w-4xl flex-col gap-3">
-                    {normalizedMessages.map((msg) => (
+                    {hiddenEarlierCount > 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/35 px-3 py-2 text-[11px] text-muted-foreground">
+                        <span>
+                          Showing latest{" "}
+                          <strong className="font-semibold text-foreground">
+                            {windowedMessages.length.toLocaleString()}
+                          </strong>{" "}
+                          of{" "}
+                          <strong className="font-semibold text-foreground">
+                            {displayableMessages.length.toLocaleString()}
+                          </strong>{" "}
+                          turns ({rawMessages.length.toLocaleString()} raw msgs loaded)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVisibleTurnLimit((n) => n + LOAD_EARLIER_STEP)
+                            }
+                            className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+                          >
+                            +{Math.min(LOAD_EARLIER_STEP, hiddenEarlierCount)} earlier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVisibleTurnLimit(displayableMessages.length)}
+                            className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+                          >
+                            Show all
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {windowedMessages.map((msg) => (
                       <MessageBubble
                         key={`${msg.id}:${msg.version ?? 0}`}
                         message={msg}
@@ -3076,17 +3264,48 @@ export function CustomAmpView({
                       />
                     ))}
 
-                    {messagesTruncated ? (
-                      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-center text-[11px] text-amber-700 dark:text-amber-300">
-                        Transcript reached the 15-page client preview cap.{" "}
-                        <a
-                          href={ampThreadWebUrl(config.baseUrl, selectedThreadId)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline"
+                    {streamingMessages ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/[0.06] px-3 py-2 text-[11px] text-sky-700 dark:text-sky-300">
+                        <span className="flex items-center gap-2">
+                          <Loader2Icon className="size-3.5 animate-spin shrink-0" />
+                          Loading full transcript… {rawMessages.length.toLocaleString()}
+                          {typeof activeThread?.stats?.messageCount === "number" &&
+                          activeThread.stats.messageCount > rawMessages.length
+                            ? ` / ${activeThread.stats.messageCount.toLocaleString()}`
+                            : ""}{" "}
+                          msgs
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            activeStreamAbortRef.current?.abort();
+                            setStreamingMessages(false);
+                          }}
+                          className="rounded-md border border-sky-500/40 bg-background/70 px-2 py-0.5 text-[10.5px] font-medium hover:bg-sky-500/15"
                         >
-                          Open full thread in Amp ↗
-                        </a>
+                          Pause
+                        </button>
+                      </div>
+                    ) : messagesNextCursor ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                        <span>
+                          Loaded {rawMessages.length.toLocaleString()} messages so far — more pages available.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!selectedThreadId) return;
+                            const ctrl = new AbortController();
+                            activeStreamAbortRef.current = ctrl;
+                            void loadThreadDetail(selectedThreadId, {
+                              resumeCursor: messagesNextCursor,
+                              signal: ctrl.signal,
+                            });
+                          }}
+                          className="rounded-md border border-amber-500/50 bg-amber-500/20 px-2.5 py-0.5 text-[10.5px] font-semibold hover:bg-amber-500/30"
+                        >
+                          Continue loading
+                        </button>
                       </div>
                     ) : null}
 

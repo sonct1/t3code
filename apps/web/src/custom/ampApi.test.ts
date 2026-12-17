@@ -12,6 +12,7 @@ import {
   formatAmpRepoLabel,
   getAmpCapabilities,
   hasAmpScope,
+  mergeAmpRawMessages,
   normalizeAmpBaseUrl,
   normalizeAmpMessages,
   type AmpRawMessage,
@@ -284,5 +285,19 @@ describe("normalizeAmpMessages & exportAmpThreadAsMarkdown", () => {
     ]);
     expect(msgs).toHaveLength(1);
     expect(msgs[0]?.blocks[0]?.kind).toBe("unknown");
+  });
+
+  it("merges tail message pages deduplicating by messageID and updating newer versions", () => {
+    const existing: AmpRawMessage[] = [
+      { messageID: "M-1", messageVersion: 1, role: "user", content: "Hi" },
+      { messageID: "M-2", messageVersion: 1, role: "assistant", content: "Thinking..." },
+    ];
+    const incoming: AmpRawMessage[] = [
+      { messageID: "M-2", messageVersion: 2, role: "assistant", content: "Done!" },
+      { messageID: "M-3", messageVersion: 1, role: "user", content: "Thanks" },
+    ];
+    const merged = mergeAmpRawMessages(existing, incoming);
+    expect(merged.map((m) => m.messageID)).toEqual(["M-1", "M-2", "M-3"]);
+    expect(merged[1]?.content).toBe("Done!");
   });
 });

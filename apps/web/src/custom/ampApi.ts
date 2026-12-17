@@ -512,43 +512,135 @@ export async function fetchAmpThreadMessages(
   );
 }
 
-export async function fetchAllAmpThreadMessages(
+export interface AmpMessageStreamProgress {
+  messages: AmpRawMessage[];
+  pagesLoaded: number;
+  /** Cursor for the next unseen page, or undefined when the end of the thread is reached. */
+  nextCursor: string | undefined;
+  /** Cursor that started the most recently fetched page — enables 1-request tail refreshes. */
+  lastPageStartCursor: string | undefined;
+  done: boolean;
+}
+
+/**
+ * Merges incoming message pages into an existing array, deduplicating by `messageID`
+ * and updating in place when `messageVersion` advances.
+ */
+export function mergeAmpRawMessages(
+  existing: readonly AmpRawMessage[],
+  incoming: readonly AmpRawMessage[],
+): AmpRawMessage[] {
+  const result = [...existing];
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < result.length; i++) {
+    const id = result[i]?.messageID;
+    if (typeof id === "string" && id) {
+      indexById.set(id, i);
+    }
+  }
+  for (const msg of incoming) {
+    const id = typeof msg.messageID === "string" && msg.messageID ? msg.messageID : null;
+    if (id) {
+      const idx = indexById.get(id);
+      if (idx !== undefined) {
+        const prev = result[idx];
+        const prevVer = typeof prev?.messageVersion === "number" ? prev.messageVersion : -1;
+        const nextVer = typeof msg.messageVersion === "number" ? msg.messageVersion : 0;
+        if (nextVer >= prevVer) {
+          result[idx] = msg;
+        }
+        continue;
+      }
+      indexById.set(id, result.length);
+    }
+    result.push(msg);
+  }
+  return result;
+}
+
+/**
+ * Progressively streams paginated Amp thread messages with NO artificial 15-page cap,
+ * calling `onProgress` right after page 1 for instant first paint and supporting
+ * tail-only resumption via `startCursor` + `initialMessages`.
+ */
+export async function streamAmpThreadMessages(
   config: Pick<AmpLocalConfig, "token" | "baseUrl">,
   threadId: string,
-  opts?: { pageSize?: number | undefined; maxPages?: number | undefined; signal?: AbortSignal | undefined },
-): Promise<{ messages: AmpRawMessage[]; truncated: boolean; nextCursor?: string | undefined }> {
-  const pageSize = opts?.pageSize ?? 100;
-  const maxPages = opts?.maxPages ?? 15;
-  const all: AmpRawMessage[] = [];
-  const seen = new Set<string>();
-  let cursor: string | undefined;
-  let pages = 0;
+  opts?: {
+    initialMessages?: readonly AmpRawMessage[] | undefined;
+    startCursor?: string | undefined;
+    pageSize?: number | undefined;
+    maxPages?: number | undefined;
+    signal?: AbortSignal | undefined;
+    onProgress?: ((progress: AmpMessageStreamProgress) => void) | undefined;
+  },
+): Promise<AmpMessageStreamProgress> {
+  const pageSize = Math.min(100, Math.max(1, opts?.pageSize ?? 100));
+  const maxPages = opts?.maxPages ?? 250; // Up to 25,000 messages per sweep; resumable beyond that
+  let all: AmpRawMessage[] = opts?.initialMessages ? [...opts.initialMessages] : [];
+  let cursor = opts?.startCursor;
+  let lastPageStartCursor = opts?.startCursor;
+  let pagesLoaded = 0;
+  let lastEmitMs = 0;
 
-  while (pages < maxPages) {
+  while (pagesLoaded < maxPages) {
+    lastPageStartCursor = cursor;
     const page = await fetchAmpThreadMessages(config, threadId, {
       limit: pageSize,
       cursor,
       signal: opts?.signal,
     });
-    for (const msg of page.messages ?? []) {
-      const key =
-        typeof msg.messageID === "string" && msg.messageID
-          ? `${msg.messageID}:${msg.messageVersion ?? ""}`
-          : null;
-      if (key) {
-        if (seen.has(key)) continue;
-        seen.add(key);
-      }
-      all.push(msg);
+    all = mergeAmpRawMessages(all, page.messages ?? []);
+    pagesLoaded += 1;
+
+    const done = !page.nextCursor;
+    const now = Date.now();
+    // Always flush immediately on page 1 or completion; throttle intermediate updates for 60fps UI
+    if (opts?.onProgress && (pagesLoaded === 1 || done || now - lastEmitMs >= 280)) {
+      lastEmitMs = now;
+      opts.onProgress({
+        messages: all,
+        pagesLoaded,
+        nextCursor: page.nextCursor,
+        lastPageStartCursor,
+        done,
+      });
     }
-    pages += 1;
-    if (!page.nextCursor) {
-      return { messages: all, truncated: false };
+
+    if (done) {
+      return {
+        messages: all,
+        pagesLoaded,
+        nextCursor: undefined,
+        lastPageStartCursor,
+        done: true,
+      };
     }
     cursor = page.nextCursor;
   }
 
-  return { messages: all, truncated: true, nextCursor: cursor };
+  const finalState: AmpMessageStreamProgress = {
+    messages: all,
+    pagesLoaded,
+    nextCursor: cursor,
+    lastPageStartCursor,
+    done: false,
+  };
+  opts?.onProgress?.(finalState);
+  return finalState;
+}
+
+export async function fetchAllAmpThreadMessages(
+  config: Pick<AmpLocalConfig, "token" | "baseUrl">,
+  threadId: string,
+  opts?: { pageSize?: number | undefined; maxPages?: number | undefined; signal?: AbortSignal | undefined },
+): Promise<{ messages: AmpRawMessage[]; truncated: boolean; nextCursor?: string | undefined }> {
+  const res = await streamAmpThreadMessages(config, threadId, opts);
+  return {
+    messages: res.messages,
+    truncated: !res.done,
+    nextCursor: res.nextCursor,
+  };
 }
 
 export async function createAmpThread(
