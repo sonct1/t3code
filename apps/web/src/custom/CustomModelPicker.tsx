@@ -28,7 +28,9 @@ import {
   ChevronUpIcon,
   CodeIcon,
   CopyIcon,
+  CpuIcon,
   FingerprintIcon,
+  FolderIcon,
   ListChecksIcon,
   type LucideIcon,
   MessageCircleQuestionIcon,
@@ -36,12 +38,15 @@ import {
   ScrollTextIcon,
   SearchIcon,
   SendIcon,
+  ServerIcon,
   ShieldOffIcon,
   SlidersHorizontalIcon,
   StarIcon,
   TagIcon,
+  UsersIcon,
   WorkflowIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -142,6 +147,12 @@ const OPTION_ICONS: Partial<Record<string, LucideIcon>> = {
   thinking: BrainIcon,
   contextWindow: ScrollTextIcon,
   cyberAccessProgram: FingerprintIcon,
+  machineSize: CpuIcon,
+  target: ServerIcon,
+  project: FolderIcon,
+  captain: UsersIcon,
+  delivery: SendIcon,
+  speed: ZapIcon,
 };
 
 const SESSION_MODE_ICONS: Partial<Record<string, LucideIcon>> = {
@@ -161,8 +172,15 @@ const FOOTER_SEGMENT =
 export function splitCustomControls(descriptors: ReadonlyArray<ProviderOptionDescriptor>) {
   const selects = descriptors.filter((d): d is SelectDescriptor => d.type === "select");
   const booleans = descriptors.filter((d): d is BooleanDescriptor => d.type === "boolean");
-  const speedSelect =
+  const candidateSpeedSelect =
     selects.find((d) => d.id === "serviceTier" || d.id === "speed") ?? null;
+  const speedSelect =
+    candidateSpeedSelect &&
+    selectableProviderOptionChoices(candidateSpeedSelect).filter(
+      (c) => !NEUTRAL_SPEED_IDS.has(c.id),
+    ).length <= 2
+      ? candidateSpeedSelect
+      : null;
   const fastToggle = booleans.find((d) => d.id === "fastMode") ?? null;
   const ultracodeToggle = booleans.find((d) => d.id === "ultracode") ?? null;
 
@@ -1461,17 +1479,10 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
         )}
       </div>
 
-      {/* Compact Scrollable Footer: Speed / Ultracode / Extra Provider Options / Permissions */}
+      {/* Compact Wrapping Footer: Speed / Ultracode / All Extra Provider Options (Cloud Machine, Dock, Project, Captain, etc.) / Permissions */}
       {hasFooter ? (
-        <div className="flex shrink-0 items-center justify-between gap-1.5 border-t border-border/70 bg-muted/45 px-2.5 py-2">
-          <div
-            onWheel={(e) => {
-              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-                e.currentTarget.scrollLeft += e.deltaY;
-              }
-            }}
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 bg-muted/45 px-2.5 py-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {/* Fast boolean toggle */}
             {activeControls.fastToggle ? (
               <div className={FOOTER_GROUP}>
