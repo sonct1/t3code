@@ -801,9 +801,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           ? (evt.data as Record<string, unknown>)
           : {}) as Record<string, unknown>;
         const msgId = typeof d.id === "string" ? d.id : evt.id;
-        if (msgId && typeof d.source === "string") {
+        const src = typeof d.source === "string" ? d.source : null;
+        if (msgId && src) {
           setSubagentMessages((prev) =>
-            mergeCapyMessages(prev, [{ ...(d as Record<string, unknown>), id: msgId, source: d.source }]),
+            mergeCapyMessages(prev, [{ ...(d as Record<string, unknown>), id: msgId, source: src }]),
           );
         }
       },

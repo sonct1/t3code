@@ -1623,7 +1623,11 @@ export function CapyAutomationsTab(props: {
                             type="button"
                             onClick={() =>
                               void triggerCapyAutomation(apiKey, a.id)
-                                .then(() => expanded && listCapyAutomationRuns(apiKey, a.id).then(setRuns))
+                                .then(() => {
+                                  if (expanded) {
+                                    return listCapyAutomationRuns(apiKey, a.id).then(setRuns);
+                                  }
+                                })
                                 .catch(onError)
                             }
                             className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-500"
