@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import {
+  AlertCircleIcon,
   ArchiveIcon,
+  ArrowLeftIcon,
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -43,6 +45,7 @@ import ChatMarkdown from "../components/ChatMarkdown";
 import { useSidebar } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
 import {
+  CapyApiError,
   addCapyCaptainCrew,
   archiveCapyThread,
   buildCapyToT3AcpLinkMap,
@@ -58,6 +61,8 @@ import {
   dedupeAndSortCapyThreads,
   exportCapyThreadAsMarkdown,
   extractCapyThreadId,
+  fetchAllCapyThreadMessages,
+  fetchLocalCapyAcpSessions,
   fileCapyThreadsInFolder,
   formatCapyRelativeTime,
   getCapyCaptainDigest,
@@ -81,11 +86,11 @@ import {
   listCapyReviewRules,
   listCapySubagentMessages,
   listCapySubagents,
-  listCapyThreadMessages,
   listCapyThreads,
   loadCapyLocalConfig,
   markCapyThreadRead,
   mergeCapyMessages,
+  parseGitHubPrReference,
   pinCapyThreads,
   regenerateCapyThreadTitle,
   removeCapyCaptainCrew,
@@ -118,6 +123,7 @@ import {
   type CapyMessage,
   type CapyModelItem,
   type CapyProject,
+  type CapyProjectEnvVar,
   type CapyReasoningMode,
   type CapyReviewRule,
   type CapySubagent,
@@ -143,12 +149,19 @@ const REASONING_MODES: CapyReasoningMode[] = [
   "persistent",
 ];
 const INITIAL_VISIBLE_MESSAGES = 120;
+const MAX_CACHED_THREADS = 30;
 
 interface LiveStreamFrame {
   kind: "assistant" | "tool";
   callId: string;
   name?: string | undefined;
   text: string;
+}
+
+interface CachedThreadEntry {
+  messages: CapyMessage[];
+  cursor?: string | undefined;
+  touchedAt: number;
 }
 
 function statusDotClass(status: string): string {
@@ -168,18 +181,40 @@ function statusDotClass(status: string): string {
 
 function formatBalanceLabel(b: CapyUsageBalance | null): string | null {
   if (!b) return null;
+  if (b.unlimited) return "Unlimited";
   const val =
-    typeof b.remainingUsd === "number"
-      ? b.remainingUsd
-      : typeof b.balance === "number"
-        ? b.balance
-        : typeof b.credits === "number"
-          ? b.credits
-          : null;
+    typeof b.remainingDollars === "number"
+      ? b.remainingDollars
+      : typeof b.remainingUsd === "number"
+        ? b.remainingUsd
+        : typeof b.balance === "number"
+          ? b.balance
+          : typeof b.credits === "number"
+            ? b.credits
+            : null;
   if (val === null) return null;
   const cur = (b.currency || "USD").toUpperCase();
   if (cur === "USD") return `$${val.toFixed(2)}`;
   return `${val.toFixed(2)} ${cur}`;
+}
+
+function resolveProjectRepo(p: CapyProject): string | null {
+  const firstRepo = p.repos?.[0]?.repoFullName;
+  if (firstRepo) return firstRepo;
+  if (p.repoName && p.repoName.includes("/")) return p.repoName;
+  if (p.repositoryUrl) {
+    const m = p.repositoryUrl.match(/github\.com\/([^/\s]+\/[^/\s]+)/i);
+    if (m?.[1]) return m[1].replace(/\.git$/i, "");
+  }
+  return null;
+}
+
+function isThreadUnread(t: CapyThread): boolean {
+  return Boolean(t.hasUnreads ?? t.unread);
+}
+
+function resolveThreadDock(t: CapyThread): string | null {
+  return t.dock || t.dockId || null;
 }
 
 export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: string | null }) {
@@ -192,11 +227,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [config, setConfig] = useState<CapyLocalConfig>(() => loadCapyLocalConfig());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [acpKeySynced, setAcpKeySynced] = useState<boolean>(false);
+  const [acpSessionMap, setAcpSessionMap] = useState<Record<string, string>>({});
 
   // Settings modal drafts
   const [draftKey, setDraftKey] = useState(config.apiKey);
   const [draftLiveStream, setDraftLiveStream] = useState(config.liveStream);
   const [draftSyncAcp, setDraftSyncAcp] = useState(true);
+  const [alsoClearAcpOnDisconnect, setAlsoClearAcpOnDisconnect] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [connError, setConnError] = useState<string | null>(null);
@@ -221,19 +258,26 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(initialThreadId);
   const [selectedThreadMeta, setSelectedThreadMeta] = useState<CapyThread | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(Boolean(initialThreadId));
 
   // Thread list filters
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [needsYouOnly, setNeedsYouOnly] = useState(false);
   const [projectFilter, setProjectFilter] = useState<string>("all");
   const [originFilter, setOriginFilter] = useState<"all" | "acp" | "external">("all");
   const [showArchived, setShowArchived] = useState(false);
   const [pinnedFirst, setPinnedFirst] = useState(true);
 
-  // Transcript & SSE state
+  // Transcript & SSE state (LRU cache + race guards)
   const [messages, setMessages] = useState<CapyMessage[]>([]);
-  const [messagesCache, setMessagesCache] = useState<Record<string, CapyMessage[]>>({});
+  const messagesCacheRef = useRef<Map<string, CachedThreadEntry>>(new Map());
+  const selectedThreadIdRef = useRef<string | null>(selectedThreadId);
+  const threadLoadAbortRef = useRef<AbortController | null>(null);
+  const lastEventIdRef = useRef<string | undefined>(undefined);
+
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [transcriptReadyForSse, setTranscriptReadyForSse] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_MESSAGES);
   const [subagents, setSubagents] = useState<CapySubagent[]>([]);
   const [activeSubagentId, setActiveSubagentId] = useState<string | null>(null);
@@ -242,7 +286,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
   const [sseConnected, setSseConnected] = useState(false);
   const [liveFrames, setLiveFrames] = useState<LiveStreamFrame[]>([]);
-  const lastEventIdRef = useRef<string | undefined>(undefined);
 
   // Transcript UI toggles
   const [showRawJson, setShowRawJson] = useState(false);
@@ -255,7 +298,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [composerText, setComposerText] = useState("");
   const [composerDelivery, setComposerDelivery] = useState<CapyDeliveryMode>("steer");
   const [composerModelId, setComposerModelId] = useState<string>("");
-  const [composerFiles, setComposerFiles] = useState<Array<{ id: string; name: string }>>([]);
+  const [composerFiles, setComposerFiles] = useState<Array<{ fileId: string; name: string }>>([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -269,11 +312,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [ntModelId, setNtModelId] = useState("");
   const [ntReasoning, setNtReasoning] = useState<CapyReasoningMode | "">("");
   const [ntSpeed, setNtSpeed] = useState<"standard" | "fast" | "ultrafast" | "pro" | "daybreak">("standard");
-  const [ntTarget, setNtTarget] = useState<string>("cloud"); // "cloud" or dock/pool ID
+  const [ntTarget, setNtTarget] = useState<string>("cloud");
   const [ntMachineSize, setNtMachineSize] = useState<CapyMachineSize>("medium");
   const [ntCaptainId, setNtCaptainId] = useState("");
   const [ntEnvRaw, setNtEnvRaw] = useState("");
-  const [ntFiles, setNtFiles] = useState<Array<{ id: string; name: string }>>([]);
   const [creatingThread, setCreatingThread] = useState(false);
 
   // Captains tab state
@@ -282,20 +324,19 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const [captainDigest, setCaptainDigest] = useState<Record<string, unknown> | null>(null);
   const [loadingCaptainDetail, setLoadingCaptainDetail] = useState(false);
   const [newCapOpen, setNewCapOpen] = useState(false);
-  const [newCapTitle, setNewCapTitle] = useState("");
-  const [newCapMsg, setNewCapMsg] = useState("");
+  const [newCapName, setNewCapName] = useState("");
+  const [newCapBrief, setNewCapBrief] = useState("");
   const [newCapProj, setNewCapProj] = useState("");
   const [creatingCap, setCreatingCap] = useState(false);
   const [crewAddThreadId, setCrewAddThreadId] = useState("");
 
   // Infra (Docks & Projects) env vars state
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
-  const [projectEnvVars, setProjectEnvVars] = useState<
-    Array<{ key: string; value?: string | undefined; isSecret?: boolean | undefined }>
-  >([]);
+  const [projectEnvVars, setProjectEnvVars] = useState<CapyProjectEnvVar[]>([]);
   const [loadingEnvVars, setLoadingEnvVars] = useState(false);
-  const [newEnvKey, setNewEnvKey] = useState("");
+  const [newEnvName, setNewEnvName] = useState("");
   const [newEnvVal, setNewEnvVal] = useState("");
+  const [newEnvDesc, setNewEnvDesc] = useState("");
   const [savingEnvVar, setSavingEnvVar] = useState(false);
 
   // Issues tab state
@@ -317,6 +358,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
   // Reviews tab state
   const [reviewRules, setReviewRules] = useState<CapyReviewRule[]>([]);
+  const [reviewRepoFilter, setReviewRepoFilter] = useState("");
   const [reviewSettings, setReviewSettings] = useState<Record<string, unknown> | null>(null);
   const [loadingReviews, setLoadingReviews] = useState(false);
   const [prUrlDraft, setPrUrlDraft] = useState("");
@@ -333,12 +375,79 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
   const isConnected = Boolean(config.apiKey.trim());
 
-  // Check local ACP key sync status on mount
-  useEffect(() => {
-    void checkLocalCapyAcpKeyStatus().then(setAcpKeySynced);
+  const showError = useCallback((err: unknown) => {
+    setBannerError(err instanceof Error ? err.message : String(err));
   }, []);
 
-  // Sync T3 ACP threads map for two-way linking
+  const writeCache = useCallback(
+    (threadId: string, nextMessages: CapyMessage[], cursor?: string) => {
+      const cache = messagesCacheRef.current;
+      cache.set(threadId, {
+        messages: nextMessages,
+        cursor: cursor ?? cache.get(threadId)?.cursor,
+        touchedAt: Date.now(),
+      });
+      if (cache.size > MAX_CACHED_THREADS) {
+        let oldestKey: string | null = null;
+        let oldestTs = Infinity;
+        for (const [k, v] of cache.entries()) {
+          if (v.touchedAt < oldestTs) {
+            oldestTs = v.touchedAt;
+            oldestKey = k;
+          }
+        }
+        if (oldestKey) cache.delete(oldestKey);
+      }
+    },
+    [],
+  );
+
+  const resetAllAccountState = useCallback(() => {
+    threadLoadAbortRef.current?.abort();
+    messagesCacheRef.current.clear();
+    lastEventIdRef.current = undefined;
+    setThreads([]);
+    setNextCursor(undefined);
+    setSelectedThreadId(null);
+    setSelectedThreadMeta(null);
+    setMessages([]);
+    setSubagents([]);
+    setActiveSubagentId(null);
+    setSubagentMessages([]);
+    setLiveFrames([]);
+    setModels([]);
+    setProjects([]);
+    setDocks([]);
+    setPools([]);
+    setFolders([]);
+    setCaptains([]);
+    setSelectedCaptainId(null);
+    setCaptainCrew([]);
+    setCaptainDigest(null);
+    setIssues([]);
+    setIssueStates([]);
+    setSelectedIssueCode(null);
+    setIssueComments([]);
+    setReviewRules([]);
+    setReviewSettings(null);
+    setAutomations([]);
+    setUsageReport(null);
+    setBalance(null);
+    setBannerError(null);
+  }, []);
+
+  // Keep selectedThreadIdRef synchronized
+  useEffect(() => {
+    selectedThreadIdRef.current = selectedThreadId;
+  }, [selectedThreadId]);
+
+  // Check local ACP key sync status & ACP session map on mount
+  useEffect(() => {
+    void checkLocalCapyAcpKeyStatus().then(setAcpKeySynced);
+    void fetchLocalCapyAcpSessions().then(setAcpSessionMap);
+  }, []);
+
+  // Sync T3 ACP threads map for exact 1:1 cross-linking
   const t3AcpCandidates = useMemo<CapyT3AcpCandidate[]>(() => {
     const groupById = new Map(t3Groups.map((g) => [g.id, g]));
     return t3Threads.map((t) => {
@@ -360,8 +469,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   }, [t3Threads, t3Groups, groupOfThread]);
 
   const acpLinkMap = useMemo(
-    () => buildCapyToT3AcpLinkMap(threads, t3AcpCandidates),
-    [threads, t3AcpCandidates],
+    () => buildCapyToT3AcpLinkMap(threads, t3AcpCandidates, acpSessionMap),
+    [threads, t3AcpCandidates, acpSessionMap],
   );
 
   const projectNameById = useMemo(() => {
@@ -379,168 +488,272 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     return m;
   }, [docks, pools]);
 
+  const availableRepos = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of projects) {
+      const repo = resolveProjectRepo(p);
+      if (repo) set.add(repo);
+    }
+    return [...set];
+  }, [projects]);
+
   // Load catalog + threads when connected
-  const loadCatalogAndThreads = useCallback(
-    async (archivedFlag = showArchived) => {
-      if (!config.apiKey.trim()) return;
-      setLoadingThreads(true);
-      setBannerError(null);
-      try {
-        const [threadsRes, modelsRes, projectsRes, docksRes, foldersRes, captainsRes, balRes] =
-          await Promise.allSettled([
-            listCapyThreads(config.apiKey, { archived: archivedFlag, limit: 50 }),
-            listCapyModels(config.apiKey),
-            listCapyProjects(config.apiKey),
-            listCapyDocks(config.apiKey),
-            listCapyFolders(config.apiKey),
-            listCapyCaptains(config.apiKey),
-            getCapyUsageBalance(config.apiKey),
-          ]);
+  const loadCatalogAndThreads = useCallback(async () => {
+    if (!config.apiKey.trim()) return;
+    setLoadingThreads(true);
+    setBannerError(null);
+    try {
+      const [
+        threadsRes,
+        modelsRes,
+        projectsRes,
+        docksRes,
+        foldersRes,
+        captainsRes,
+        balRes,
+        sessionsMap,
+      ] = await Promise.allSettled([
+        listCapyThreads(config.apiKey, { limit: 50 }),
+        listCapyModels(config.apiKey),
+        listCapyProjects(config.apiKey),
+        listCapyDocks(config.apiKey),
+        listCapyFolders(config.apiKey),
+        listCapyCaptains(config.apiKey),
+        getCapyUsageBalance(config.apiKey),
+        fetchLocalCapyAcpSessions(),
+      ]);
 
-        if (threadsRes.status === "fulfilled") {
-          const sorted = dedupeAndSortCapyThreads(threadsRes.value.items);
-          setThreads(sorted);
-          setNextCursor(threadsRes.value.nextCursor);
-          setSelectedThreadId((prev) => prev ?? sorted[0]?.id ?? null);
-        } else {
-          setBannerError(
-            threadsRes.reason instanceof Error
-              ? threadsRes.reason.message
-              : String(threadsRes.reason),
-          );
-        }
+      if (sessionsMap.status === "fulfilled") setAcpSessionMap(sessionsMap.value);
 
-        if (modelsRes.status === "fulfilled") {
-          setModels(modelsRes.value.items ?? []);
-          const defId = modelsRes.value.default?.modelId || "";
-          setDefaultModelId(defId);
-          setNtModelId((prev) => prev || defId);
-        }
-        if (projectsRes.status === "fulfilled") setProjects(projectsRes.value);
-        if (docksRes.status === "fulfilled") {
-          setDocks(docksRes.value.docks ?? []);
-          setPools(docksRes.value.pools ?? []);
-        }
-        if (foldersRes.status === "fulfilled") setFolders(foldersRes.value);
-        if (captainsRes.status === "fulfilled") {
-          setCaptains(captainsRes.value);
-          setSelectedCaptainId((prev) => prev ?? captainsRes.value[0]?.id ?? null);
-        }
-        if (balRes.status === "fulfilled") setBalance(balRes.value);
-      } finally {
-        setLoadingThreads(false);
+      if (threadsRes.status === "fulfilled") {
+        const sorted = dedupeAndSortCapyThreads(threadsRes.value.items);
+        setThreads(sorted);
+        setNextCursor(threadsRes.value.nextCursor);
+        setSelectedThreadId((prev) => prev ?? sorted[0]?.id ?? null);
+      } else {
+        showError(threadsRes.reason);
       }
-    },
-    [config.apiKey, showArchived],
-  );
+
+      if (modelsRes.status === "fulfilled") {
+        setModels(modelsRes.value.items ?? []);
+        const defId = modelsRes.value.default?.modelId || "";
+        setDefaultModelId(defId);
+        setNtModelId((prev) => prev || defId);
+      }
+      if (projectsRes.status === "fulfilled") {
+        setProjects(projectsRes.value);
+        const firstProj = projectsRes.value[0];
+        if (firstProj) {
+          setNewIssueProj((prev) => prev || firstProj.id);
+          const repo = resolveProjectRepo(firstProj);
+          if (repo) setReviewRepoFilter((prev) => prev || repo);
+        }
+      }
+      if (docksRes.status === "fulfilled") {
+        setDocks(docksRes.value.docks ?? []);
+        setPools(docksRes.value.pools ?? []);
+      }
+      if (foldersRes.status === "fulfilled") setFolders(foldersRes.value);
+      if (captainsRes.status === "fulfilled") {
+        setCaptains(captainsRes.value);
+        setSelectedCaptainId((prev) => prev ?? captainsRes.value[0]?.id ?? null);
+      }
+      if (balRes.status === "fulfilled") setBalance(balRes.value);
+    } finally {
+      setLoadingThreads(false);
+    }
+  }, [config.apiKey, showError]);
 
   useEffect(() => {
     if (isConnected) {
-      void loadCatalogAndThreads(showArchived);
+      void loadCatalogAndThreads();
     }
-  }, [isConnected, showArchived, loadCatalogAndThreads]);
+  }, [isConnected, loadCatalogAndThreads]);
 
-  // Load selected thread details, messages, and subagents
-  const refreshSelectedThread = useCallback(
+  // Race-safe thread load with forward pagination (`after=cursor`)
+  const loadSelectedThread = useCallback(
     async (threadId: string, silent = false) => {
       if (!config.apiKey.trim()) return;
-      if (!silent) setLoadingMessages(true);
+      threadLoadAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      threadLoadAbortRef.current = ctrl;
+
+      if (!silent) {
+        setLoadingMessages(true);
+        setTranscriptReadyForSse(false);
+      }
+
       try {
+        const cached = messagesCacheRef.current.get(threadId);
         const [metaRes, msgsRes, subRes] = await Promise.allSettled([
-          getCapyThread(config.apiKey, threadId),
-          listCapyThreadMessages(config.apiKey, threadId, { limit: 200 }),
-          listCapySubagents(config.apiKey, threadId),
+          getCapyThread(config.apiKey, threadId, ctrl.signal),
+          fetchAllCapyThreadMessages(config.apiKey, threadId, {
+            after: silent ? cached?.cursor : undefined,
+            signal: ctrl.signal,
+            onPage: (accumulated, cur) => {
+              if (ctrl.signal.aborted || selectedThreadIdRef.current !== threadId) return;
+              const merged = silent && cached ? mergeCapyMessages(cached.messages, accumulated) : accumulated;
+              setMessages(merged);
+              writeCache(threadId, merged, cur);
+            },
+          }),
+          listCapySubagents(config.apiKey, threadId, ctrl.signal),
         ]);
+
+        if (ctrl.signal.aborted || selectedThreadIdRef.current !== threadId) return;
+
         if (metaRes.status === "fulfilled") {
           setSelectedThreadMeta(metaRes.value);
           setThreads((prev) => dedupeAndSortCapyThreads([metaRes.value, ...prev]));
+        } else if (!silent) {
+          showError(metaRes.reason);
         }
+
         if (msgsRes.status === "fulfilled") {
-          setMessages((prev) => {
-            const next = silent ? mergeCapyMessages(prev, msgsRes.value.items) : msgsRes.value.items;
-            setMessagesCache((c) => ({ ...c, [threadId]: next }));
-            return next;
-          });
+          const finalMsgs =
+            silent && cached
+              ? mergeCapyMessages(cached.messages, msgsRes.value.items)
+              : msgsRes.value.items;
+          const tailCursor =
+            msgsRes.value.cursor ??
+            finalMsgs[finalMsgs.length - 1]?.id ??
+            cached?.cursor;
+          lastEventIdRef.current = tailCursor;
+          setMessages(finalMsgs);
+          writeCache(threadId, finalMsgs, tailCursor);
         }
+
         if (subRes.status === "fulfilled") {
           setSubagents(subRes.value);
         }
       } finally {
-        if (!silent) setLoadingMessages(false);
+        if (!ctrl.signal.aborted && selectedThreadIdRef.current === threadId) {
+          setLoadingMessages(false);
+          setTranscriptReadyForSse(true);
+        }
       }
     },
-    [config.apiKey],
+    [config.apiKey, showError, writeCache],
   );
 
   useEffect(() => {
     if (!selectedThreadId || !isConnected) {
+      threadLoadAbortRef.current?.abort();
       setMessages([]);
       setSelectedThreadMeta(null);
       setSubagents([]);
       setActiveSubagentId(null);
       setLiveFrames([]);
+      setTranscriptReadyForSse(false);
       return;
     }
+
     setVisibleLimit(INITIAL_VISIBLE_MESSAGES);
     setActiveSubagentId(null);
     setSubagentMessages([]);
     setLiveFrames([]);
-    lastEventIdRef.current = undefined;
+    setRenaming(false);
+    setFolderMenuOpen(false);
 
-    const cached = messagesCache[selectedThreadId];
-    if (cached && cached.length > 0) {
-      setMessages(cached);
+    const cached = messagesCacheRef.current.get(selectedThreadId);
+    if (cached && cached.messages.length > 0) {
+      setMessages(cached.messages);
+      lastEventIdRef.current = cached.cursor ?? cached.messages[cached.messages.length - 1]?.id;
+    } else {
+      setMessages([]);
+      lastEventIdRef.current = undefined;
     }
-    const listMatch = threads.find((t) => t.id === selectedThreadId) ?? null;
-    if (listMatch) setSelectedThreadMeta(listMatch);
 
-    void refreshSelectedThread(selectedThreadId, Boolean(cached && cached.length > 0));
+    const listMatch = threads.find((t) => t.id === selectedThreadId) ?? null;
+    setSelectedThreadMeta(listMatch);
+
+    void loadSelectedThread(selectedThreadId, Boolean(cached && cached.messages.length > 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedThreadId, isConnected]);
 
-  // Live SSE streaming for the selected thread
+  // Direct-reconciling Live SSE stream (zero refetch storms, appends deltas, honors Retry-After & retry:)
   useEffect(() => {
-    if (!isConnected || !selectedThreadId || !config.liveStream || activeTab !== "threads") {
+    if (
+      !isConnected ||
+      !selectedThreadId ||
+      !config.liveStream ||
+      activeTab !== "threads" ||
+      !transcriptReadyForSse
+    ) {
       setSseConnected(false);
       return;
     }
+
+    const threadId = selectedThreadId;
     const ctrl = new AbortController();
     let active = true;
+    let retryMs = 2000;
+    let subagentRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleSubagentRefresh = () => {
+      if (subagentRefreshTimer) return;
+      subagentRefreshTimer = setTimeout(() => {
+        subagentRefreshTimer = null;
+        if (!active || selectedThreadIdRef.current !== threadId) return;
+        void listCapySubagents(config.apiKey, threadId, ctrl.signal)
+          .then((list) => {
+            if (active && selectedThreadIdRef.current === threadId) setSubagents(list);
+          })
+          .catch(() => {});
+      }, 600);
+    };
 
     const run = async () => {
-      while (active && !ctrl.signal.aborted) {
+      let attempt = 0;
+      while (active && !ctrl.signal.aborted && selectedThreadIdRef.current === threadId) {
         try {
-          setSseConnected(true);
-          await streamCapySse(
+          const { sawDone } = await streamCapySse(
             config.apiKey,
-            `/threads/${encodeURIComponent(selectedThreadId)}/stream?frames=subagent`,
+            `/threads/${encodeURIComponent(threadId)}/stream?frames=subagent`,
             {
               after: lastEventIdRef.current,
               signal: ctrl.signal,
+              onOpen: () => {
+                if (active && selectedThreadIdRef.current === threadId) {
+                  setSseConnected(true);
+                  attempt = 0;
+                }
+              },
+              onRetry: (ms) => {
+                retryMs = Math.max(1000, Math.min(ms, 30_000));
+              },
               onEvent: (evt) => {
+                if (!active || selectedThreadIdRef.current !== threadId) return;
                 if (evt.id) lastEventIdRef.current = evt.id;
+
                 const d = (evt.data && typeof evt.data === "object"
                   ? (evt.data as Record<string, unknown>)
                   : {}) as Record<string, unknown>;
 
                 if (evt.event === "status" && typeof d.status === "string") {
                   const st = d.status;
-                  setSelectedThreadMeta((prev) => (prev ? { ...prev, status: st } : prev));
+                  setSelectedThreadMeta((prev) =>
+                    prev && prev.id === threadId ? { ...prev, status: st } : prev,
+                  );
                   setThreads((prev) =>
-                    prev.map((t) => (t.id === selectedThreadId ? { ...t, status: st } : t)),
+                    prev.map((t) => (t.id === threadId ? { ...t, status: st } : t)),
                   );
                 } else if (evt.event === "assistant") {
-                  const text = typeof d.text === "string" ? d.text : "";
+                  const delta = typeof d.text === "string" ? d.text : "";
                   const callId = typeof d.callId === "string" ? d.callId : "assistant-live";
-                  if (text) {
+                  if (delta) {
                     setLiveFrames((prev) => {
                       const idx = prev.findIndex((f) => f.kind === "assistant" && f.callId === callId);
                       if (idx >= 0) {
                         const copy = [...prev];
-                        copy[idx] = { kind: "assistant", callId, text };
+                        copy[idx] = {
+                          kind: "assistant",
+                          callId,
+                          text: (copy[idx]?.text ?? "") + delta,
+                        };
                         return copy;
                       }
-                      return [...prev, { kind: "assistant", callId, text }];
+                      return [...prev, { kind: "assistant", callId, text: delta }];
                     });
                   }
                 } else if (evt.event === "tool_call") {
@@ -551,29 +764,72 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     const idx = prev.findIndex((f) => f.kind === "tool" && f.callId === callId);
                     if (idx >= 0) {
                       const copy = [...prev];
-                      copy[idx] = { kind: "tool", callId, name, text };
+                      copy[idx] = { kind: "tool", callId, name, text: text || copy[idx]?.text || "" };
                       return copy;
                     }
                     return [...prev, { kind: "tool", callId, name, text }];
                   });
-                } else if (
-                  evt.event === "transcript" ||
-                  evt.event === "done" ||
-                  (evt.event === "turn" && d.phase === "end") ||
-                  (evt.event === "run" && d.phase === "end")
-                ) {
-                  if (evt.event === "done" || d.phase === "end") {
-                    setLiveFrames([]);
+                } else if (evt.event === "transcript") {
+                  // Direct in-memory reconciliation — zero HTTP refetch storm!
+                  const msgId = typeof d.id === "string" ? d.id : evt.id;
+                  if (msgId && typeof d.source === "string") {
+                    const committed: CapyMessage = {
+                      ...(d as Record<string, unknown>),
+                      id: msgId,
+                      source: d.source,
+                    };
+                    setMessages((prev) => {
+                      const merged = mergeCapyMessages(prev, [committed]);
+                      writeCache(threadId, merged, evt.id ?? msgId);
+                      return merged;
+                    });
+                    if (typeof d.callId === "string") {
+                      const cid = d.callId;
+                      setLiveFrames((prev) => prev.filter((f) => f.callId !== cid));
+                    }
                   }
-                  void refreshSelectedThread(selectedThreadId, true);
+                } else if (evt.event === "subagent" || evt.event === "task") {
+                  scheduleSubagentRefresh();
+                } else if (evt.event === "error") {
+                  const errText =
+                    typeof d.message === "string"
+                      ? d.message
+                      : typeof d._tag === "string"
+                        ? d._tag
+                        : "Capy stream error";
+                  setBannerError(errText);
+                } else if (
+                  evt.event === "done" ||
+                  (evt.event === "run" && d.phase === "end") ||
+                  (evt.event === "turn" && d.phase === "end")
+                ) {
+                  setLiveFrames([]);
                 }
               },
             },
           );
-        } catch {
-          if (!active || ctrl.signal.aborted) break;
+
           setSseConnected(false);
-          await new Promise((r) => setTimeout(r, 2500));
+          if (!active || ctrl.signal.aborted) break;
+          if (sawDone) {
+            // Stream ended cleanly; stop tight loop until user sends another message or refreshes
+            break;
+          }
+          attempt += 1;
+          await new Promise((r) => setTimeout(r, Math.min(retryMs * attempt, 15_000)));
+        } catch (err) {
+          setSseConnected(false);
+          if (!active || ctrl.signal.aborted) break;
+          if (err instanceof CapyApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+            setBannerError(err.message);
+            break;
+          }
+          attempt += 1;
+          const waitMs =
+            err instanceof CapyApiError && err.retryAfterSec
+              ? err.retryAfterSec * 1000
+              : Math.min(retryMs * Math.pow(1.5, Math.min(attempt, 5)), 30_000);
+          await new Promise((r) => setTimeout(r, waitMs));
         }
       }
       setSseConnected(false);
@@ -583,55 +839,78 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     return () => {
       active = false;
       ctrl.abort();
+      if (subagentRefreshTimer) clearTimeout(subagentRefreshTimer);
       setSseConnected(false);
     };
-  }, [isConnected, selectedThreadId, config.apiKey, config.liveStream, activeTab, refreshSelectedThread]);
+  }, [
+    isConnected,
+    selectedThreadId,
+    config.apiKey,
+    config.liveStream,
+    activeTab,
+    transcriptReadyForSse,
+    writeCache,
+  ]);
 
   // Tab-specific lazy loading
   useEffect(() => {
     if (!isConnected) return;
+    const ctrl = new AbortController();
+
     if (activeTab === "captains" && selectedCaptainId) {
       setLoadingCaptainDetail(true);
       void Promise.allSettled([
-        listCapyCaptainCrew(config.apiKey, selectedCaptainId),
-        getCapyCaptainDigest(config.apiKey, selectedCaptainId),
+        listCapyCaptainCrew(config.apiKey, selectedCaptainId, ctrl.signal),
+        getCapyCaptainDigest(config.apiKey, selectedCaptainId, ctrl.signal),
       ]).then(([crewRes, digRes]) => {
+        if (ctrl.signal.aborted) return;
         if (crewRes.status === "fulfilled") setCaptainCrew(crewRes.value);
+        else showError(crewRes.reason);
         if (digRes.status === "fulfilled") setCaptainDigest(digRes.value);
         setLoadingCaptainDetail(false);
       });
     } else if (activeTab === "issues") {
       setLoadingIssues(true);
       void Promise.allSettled([
-        listCapyIssues(config.apiKey),
-        listCapyIssueStates(config.apiKey),
+        listCapyIssues(config.apiKey, ctrl.signal),
+        listCapyIssueStates(config.apiKey, ctrl.signal),
       ]).then(([issRes, stRes]) => {
+        if (ctrl.signal.aborted) return;
         if (issRes.status === "fulfilled") setIssues(issRes.value);
+        else showError(issRes.reason);
         if (stRes.status === "fulfilled") setIssueStates(stRes.value);
         setLoadingIssues(false);
       });
     } else if (activeTab === "reviews") {
       setLoadingReviews(true);
+      const repo = reviewRepoFilter.trim();
       void Promise.allSettled([
-        listCapyReviewRules(config.apiKey),
-        getCapyReviewSettings(config.apiKey),
+        listCapyReviewRules(config.apiKey, ctrl.signal),
+        repo ? getCapyReviewSettings(config.apiKey, repo, ctrl.signal) : Promise.resolve(null),
       ]).then(([rulesRes, setRes]) => {
+        if (ctrl.signal.aborted) return;
         if (rulesRes.status === "fulfilled") setReviewRules(rulesRes.value);
+        else showError(rulesRes.reason);
         if (setRes.status === "fulfilled") setReviewSettings(setRes.value);
+        else if (repo) setReviewSettings(null);
         setLoadingReviews(false);
       });
     } else if (activeTab === "automations") {
       setLoadingAuto(true);
       void Promise.allSettled([
-        listCapyAutomations(config.apiKey),
-        getCapyUsageReport(config.apiKey),
+        listCapyAutomations(config.apiKey, ctrl.signal),
+        getCapyUsageReport(config.apiKey, ctrl.signal),
       ]).then(([autoRes, repRes]) => {
+        if (ctrl.signal.aborted) return;
         if (autoRes.status === "fulfilled") setAutomations(autoRes.value);
+        else showError(autoRes.reason);
         if (repRes.status === "fulfilled") setUsageReport(repRes.value);
         setLoadingAuto(false);
       });
     }
-  }, [activeTab, isConnected, config.apiKey, selectedCaptainId]);
+
+    return () => ctrl.abort();
+  }, [activeTab, isConnected, config.apiKey, selectedCaptainId, reviewRepoFilter, showError]);
 
   // Escape key layering
   useEffect(() => {
@@ -639,21 +918,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (settingsOpen) {
-        setSettingsOpen(false);
-      } else if (newThreadOpen) {
-        setNewThreadOpen(false);
-      } else if (newIssueOpen) {
-        setNewIssueOpen(false);
-      } else if (newCapOpen) {
-        setNewCapOpen(false);
-      } else if (activeSubagentId) {
-        setActiveSubagentId(null);
-      } else if (searchQuery) {
-        setSearchQuery("");
-      } else {
-        closeSurface();
-      }
+      if (settingsOpen) setSettingsOpen(false);
+      else if (newThreadOpen) setNewThreadOpen(false);
+      else if (newIssueOpen) setNewIssueOpen(false);
+      else if (newCapOpen) setNewCapOpen(false);
+      else if (activeSubagentId) setActiveSubagentId(null);
+      else if (searchQuery) setSearchQuery("");
+      else closeSurface();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
@@ -664,16 +935,18 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     const q = searchQuery.trim().toLowerCase();
     const list = threads.filter((t) => {
       if (!showArchived && t.archived) return false;
+      if (needsYouOnly && !t.needsYou && !t.ask) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (projectFilter !== "all" && (t.projectId || "") !== projectFilter) return false;
       if (originFilter === "acp" && !acpLinkMap.has(t.id)) return false;
       if (originFilter === "external" && acpLinkMap.has(t.id)) return false;
       if (q) {
+        const dock = resolveThreadDock(t);
         const hay = [
           t.id,
           t.title || "",
           t.projectId ? projectNameById.get(t.projectId) || t.projectId : "",
-          t.dockId ? dockNameById.get(t.dockId) || t.dockId : "",
+          dock ? dockNameById.get(dock) || dock : "",
           t.branch || "",
         ]
           .join(" ")
@@ -689,6 +962,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   }, [
     threads,
     showArchived,
+    needsYouOnly,
     statusFilter,
     projectFilter,
     originFilter,
@@ -699,10 +973,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     pinnedFirst,
   ]);
 
-  const activeThread = useMemo(
-    () => selectedThreadMeta ?? threads.find((t) => t.id === selectedThreadId) ?? null,
-    [selectedThreadMeta, threads, selectedThreadId],
-  );
+  // Race-safe activeThread: ONLY use selectedThreadMeta when its ID matches selectedThreadId
+  const activeThread = useMemo(() => {
+    if (!selectedThreadId) return null;
+    if (selectedThreadMeta && selectedThreadMeta.id === selectedThreadId) {
+      return selectedThreadMeta;
+    }
+    return threads.find((t) => t.id === selectedThreadId) ?? null;
+  }, [selectedThreadMeta, threads, selectedThreadId]);
 
   const visibleMessages = useMemo(() => {
     if (messages.length <= visibleLimit) return messages;
@@ -721,6 +999,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setConnError(null);
     try {
       await listCapyModels(key);
+      const keyChanged = key !== config.apiKey.trim();
+      if (keyChanged) resetAllAccountState();
       const saved = saveCapyLocalConfig({ apiKey: key, liveStream: draftLiveStream });
       setConfig(saved);
       if (draftSyncAcp) {
@@ -739,19 +1019,19 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     const cleared = clearCapyLocalKey();
     setConfig(cleared);
     setDraftKey("");
-    setThreads([]);
-    setMessages([]);
-    setSelectedThreadId(null);
-    setBalance(null);
-    await syncCapyKeyToLocalAcp(null);
-    setAcpKeySynced(false);
+    resetAllAccountState();
+    if (alsoClearAcpOnDisconnect) {
+      await syncCapyKeyToLocalAcp(null);
+      setAcpKeySynced(false);
+    }
     setSettingsOpen(false);
   };
 
-  const handleSearchEnter = async () => {
+  const handleSearchEnter = () => {
     const extracted = extractCapyThreadId(searchQuery);
     if (!extracted || !config.apiKey.trim()) return;
     setSelectedThreadId(extracted);
+    setMobileDetailOpen(true);
     setActiveTab("threads");
     setSearchQuery("");
   };
@@ -760,28 +1040,25 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     if (!nextCursor || loadingMore || !config.apiKey.trim()) return;
     setLoadingMore(true);
     try {
-      const res = await listCapyThreads(config.apiKey, {
-        archived: showArchived,
-        limit: 50,
-        cursor: nextCursor,
-      });
+      const res = await listCapyThreads(config.apiKey, { limit: 50, cursor: nextCursor });
       setThreads((prev) => dedupeAndSortCapyThreads([...prev, ...res.items]));
       setNextCursor(res.nextCursor);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setLoadingMore(false);
     }
   };
 
   const handleSendMessage = async () => {
-    if (!activeThread || !config.apiKey.trim()) return;
+    const targetId = selectedThreadIdRef.current;
+    if (!targetId || !activeThread || activeThread.id !== targetId || !config.apiKey.trim()) return;
     const text = composerText.trim();
     if (!text && composerFiles.length === 0) return;
     setSendingMsg(true);
     setBannerError(null);
     try {
-      await sendCapyMessage(config.apiKey, activeThread.id, {
+      await sendCapyMessage(config.apiKey, targetId, {
         text: text || "(attached files)",
         delivery: composerDelivery,
         model: composerModelId ? { modelId: composerModelId } : undefined,
@@ -789,27 +1066,25 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       });
       setComposerText("");
       setComposerFiles([]);
-      await refreshSelectedThread(activeThread.id, true);
+      // Trigger SSE re-attach if stream had ended on `done`
+      setTranscriptReadyForSse(false);
+      await loadSelectedThread(targetId, true);
       setTimeout(() => transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setSendingMsg(false);
     }
   };
 
-  const handleUploadFiles = async (fileList: FileList | null, target: "composer" | "newThread") => {
+  const handleUploadFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || !config.apiKey.trim()) return;
     setUploadingFiles(true);
     try {
       const uploaded = await uploadCapyFiles(config.apiKey, Array.from(fileList));
-      if (target === "composer") {
-        setComposerFiles((prev) => [...prev, ...uploaded]);
-      } else {
-        setNtFiles((prev) => [...prev, ...uploaded]);
-      }
+      setComposerFiles((prev) => [...prev, ...uploaded]);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setUploadingFiles(false);
     }
@@ -820,13 +1095,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     setCreatingThread(true);
     setBannerError(null);
     try {
-      const envVars: Array<{ key: string; value: string }> = [];
+      const envVars: Array<{ name: string; value: string }> = [];
       for (const line of ntEnvRaw.split("\n")) {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith("#")) continue;
         const eq = trimmed.indexOf("=");
         if (eq > 0) {
-          envVars.push({ key: trimmed.slice(0, eq).trim(), value: trimmed.slice(eq + 1).trim() });
+          envVars.push({ name: trimmed.slice(0, eq).trim(), value: trimmed.slice(eq + 1).trim() });
         }
       }
       const modes = ntSpeed !== "standard" ? { [ntSpeed]: true } : undefined;
@@ -845,19 +1120,18 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         dock: ntTarget !== "cloud" ? ntTarget : undefined,
         machineSize: ntTarget === "cloud" ? ntMachineSize : undefined,
         captainId: ntCaptainId || undefined,
-        files: ntFiles.length > 0 ? ntFiles : undefined,
         environmentVariables: envVars.length > 0 ? envVars : undefined,
       });
       setThreads((prev) => dedupeAndSortCapyThreads([created, ...prev]));
       setSelectedThreadId(created.id);
+      setMobileDetailOpen(true);
       setActiveTab("threads");
       setNewThreadOpen(false);
       setNtTitle("");
       setNtMessage("");
       setNtEnvRaw("");
-      setNtFiles([]);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setCreatingThread(false);
     }
@@ -874,7 +1148,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       const msgs = await listCapySubagentMessages(config.apiKey, subId);
       setSubagentMessages(msgs);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setLoadingSubagentMsgs(false);
     }
@@ -891,7 +1165,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       const vars = await listCapyProjectEnvVars(config.apiKey, projectId);
       setProjectEnvVars(vars);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
       setProjectEnvVars([]);
     } finally {
       setLoadingEnvVars(false);
@@ -899,18 +1173,23 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   };
 
   const handleSaveProjectEnvVar = async (projectId: string) => {
-    if (!newEnvKey.trim()) return;
+    if (!newEnvName.trim()) return;
     setSavingEnvVar(true);
     try {
       await setCapyProjectEnvVars(config.apiKey, projectId, [
-        { key: newEnvKey.trim(), value: newEnvVal },
+        {
+          name: newEnvName.trim(),
+          value: newEnvVal,
+          description: newEnvDesc.trim() || undefined,
+        },
       ]);
-      setNewEnvKey("");
+      setNewEnvName("");
       setNewEnvVal("");
+      setNewEnvDesc("");
       const vars = await listCapyProjectEnvVars(config.apiKey, projectId);
       setProjectEnvVars(vars);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : String(err));
+      showError(err);
     } finally {
       setSavingEnvVar(false);
     }
@@ -921,7 +1200,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     try {
       const comments = await listCapyIssueComments(config.apiKey, code);
       setIssueComments(comments);
-    } catch {
+    } catch (err) {
+      showError(err);
       setIssueComments([]);
     }
   };
@@ -936,7 +1216,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     try {
       const runs = await listCapyAutomationRuns(config.apiKey, autoId);
       setAutoRuns(runs);
-    } catch {
+    } catch (err) {
+      showError(err);
       setAutoRuns([]);
     } finally {
       setLoadingRuns(false);
@@ -997,16 +1278,16 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             </div>
 
             <div className="mb-4 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
-              Generate an API key in{" "}
+              Create a personal API key (acting as <strong>You</strong>) in{" "}
               <a
                 href="https://capy.ai/settings"
                 target="_blank"
                 rel="noreferrer"
                 className="font-medium text-emerald-500 hover:underline"
               >
-                Capy Settings → API Keys ↗
-              </a>{" "}
-              (or <code className="rounded bg-background px-1 py-0.5 font-mono text-[11px]">capy auth login</code>).
+                Capy Settings → API → API keys ↗
+              </a>
+              .
             </div>
 
             <label className="mb-1.5 block text-xs font-medium">Capy API Key</label>
@@ -1170,7 +1451,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           </button>
           <button
             type="button"
-            onClick={() => void loadCatalogAndThreads(showArchived)}
+            onClick={() => void loadCatalogAndThreads()}
             className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Refresh"
           >
@@ -1181,6 +1462,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             onClick={() => {
               setDraftKey(config.apiKey);
               setDraftLiveStream(config.liveStream);
+              setAlsoClearAcpOnDisconnect(false);
               setConnError(null);
               setSettingsOpen(true);
             }}
@@ -1212,8 +1494,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       {/* TAB 1: THREADS */}
       {activeTab === "threads" ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left Sidebar */}
-          <div className="flex w-72 sm:w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/30">
+          {/* Left Sidebar (responsive: hidden on mobile when detail is open) */}
+          <div
+            className={cn(
+              "w-full md:w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/30",
+              mobileDetailOpen ? "hidden md:flex" : "flex",
+            )}
+          >
             <div className="space-y-2 border-b border-border/60 p-2.5">
               <div className="relative">
                 <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -1222,7 +1509,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") void handleSearchEnter();
+                    if (e.key === "Enter") handleSearchEnter();
                   }}
                   placeholder="Search or paste jam_... / Capy URL"
                   className="w-full rounded-lg border border-border/70 bg-background py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-500 focus:outline-none"
@@ -1245,6 +1532,19 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     {st}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setNeedsYouOnly((v) => !v)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors",
+                    needsYouOnly
+                      ? "bg-amber-500/20 text-amber-500"
+                      : "bg-muted/50 text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  <AlertCircleIcon className="size-2.5" />
+                  Needs you
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -1309,12 +1609,17 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     const selected = t.id === selectedThreadId;
                     const acpLink = acpLinkMap.get(t.id);
                     const projLabel = t.projectId ? projectNameById.get(t.projectId) : null;
-                    const dockLabel = t.dockId ? dockNameById.get(t.dockId) : null;
+                    const dock = resolveThreadDock(t);
+                    const dockLabel = dock ? dockNameById.get(dock) || dock : null;
+                    const unread = isThreadUnread(t);
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setSelectedThreadId(t.id)}
+                        onClick={() => {
+                          setSelectedThreadId(t.id);
+                          setMobileDetailOpen(true);
+                        }}
                         className={cn(
                           "w-full rounded-lg border px-2.5 py-2 text-left transition-colors",
                           selected
@@ -1327,15 +1632,20 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           <span className="min-w-0 flex-1 truncate text-xs font-medium">
                             {t.title || t.id}
                           </span>
+                          {t.needsYou || t.ask ? (
+                            <span className="rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-500">
+                              !
+                            </span>
+                          ) : null}
                           {t.pinned ? <PinIcon className="size-3 shrink-0 text-amber-500" /> : null}
-                          {t.unread ? <span className="size-1.5 shrink-0 rounded-full bg-sky-400" /> : null}
+                          {unread ? <span className="size-1.5 shrink-0 rounded-full bg-sky-400" /> : null}
                           <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                             {formatCapyRelativeTime(t.lastActivityAt || t.updatedAt || t.createdAt)}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
                           {projLabel ? (
-                            <span className="truncate rounded bg-muted/70 px-1.5 py-0.2 max-w-[130px]">
+                            <span className="max-w-[130px] truncate rounded bg-muted/70 px-1.5 py-0.2">
                               {projLabel}
                             </span>
                           ) : null}
@@ -1348,6 +1658,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             <span className="inline-flex items-center gap-0.5 rounded bg-muted/70 px-1.5 py-0.2">
                               <CpuIcon className="size-2.5" />
                               {t.machineSize}
+                            </span>
+                          ) : null}
+                          {typeof t.mentionCount === "number" && t.mentionCount > 0 ? (
+                            <span className="rounded bg-rose-500/15 px-1.5 py-0.2 font-mono text-rose-500">
+                              @{t.mentionCount}
                             </span>
                           ) : null}
                           {acpLink ? (
@@ -1375,7 +1690,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           </div>
 
           {/* Right Pane: Selected Thread Transcript */}
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div
+            className={cn(
+              "min-w-0 flex-1 flex-col overflow-hidden",
+              mobileDetailOpen ? "flex" : "hidden md:flex",
+            )}
+          >
             {!activeThread ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
                 <SparklesIcon className="size-8 opacity-30" />
@@ -1387,6 +1707,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <div className="shrink-0 border-b border-border/60 bg-card/40 px-4 py-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setMobileDetailOpen(false)}
+                        className="rounded-md p-1 text-muted-foreground hover:bg-accent md:hidden"
+                        title="Back to thread list"
+                      >
+                        <ArrowLeftIcon className="size-4" />
+                      </button>
                       <span className={cn("size-2.5 shrink-0 rounded-full", statusDotClass(activeThread.status))} />
                       {renaming ? (
                         <div className="flex items-center gap-1">
@@ -1396,13 +1724,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             onChange={(e) => setRenameDraft(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter" && renameDraft.trim()) {
-                                void renameCapyThread(config.apiKey, activeThread.id, renameDraft.trim()).then(
-                                  (u) => {
+                                void renameCapyThread(config.apiKey, activeThread.id, renameDraft.trim())
+                                  .then((u) => {
                                     setSelectedThreadMeta(u);
                                     setThreads((prev) => dedupeAndSortCapyThreads([u, ...prev]));
                                     setRenaming(false);
-                                  },
-                                );
+                                  })
+                                  .catch(showError);
                               } else if (e.key === "Escape") {
                                 setRenaming(false);
                               }
@@ -1414,13 +1742,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             type="button"
                             onClick={() => {
                               if (!renameDraft.trim()) return;
-                              void renameCapyThread(config.apiKey, activeThread.id, renameDraft.trim()).then(
-                                (u) => {
+                              void renameCapyThread(config.apiKey, activeThread.id, renameDraft.trim())
+                                .then((u) => {
                                   setSelectedThreadMeta(u);
                                   setThreads((prev) => dedupeAndSortCapyThreads([u, ...prev]));
                                   setRenaming(false);
-                                },
-                              );
+                                })
+                                .catch(showError);
                             }}
                             className="rounded bg-emerald-600 px-2 py-0.5 text-xs text-white"
                           >
@@ -1443,6 +1771,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
                         {activeThread.status}
                       </span>
+                      {activeThread.needsYou || activeThread.ask ? (
+                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                          {activeThread.ask?.kind ? `Ask: ${activeThread.ask.kind}` : "Needs you"}
+                        </span>
+                      ) : null}
                       {sseConnected ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
                           <RadioIcon className="size-2.5 animate-pulse" />
@@ -1469,7 +1802,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       {activeThread.status === "working" ? (
                         <button
                           type="button"
-                          onClick={() => void interruptCapyThread(config.apiKey, activeThread.id)}
+                          onClick={() =>
+                            void interruptCapyThread(config.apiKey, activeThread.id).catch(showError)
+                          }
                           className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-medium text-rose-500 hover:bg-rose-500/25"
                         >
                           <SquareIcon className="size-3" /> Stop
@@ -1482,7 +1817,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           void (activeThread.pinned
                             ? unpinCapyThreads(config.apiKey, [activeThread.id])
                             : pinCapyThreads(config.apiKey, [activeThread.id])
-                          ).then(() => refreshSelectedThread(activeThread.id, true))
+                          )
+                            .then(() => loadSelectedThread(activeThread.id, true))
+                            .catch(showError)
                         }
                         className={cn(
                           "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1496,9 +1833,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <button
                         type="button"
                         onClick={() =>
-                          void regenerateCapyThreadTitle(config.apiKey, activeThread.id).then(() =>
-                            refreshSelectedThread(activeThread.id, true),
-                          )
+                          void regenerateCapyThreadTitle(config.apiKey, activeThread.id)
+                            .then(() => loadSelectedThread(activeThread.id, true))
+                            .catch(showError)
                         }
                         className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                         title="Regenerate title"
@@ -1509,9 +1846,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <button
                         type="button"
                         onClick={() =>
-                          void takeOverCapyThread(config.apiKey, activeThread.id).then(() =>
-                            refreshSelectedThread(activeThread.id, true),
-                          )
+                          void takeOverCapyThread(config.apiKey, activeThread.id)
+                            .then(() => loadSelectedThread(activeThread.id, true))
+                            .catch(showError)
                         }
                         className="rounded-md border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                         title="Take over thread ownership"
@@ -1519,14 +1856,16 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         Take Over
                       </button>
 
-                      {activeThread.unread ? (
+                      {isThreadUnread(activeThread) && messages.length > 0 ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            void markCapyThreadRead(config.apiKey, activeThread.id).then(() =>
-                              refreshSelectedThread(activeThread.id, true),
-                            )
-                          }
+                          onClick={() => {
+                            const lastId = lastEventIdRef.current ?? messages[messages.length - 1]?.id;
+                            if (!lastId) return;
+                            void markCapyThreadRead(config.apiKey, activeThread.id, lastId)
+                              .then(() => loadSelectedThread(activeThread.id, true))
+                              .catch(showError);
+                          }}
                           className="rounded-md border border-border/60 px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
                         >
                           Mark Read
@@ -1551,7 +1890,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                   type="button"
                                   onClick={() => {
                                     setFolderMenuOpen(false);
-                                    void fileCapyThreadsInFolder(config.apiKey, f.id, [activeThread.id]);
+                                    void fileCapyThreadsInFolder(config.apiKey, f.id, [activeThread.id]).catch(
+                                      showError,
+                                    );
                                   }}
                                   className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-accent"
                                 >
@@ -1570,7 +1911,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           void (activeThread.archived
                             ? unarchiveCapyThread(config.apiKey, activeThread.id)
                             : archiveCapyThread(config.apiKey, activeThread.id)
-                          ).then(() => loadCatalogAndThreads(showArchived))
+                          )
+                            .then(() => loadCatalogAndThreads())
+                            .catch(showError)
                         }
                         className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                         title={activeThread.archived ? "Unarchive" : "Archive"}
@@ -1622,15 +1965,21 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     {activeThread.projectId ? (
                       <span>· {projectNameById.get(activeThread.projectId) || activeThread.projectId}</span>
                     ) : null}
-                    {activeThread.dockId ? (
-                      <span className="text-violet-500">
-                        · Dock: {dockNameById.get(activeThread.dockId) || activeThread.dockId}
-                      </span>
-                    ) : activeThread.machineSize ? (
-                      <span>· Cloud: {activeThread.machineSize}</span>
-                    ) : null}
+                    {(() => {
+                      const dock = resolveThreadDock(activeThread);
+                      if (dock) {
+                        return (
+                          <span className="text-violet-500">
+                            · Dock: {dockNameById.get(dock) || dock}
+                          </span>
+                        );
+                      }
+                      if (activeThread.machineSize) {
+                        return <span>· Cloud: {activeThread.machineSize}</span>;
+                      }
+                      return null;
+                    })()}
                     {activeThread.lastModelId ? <span>· {activeThread.lastModelId}</span> : null}
-                    {activeThread.branch ? <span>· ⎇ {activeThread.branch}</span> : null}
                     <span>· {messages.length} msgs</span>
                   </div>
 
@@ -1753,7 +2102,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             className={cn(
                               "rounded-xl border px-3.5 py-2.5",
                               isUser
-                                ? "ml-6 border-emerald-500/30 bg-emerald-500/8"
+                                ? "ml-4 sm:ml-6 border-emerald-500/30 bg-emerald-500/8"
                                 : "border-border/60 bg-card/60",
                             )}
                           >
@@ -1774,9 +2123,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        void sendQueuedCapyMessageNow(config.apiKey, activeThread.id, m.id).then(
-                                          () => refreshSelectedThread(activeThread.id, true),
-                                        )
+                                        void sendQueuedCapyMessageNow(config.apiKey, activeThread.id, m.id)
+                                          .then(() => loadSelectedThread(activeThread.id, true))
+                                          .catch(showError)
                                       }
                                       className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500 hover:bg-emerald-500/25"
                                     >
@@ -1785,9 +2134,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        void cancelQueuedCapyMessage(config.apiKey, activeThread.id, m.id).then(
-                                          () => refreshSelectedThread(activeThread.id, true),
-                                        )
+                                        void cancelQueuedCapyMessage(config.apiKey, activeThread.id, m.id)
+                                          .then(() => loadSelectedThread(activeThread.id, true))
+                                          .catch(showError)
                                       }
                                       className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-500 hover:bg-rose-500/25"
                                     >
@@ -1895,7 +2244,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           type="file"
                           multiple
                           className="hidden"
-                          onChange={(e) => void handleUploadFiles(e.target.files, "composer")}
+                          onChange={(e) => void handleUploadFiles(e.target.files)}
                         />
                         <button
                           type="button"
@@ -1913,13 +2262,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <div className="flex flex-wrap gap-1.5">
                         {composerFiles.map((f) => (
                           <span
-                            key={f.id}
+                            key={f.fileId}
                             className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-500"
                           >
                             {f.name}
                             <button
                               type="button"
-                              onClick={() => setComposerFiles((prev) => prev.filter((x) => x.id !== f.id))}
+                              onClick={() => setComposerFiles((prev) => prev.filter((x) => x.fileId !== f.fileId))}
                             >
                               <XIcon className="size-3" />
                             </button>
@@ -1963,7 +2312,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       {/* TAB 2: CAPTAINS & CREWS */}
       {activeTab === "captains" ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex w-72 shrink-0 flex-col border-r border-border/60 bg-sidebar/30 p-3">
+          <div
+            className={cn(
+              "w-full md:w-72 shrink-0 flex-col border-r border-border/60 bg-sidebar/30 p-3",
+              selectedCaptainId ? "hidden md:flex" : "flex",
+            )}
+          >
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold">Captains ({captains.length})</span>
               <button
@@ -1990,7 +2344,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         : "border-transparent hover:bg-accent/60",
                     )}
                   >
-                    <div className="truncate font-medium">{c.title || c.name || c.id}</div>
+                    <div className="truncate font-medium">{c.name || c.title || c.id}</div>
                     <div className="mt-0.5 text-[10px] text-muted-foreground">
                       {c.status || "active"} · {formatCapyRelativeTime(c.lastActivityAt || c.updatedAt)}
                     </div>
@@ -2000,7 +2354,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5">
+          <div
+            className={cn(
+              "flex-1 overflow-y-auto p-5",
+              selectedCaptainId ? "block" : "hidden md:block",
+            )}
+          >
             {!selectedCaptainId ? (
               <div className="py-12 text-center text-xs text-muted-foreground">
                 Select a Captain to inspect its crew and digest.
@@ -2011,6 +2370,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </div>
             ) : (
               <div className="mx-auto max-w-4xl space-y-5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCaptainId(null)}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground md:hidden"
+                >
+                  <ArrowLeftIcon className="size-3.5" /> All Captains
+                </button>
+
                 <div className="rounded-xl border border-border/70 bg-card/60 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold">Crew Threads ({captainCrew.length})</h3>
@@ -2032,14 +2399,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         disabled={!crewAddThreadId}
                         onClick={() => {
                           if (!crewAddThreadId) return;
-                          void addCapyCaptainCrew(config.apiKey, selectedCaptainId, crewAddThreadId).then(
-                            () => {
+                          void addCapyCaptainCrew(config.apiKey, selectedCaptainId, crewAddThreadId)
+                            .then(() => {
                               setCrewAddThreadId("");
-                              return listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(
-                                setCaptainCrew,
-                              );
-                            },
-                          );
+                              return listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(setCaptainCrew);
+                            })
+                            .catch(showError);
                         }}
                         className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                       >
@@ -2060,6 +2425,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             type="button"
                             onClick={() => {
                               setSelectedThreadId(t.id);
+                              setMobileDetailOpen(true);
                               setActiveTab("threads");
                             }}
                             className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
@@ -2070,12 +2436,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           <button
                             type="button"
                             onClick={() =>
-                              void removeCapyCaptainCrew(config.apiKey, selectedCaptainId, t.id).then(
-                                () =>
-                                  listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(
-                                    setCaptainCrew,
-                                  ),
-                              )
+                              void removeCapyCaptainCrew(config.apiKey, selectedCaptainId, t.id)
+                                .then(() =>
+                                  listCapyCaptainCrew(config.apiKey, selectedCaptainId).then(setCaptainCrew),
+                                )
+                                .catch(showError)
                             }
                             className="ml-2 text-[11px] text-rose-500 hover:underline"
                           >
@@ -2089,7 +2454,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
                 <div className="rounded-xl border border-border/70 bg-card/60 p-4">
                   <h3 className="mb-2 text-sm font-semibold">Captain Digest</h3>
-                  {captainDigest ? (
+                  {captainDigest && typeof captainDigest.markdown === "string" && captainDigest.markdown.trim() ? (
+                    <div className="text-xs leading-relaxed">
+                      <ChatMarkdown text={captainDigest.markdown} cwd={undefined} />
+                    </div>
+                  ) : captainDigest ? (
                     <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-3 font-mono text-[11px]">
                       {JSON.stringify(captainDigest, null, 2)}
                     </pre>
@@ -2194,6 +2563,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               <div className="space-y-2">
                 {projects.map((p) => {
                   const expanded = expandedProjectId === p.id;
+                  const repo = resolveProjectRepo(p);
                   return (
                     <div key={p.id} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2204,9 +2574,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         >
                           {expanded ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
                           <div>
-                            <div className="text-xs font-semibold">{p.name || p.repoName || p.id}</div>
+                            <div className="text-xs font-semibold">{p.name || repo || p.id}</div>
                             <div className="font-mono text-[10.5px] text-muted-foreground">
-                              {p.repositoryUrl || p.id} {p.defaultBranch ? `· ${p.defaultBranch}` : ""}
+                              {repo || p.repositoryUrl || p.id} {p.defaultBranch ? `· ${p.defaultBranch}` : ""}
                             </div>
                           </div>
                         </button>
@@ -2225,7 +2595,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       {expanded ? (
                         <div className="mt-3 border-t border-border/50 pt-3">
                           <div className="mb-2 text-[11px] font-medium text-muted-foreground">
-                            Environment Variables
+                            Environment Variables (secret values are write-only)
                           </div>
                           {loadingEnvVars ? (
                             <div className="text-xs text-muted-foreground">Loading…</div>
@@ -2233,33 +2603,45 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             <div className="space-y-1.5">
                               {projectEnvVars.map((v, idx) => (
                                 <div
-                                  key={`${v.key}-${idx}`}
-                                  className="flex items-center justify-between rounded bg-muted/40 px-2.5 py-1 font-mono text-[11px]"
+                                  key={`${v.name}-${idx}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
                                 >
-                                  <span className="font-semibold">{v.key}</span>
-                                  <span className="text-muted-foreground">
-                                    {v.isSecret ? "••••••••" : v.value || "(set)"}
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono font-semibold">{v.name}</span>
+                                    {v.description ? (
+                                      <span className="text-muted-foreground">{v.description}</span>
+                                    ) : null}
+                                  </div>
+                                  <span className="font-mono text-[10px] text-muted-foreground">
+                                    {v.updatedAt ? `updated ${formatCapyRelativeTime(v.updatedAt)}` : "configured"}
                                   </span>
                                 </div>
                               ))}
-                              <div className="mt-2 flex gap-1.5">
+                              <div className="mt-2 flex flex-wrap gap-1.5">
                                 <input
                                   type="text"
-                                  value={newEnvKey}
-                                  onChange={(e) => setNewEnvKey(e.target.value)}
-                                  placeholder="KEY_NAME"
-                                  className="w-44 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+                                  value={newEnvName}
+                                  onChange={(e) => setNewEnvName(e.target.value)}
+                                  placeholder="VAR_NAME"
+                                  className="w-40 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
                                 />
                                 <input
                                   type="password"
                                   value={newEnvVal}
                                   onChange={(e) => setNewEnvVal(e.target.value)}
                                   placeholder="Value"
-                                  className="flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+                                  className="min-w-[140px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+                                />
+                                <input
+                                  type="text"
+                                  value={newEnvDesc}
+                                  onChange={(e) => setNewEnvDesc(e.target.value)}
+                                  placeholder="Description (optional)"
+                                  className="w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
                                 />
                                 <button
                                   type="button"
-                                  disabled={savingEnvVar || !newEnvKey.trim()}
+                                  disabled={savingEnvVar || !newEnvName.trim()}
                                   onClick={() => void handleSaveProjectEnvVar(p.id)}
                                   className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
                                 >
@@ -2282,7 +2664,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       {/* TAB 4: ISSUES */}
       {activeTab === "issues" ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex flex-1 flex-col overflow-hidden p-4">
+          <div
+            className={cn(
+              "flex-1 flex-col overflow-hidden p-4",
+              selectedIssueCode ? "hidden md:flex" : "flex",
+            )}
+          >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <input
@@ -2353,9 +2740,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => {
                           const stateId = e.target.value;
-                          void updateCapyIssue(config.apiKey, iss.code, { stateId }).then((u) => {
-                            setIssues((prev) => prev.map((x) => (x.code === iss.code ? { ...x, ...u } : x)));
-                          });
+                          void updateCapyIssue(config.apiKey, iss.code, { stateId })
+                            .then((u) => {
+                              setIssues((prev) => prev.map((x) => (x.code === iss.code ? { ...x, ...u } : x)));
+                            })
+                            .catch(showError);
                         }}
                         className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px]"
                       >
@@ -2372,14 +2761,23 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           </div>
 
           {selectedIssueCode ? (
-            <div className="flex w-96 shrink-0 flex-col border-l border-border/60 bg-sidebar/30 p-4">
+            <div className="flex w-full md:w-96 shrink-0 flex-col border-l border-border/60 bg-sidebar/30 p-4">
               {(() => {
                 const iss = issues.find((x) => x.code === selectedIssueCode);
                 if (!iss) return null;
                 return (
                   <>
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold text-emerald-500">{iss.code}</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIssueCode(null)}
+                          className="rounded p-0.5 text-muted-foreground hover:bg-accent md:hidden"
+                        >
+                          <ArrowLeftIcon className="size-3.5" />
+                        </button>
+                        <span className="font-mono text-xs font-semibold text-emerald-500">{iss.code}</span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setSelectedIssueCode(null)}
@@ -2414,10 +2812,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         onChange={(e) => setCommentDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && commentDraft.trim()) {
-                            void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim()).then(() => {
-                              setCommentDraft("");
-                              return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
-                            });
+                            void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim())
+                              .then(() => {
+                                setCommentDraft("");
+                                return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
+                              })
+                              .catch(showError);
                           }
                         }}
                         placeholder="Add comment…"
@@ -2428,10 +2828,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         disabled={!commentDraft.trim()}
                         onClick={() => {
                           if (!commentDraft.trim()) return;
-                          void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim()).then(() => {
-                            setCommentDraft("");
-                            return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
-                          });
+                          void commentOnCapyIssue(config.apiKey, iss.code, commentDraft.trim())
+                            .then(() => {
+                              setCommentDraft("");
+                              return listCapyIssueComments(config.apiKey, iss.code).then(setIssueComments);
+                            })
+                            .catch(showError);
                         }}
                         className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                       >
@@ -2457,20 +2859,25 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   type="text"
                   value={prUrlDraft}
                   onChange={(e) => setPrUrlDraft(e.target.value)}
-                  placeholder="https://github.com/owner/repo/pull/123"
+                  placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123"
                   className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
-                  disabled={startingReview || !prUrlDraft.trim()}
+                  disabled={startingReview || !parseGitHubPrReference(prUrlDraft)}
                   onClick={() => {
+                    const parsed = parseGitHubPrReference(prUrlDraft);
+                    if (!parsed) {
+                      setBannerError("Enter a valid GitHub PR URL or owner/repo#number.");
+                      return;
+                    }
                     setStartingReview(true);
-                    void startCapyReview(config.apiKey, { pullRequestUrl: prUrlDraft.trim() })
+                    void startCapyReview(config.apiKey, parsed)
                       .then((res) => {
                         setLastReviewResult(res);
                         setPrUrlDraft("");
                       })
-                      .catch((err) => setBannerError(err instanceof Error ? err.message : String(err)))
+                      .catch(showError)
                       .finally(() => setStartingReview(false));
                   }}
                   className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
@@ -2505,14 +2912,43 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               )}
             </div>
 
-            {reviewSettings ? (
-              <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-                <h3 className="mb-2 text-sm font-semibold">Review Settings</h3>
+            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Review Settings by Repo</h3>
+                <div className="flex items-center gap-1.5">
+                  {availableRepos.length > 0 ? (
+                    <select
+                      value={reviewRepoFilter}
+                      onChange={(e) => setReviewRepoFilter(e.target.value)}
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                    >
+                      <option value="">Select repository…</option>
+                      {availableRepos.map((repo) => (
+                        <option key={repo} value={repo}>
+                          {repo}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    value={reviewRepoFilter}
+                    onChange={(e) => setReviewRepoFilter(e.target.value)}
+                    placeholder="owner/repo"
+                    className="w-44 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+                  />
+                </div>
+              </div>
+              {reviewSettings ? (
                 <pre className="max-h-64 overflow-auto rounded-lg bg-muted/40 p-2.5 font-mono text-[11px]">
                   {JSON.stringify(reviewSettings, null, 2)}
                 </pre>
-              </div>
-            ) : null}
+              ) : (
+                <div className="text-xs text-muted-foreground">
+                  Select or enter an <code className="font-mono">owner/repo</code> to inspect its review settings.
+                </div>
+              )}
+            </div>
           </div>
         </div>
       ) : null}
@@ -2551,9 +2987,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             <button
                               type="button"
                               onClick={() =>
-                                void toggleCapyAutomation(config.apiKey, a.id, !a.enabled).then(() =>
-                                  listCapyAutomations(config.apiKey).then(setAutomations),
-                                )
+                                void toggleCapyAutomation(config.apiKey, a.id, !a.enabled)
+                                  .then(() => listCapyAutomations(config.apiKey).then(setAutomations))
+                                  .catch(showError)
                               }
                               className={cn(
                                 "rounded-md px-2 py-0.5 text-[11px] font-medium",
@@ -2567,11 +3003,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             <button
                               type="button"
                               onClick={() =>
-                                void triggerCapyAutomation(config.apiKey, a.id).then(() => {
-                                  if (expandedAutoId === a.id) {
-                                    return listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns);
-                                  }
-                                })
+                                void triggerCapyAutomation(config.apiKey, a.id)
+                                  .then(() => {
+                                    if (expandedAutoId === a.id) {
+                                      return listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns);
+                                    }
+                                  })
+                                  .catch(showError)
                               }
                               className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-500"
                             >
@@ -2586,43 +3024,54 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             ) : autoRuns.length === 0 ? (
                               <div className="text-xs text-muted-foreground">No runs recorded.</div>
                             ) : (
-                              autoRuns.map((run) => (
-                                <div
-                                  key={run.id}
-                                  className="flex items-center justify-between rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono">{run.id.slice(0, 12)}</span>
-                                    <span className="capitalize text-muted-foreground">{run.status}</span>
-                                    {run.threadId ? (
+                              autoRuns.map((run) => {
+                                const linkedThreadId = run.jamId || run.threadId || null;
+                                const failMsg = run.failure || run.error || null;
+                                return (
+                                  <div
+                                    key={run.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-mono">{run.id.slice(0, 12)}</span>
+                                      <span className="capitalize text-muted-foreground">{run.status}</span>
+                                      {failMsg ? (
+                                        <span className="truncate text-rose-500 max-w-[260px]" title={failMsg}>
+                                          {failMsg}
+                                        </span>
+                                      ) : null}
+                                      {linkedThreadId ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedThreadId(linkedThreadId);
+                                            setMobileDetailOpen(true);
+                                            setActiveTab("threads");
+                                          }}
+                                          className="text-emerald-500 hover:underline"
+                                        >
+                                          Open Thread ↗
+                                        </button>
+                                      ) : null}
+                                    </div>
+                                    {run.status === "running" || run.status === "pending" ? (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setSelectedThreadId(run.threadId ?? null);
-                                          setActiveTab("threads");
-                                        }}
-                                        className="text-emerald-500 hover:underline"
+                                        onClick={() =>
+                                          void cancelCapyAutomationRun(config.apiKey, a.id, run.id)
+                                            .then(() =>
+                                              listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns),
+                                            )
+                                            .catch(showError)
+                                        }
+                                        className="text-rose-500 hover:underline"
                                       >
-                                        Open Thread ↗
+                                        Cancel
                                       </button>
                                     ) : null}
                                   </div>
-                                  {run.status === "running" || run.status === "pending" ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void cancelCapyAutomationRun(config.apiKey, a.id, run.id).then(
-                                          () =>
-                                            listCapyAutomationRuns(config.apiKey, a.id).then(setAutoRuns),
-                                        )
-                                      }
-                                      className="text-rose-500 hover:underline"
-                                    >
-                                      Cancel
-                                    </button>
-                                  ) : null}
-                                </div>
-                              ))
+                                );
+                              })
                             )}
                           </div>
                         ) : null}
@@ -2731,7 +3180,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       <option value="">None</option>
                       {captains.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.title || c.name || c.id}
+                          {c.name || c.title || c.id}
                         </option>
                       ))}
                     </select>
@@ -2804,7 +3253,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
               <div>
                 <label className="mb-1 block font-medium">
-                  One-off Environment Variables (optional, KEY=VALUE per line)
+                  One-off Environment Variables (optional, NAME=VALUE per line)
                 </label>
                 <textarea
                   rows={2}
@@ -2846,9 +3295,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             <div className="space-y-2.5 text-xs">
               <input
                 type="text"
-                value={newCapTitle}
-                onChange={(e) => setNewCapTitle(e.target.value)}
-                placeholder="Captain title (optional)"
+                value={newCapName}
+                onChange={(e) => setNewCapName(e.target.value)}
+                placeholder="Captain name (required)"
                 className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
               />
               <select
@@ -2865,9 +3314,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </select>
               <textarea
                 rows={3}
-                value={newCapMsg}
-                onChange={(e) => setNewCapMsg(e.target.value)}
-                placeholder="Mission / instructions for this Captain…"
+                value={newCapBrief}
+                onChange={(e) => setNewCapBrief(e.target.value)}
+                placeholder="Brief / mission instructions for this Captain (optional)…"
                 className="w-full rounded-lg border border-border bg-background p-2.5"
               />
             </div>
@@ -2881,22 +3330,22 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </button>
               <button
                 type="button"
-                disabled={creatingCap || !newCapMsg.trim()}
+                disabled={creatingCap || !newCapName.trim()}
                 onClick={() => {
                   setCreatingCap(true);
                   void createCapyCaptain(config.apiKey, {
-                    message: newCapMsg.trim(),
-                    title: newCapTitle.trim() || undefined,
+                    name: newCapName.trim(),
+                    brief: newCapBrief.trim() || undefined,
                     projectId: newCapProj || undefined,
                   })
                     .then((created) => {
                       setCaptains((prev) => [created, ...prev]);
                       setSelectedCaptainId(created.id);
                       setNewCapOpen(false);
-                      setNewCapTitle("");
-                      setNewCapMsg("");
+                      setNewCapName("");
+                      setNewCapBrief("");
                     })
-                    .catch((err) => setBannerError(err instanceof Error ? err.message : String(err)))
+                    .catch(showError)
                     .finally(() => setCreatingCap(false));
                 }}
                 className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
@@ -2914,6 +3363,18 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           <div className="w-full max-w-md rounded-2xl border border-border bg-popover p-5 shadow-2xl">
             <h3 className="mb-3 text-sm font-semibold">Create Capy Issue</h3>
             <div className="space-y-2.5 text-xs">
+              <select
+                value={newIssueProj}
+                onChange={(e) => setNewIssueProj(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
+              >
+                <option value="">Select project (required)…</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name || p.repoName || p.id}
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 value={newIssueTitle}
@@ -2921,18 +3382,6 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 placeholder="Issue title"
                 className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
               />
-              <select
-                value={newIssueProj}
-                onChange={(e) => setNewIssueProj(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5"
-              >
-                <option value="">No project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || p.repoName || p.id}
-                  </option>
-                ))}
-              </select>
               <textarea
                 rows={4}
                 value={newIssueDesc}
@@ -2951,13 +3400,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </button>
               <button
                 type="button"
-                disabled={creatingIssue || !newIssueTitle.trim()}
+                disabled={creatingIssue || !newIssueProj || !newIssueTitle.trim()}
                 onClick={() => {
+                  if (!newIssueProj) return;
                   setCreatingIssue(true);
                   void createCapyIssue(config.apiKey, {
+                    projectId: newIssueProj,
                     title: newIssueTitle.trim(),
                     description: newIssueDesc.trim() || undefined,
-                    projectId: newIssueProj || undefined,
                   })
                     .then((created) => {
                       setIssues((prev) => [created, ...prev]);
@@ -2965,7 +3415,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       setNewIssueTitle("");
                       setNewIssueDesc("");
                     })
-                    .catch((err) => setBannerError(err instanceof Error ? err.message : String(err)))
+                    .catch(showError)
                     .finally(() => setCreatingIssue(false));
                 }}
                 className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
@@ -3028,6 +3478,16 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   className="accent-emerald-500"
                 />
                 <span>Enable live SSE streaming on open threads</span>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={alsoClearAcpOnDisconnect}
+                  onChange={(e) => setAlsoClearAcpOnDisconnect(e.target.checked)}
+                  className="accent-rose-500"
+                />
+                <span>Also delete local ~/.config/capy/api-key on Disconnect</span>
               </label>
 
               {connError ? (

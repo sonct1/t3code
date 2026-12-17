@@ -62,6 +62,7 @@ export interface CapyProject {
   slug?: string | undefined;
   repoName?: string | undefined;
   repositoryUrl?: string | undefined;
+  repos?: Array<{ repoFullName?: string | undefined; defaultBranch?: string | undefined }> | undefined;
   defaultBranch?: string | undefined;
   [key: string]: unknown;
 }
@@ -111,8 +112,13 @@ export interface CapyThread {
   archived?: boolean | undefined;
   pinned?: boolean | undefined;
   unread?: boolean | undefined;
+  hasUnreads?: boolean | undefined;
+  needsYou?: boolean | undefined;
+  mentionCount?: number | undefined;
+  ask?: { kind?: string | undefined; [key: string]: unknown } | null | undefined;
   lastModelId?: string | null | undefined;
   captainId?: string | null | undefined;
+  dock?: string | null | undefined;
   dockId?: string | null | undefined;
   machineSize?: string | null | undefined;
   branch?: string | null | undefined;
@@ -216,10 +222,12 @@ export interface CapyAutomation {
 export interface CapyAutomationRun {
   id: string;
   status?: string | undefined;
+  jamId?: string | null | undefined;
   threadId?: string | null | undefined;
   createdAt?: string | undefined;
   startedAt?: string | undefined;
   finishedAt?: string | undefined;
+  failure?: string | null | undefined;
   error?: string | null | undefined;
   [key: string]: unknown;
 }
@@ -235,6 +243,10 @@ export interface CapyReviewRule {
 }
 
 export interface CapyUsageBalance {
+  remainingDollars?: number | null | undefined;
+  grantedDollars?: number | null | undefined;
+  usedDollars?: number | null | undefined;
+  unlimited?: boolean | undefined;
   balance?: number | undefined;
   credits?: number | undefined;
   remainingUsd?: number | undefined;
@@ -262,21 +274,28 @@ export interface CapyCreateThreadInput {
   machineSize?: CapyMachineSize | undefined;
   dock?: string | undefined;
   captainId?: string | undefined;
-  files?: Array<{ id: string; name?: string | undefined }> | undefined;
-  environmentVariables?: Array<{ key: string; value: string }> | undefined;
+  environmentVariables?: Array<{ name: string; value: string }> | undefined;
 }
 
 export class CapyApiError extends Error {
   readonly status: number;
   readonly code?: string | undefined;
+  readonly retryAfterSec?: number | undefined;
   readonly details?: unknown;
 
-  constructor(message: string, status: number, code?: string, details?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    details?: unknown,
+    retryAfterSec?: number,
+  ) {
     super(message);
     this.name = "CapyApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSec = retryAfterSec;
   }
 }
 
@@ -404,6 +423,25 @@ export async function checkLocalCapyAcpKeyStatus(): Promise<boolean> {
   }
 }
 
+/**
+ * Reads the local loopback-only ACP sessionId -> Capy jam_... threadId map from `:3774`
+ * so Fleet Canvas / T3 ACP sessions cross-link 1:1 with Capy threads.
+ */
+export async function fetchLocalCapyAcpSessions(): Promise<Record<string, string>> {
+  const endpoint = resolveLocalAcpKeyEndpoint();
+  if (!endpoint) return {};
+  try {
+    const res = await fetch(endpoint.replace(/\/api\/capy-acp-key$/, "/api/capy-acp-sessions"), {
+      method: "GET",
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as { sessions?: Record<string, string> };
+    return data.sessions && typeof data.sessions === "object" ? data.sessions : {};
+  } catch {
+    return {};
+  }
+}
+
 async function capyFetch(
   apiKey: string,
   path: string,
@@ -414,6 +452,7 @@ async function capyFetch(
     throw new CapyApiError("Capy API key is not configured.", 401, "missing_key");
   }
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const method = (init.method || "GET").toUpperCase();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
   if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -424,8 +463,12 @@ async function capyFetch(
   if (proxyPrefix) {
     try {
       return await fetch(`${proxyPrefix}${cleanPath}`, { ...init, headers });
-    } catch {
-      // Fall back to direct Capy API if :3774 proxy is down
+    } catch (err) {
+      // Only fall back to direct api.capy.ai on idempotent reads; never double-submit mutations
+      if (method !== "GET" && method !== "HEAD") {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new CapyApiError(`Local Capy proxy error: ${msg}`, 0, "network_error");
+      }
     }
   }
   try {
@@ -455,6 +498,10 @@ async function capyFetchJson<T>(
   if (!res.ok) {
     let errMsg = `Capy API error (${res.status})`;
     let errCode: string | undefined;
+    const retryHeader = res.headers.get("retry-after");
+    const retryParsed = retryHeader ? Number(retryHeader) : NaN;
+    const retryAfterSec = Number.isFinite(retryParsed) && retryParsed > 0 ? retryParsed : undefined;
+
     if (parsed && typeof parsed === "object") {
       const obj = parsed as Record<string, unknown>;
       const nested =
@@ -465,12 +512,18 @@ async function capyFetchJson<T>(
         errMsg = nested.message.trim();
       } else if (typeof obj.message === "string" && obj.message.trim()) {
         errMsg = obj.message.trim();
+      } else if (typeof obj._tag === "string" && obj._tag.trim()) {
+        errMsg = obj._tag.trim();
       }
-      if (typeof nested.code === "string") errCode = nested.code;
+      if (typeof obj._tag === "string" && obj._tag.trim()) {
+        errCode = obj._tag.trim();
+      } else if (typeof nested.code === "string") {
+        errCode = nested.code;
+      }
     } else if (typeof parsed === "string" && parsed.trim()) {
       errMsg = parsed.trim().slice(0, 240);
     }
-    throw new CapyApiError(errMsg, res.status, errCode, parsed);
+    throw new CapyApiError(errMsg, res.status, errCode, parsed, retryAfterSec);
   }
   return parsed as T;
 }
@@ -560,7 +613,6 @@ export async function listCapyThreads(
   apiKey: string,
   opts?: {
     projectId?: string | undefined;
-    archived?: boolean | undefined;
     limit?: number | undefined;
     cursor?: string | undefined;
     signal?: AbortSignal | undefined;
@@ -568,7 +620,6 @@ export async function listCapyThreads(
 ): Promise<{ items: CapyThread[]; nextCursor?: string | undefined }> {
   const params = new URLSearchParams();
   if (opts?.projectId) params.set("projectId", opts.projectId);
-  if (opts?.archived !== undefined) params.set("archived", String(opts.archived));
   if (opts?.limit) params.set("limit", String(opts.limit));
   if (opts?.cursor) params.set("cursor", opts.cursor);
   const qs = params.toString();
@@ -615,7 +666,6 @@ export async function createCapyThread(
     payload.machineSize = input.machineSize;
   }
   if (input.captainId) payload.captainId = input.captainId;
-  if (input.files && input.files.length > 0) payload.files = input.files;
   if (input.environmentVariables && input.environmentVariables.length > 0) {
     payload.environmentVariables = input.environmentVariables;
   }
@@ -675,10 +725,28 @@ export async function unpinCapyThreads(apiKey: string, threadIds: string[]): Pro
   });
 }
 
-export async function markCapyThreadRead(apiKey: string, threadId: string): Promise<unknown> {
+export async function markCapyThreadRead(
+  apiKey: string,
+  threadId: string,
+  eventId: string,
+): Promise<unknown> {
   return capyFetchJson(apiKey, `/threads/${encodeURIComponent(threadId)}/read`, {
     method: "PUT",
+    body: JSON.stringify({ eventId }),
   });
+}
+
+export async function listCapyFolderThreads(
+  apiKey: string,
+  folderId: string,
+  signal?: AbortSignal,
+): Promise<CapyThread[]> {
+  const data = await capyFetchJson<unknown>(
+    apiKey,
+    `/folders/${encodeURIComponent(folderId)}/threads`,
+    { method: "GET", signal: signal ?? null },
+  );
+  return extractArray<CapyThread>(data, "items", "threads");
 }
 
 export async function takeOverCapyThread(apiKey: string, threadId: string): Promise<unknown> {
@@ -702,11 +770,21 @@ export async function fileCapyThreadsInFolder(
 export async function listCapyThreadMessages(
   apiKey: string,
   threadId: string,
-  opts?: { limit?: number | undefined; cursor?: string | undefined; signal?: AbortSignal | undefined },
-): Promise<{ items: CapyMessage[]; nextCursor?: string | undefined }> {
+  opts?: {
+    limit?: number | undefined;
+    after?: string | undefined;
+    before?: string | undefined;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<{
+  items: CapyMessage[];
+  cursor?: string | undefined;
+  beforeCursor?: string | undefined;
+}> {
   const params = new URLSearchParams();
   if (opts?.limit) params.set("limit", String(opts.limit));
-  if (opts?.cursor) params.set("cursor", opts.cursor);
+  if (opts?.after) params.set("after", opts.after);
+  if (opts?.before) params.set("before", opts.before);
   const qs = params.toString();
   const data = await capyFetchJson<Record<string, unknown>>(
     apiKey,
@@ -714,8 +792,48 @@ export async function listCapyThreadMessages(
     { method: "GET", signal: opts?.signal ?? null },
   );
   const items = extractArray<CapyMessage>(data, "items", "messages");
-  const nextCursor = typeof data.nextCursor === "string" ? data.nextCursor : undefined;
-  return { items, nextCursor };
+  const cursor = typeof data.cursor === "string" && data.cursor ? data.cursor : undefined;
+  const beforeCursor =
+    typeof data.beforeCursor === "string" && data.beforeCursor ? data.beforeCursor : undefined;
+  return { items, cursor, beforeCursor };
+}
+
+/**
+ * Walks forward through `GET /threads/{id}/messages` using `after=cursor`
+ * (guarding against unchanged cursors) so transcripts >200 events load up to the latest message.
+ */
+export async function fetchAllCapyThreadMessages(
+  apiKey: string,
+  threadId: string,
+  opts?: {
+    after?: string | undefined;
+    maxPages?: number | undefined;
+    signal?: AbortSignal | undefined;
+    onPage?: ((items: CapyMessage[], cursor: string | undefined) => void) | undefined;
+  },
+): Promise<{ items: CapyMessage[]; cursor?: string | undefined }> {
+  const maxPages = opts?.maxPages ?? 25;
+  let all: CapyMessage[] = [];
+  let cursor: string | undefined = opts?.after;
+
+  for (let page = 0; page < maxPages; page++) {
+    const res = await listCapyThreadMessages(apiKey, threadId, {
+      limit: 200,
+      after: cursor,
+      signal: opts?.signal,
+    });
+    if (res.items.length > 0) {
+      all = mergeCapyMessages(all, res.items);
+      opts?.onPage?.(all, res.cursor ?? cursor);
+    }
+    const next = res.cursor;
+    if (!next || next === cursor || res.items.length < 200) {
+      cursor = next ?? cursor;
+      break;
+    }
+    cursor = next;
+  }
+  return { items: all, cursor };
 }
 
 export async function sendCapyMessage(
@@ -725,7 +843,7 @@ export async function sendCapyMessage(
     text: string;
     delivery?: CapyDeliveryMode | undefined;
     model?: CapyModelSelection | undefined;
-    files?: Array<{ id: string; name?: string | undefined }> | undefined;
+    files?: Array<{ fileId: string; name?: string | undefined }> | undefined;
     editOf?: string | undefined;
     clientKey?: string | undefined;
   },
@@ -776,22 +894,54 @@ export async function sendQueuedCapyMessageNow(
   );
 }
 
+/**
+ * Official Capy 3-step file upload:
+ * 1. `POST /files` with JSON `{ files: [{ name, mediaType, sizeBytes }] }` -> `targets[]`
+ * 2. `PUT` each file's bytes to `targets[i].url` with its declared `Content-Type`
+ * 3. Attach `{ fileId, name }` on `SendMessageRequest.files`
+ */
 export async function uploadCapyFiles(
   apiKey: string,
   files: File[],
-): Promise<Array<{ id: string; name: string }>> {
-  const form = new FormData();
-  for (const f of files) {
-    form.append("files", f, f.name);
-  }
-  const data = await capyFetchJson<unknown>(apiKey, "/files", {
+  signal?: AbortSignal,
+): Promise<Array<{ fileId: string; name: string }>> {
+  if (files.length === 0) return [];
+  const descriptors = files.map((f) => ({
+    name: f.name,
+    mediaType: f.type || "application/octet-stream",
+    sizeBytes: f.size,
+  }));
+  const data = await capyFetchJson<{
+    targets?: Array<{ fileId?: string; url?: string; expiresAt?: string }>;
+  }>(apiKey, "/files", {
     method: "POST",
-    body: form,
+    body: JSON.stringify({ files: descriptors }),
+    signal: signal ?? null,
   });
-  const items = extractArray<{ id?: string; name?: string }>(data, "files", "items");
-  return items
-    .filter((f): f is { id: string; name?: string } => Boolean(f?.id))
-    .map((f, idx) => ({ id: f.id, name: f.name || files[idx]?.name || f.id }));
+  const targets = Array.isArray(data.targets) ? data.targets : [];
+  if (targets.length !== files.length) {
+    throw new CapyApiError("Capy /files returned unexpected upload targets.", 502);
+  }
+  const uploaded: Array<{ fileId: string; name: string }> = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!;
+    const desc = descriptors[i]!;
+    const target = targets[i];
+    if (!target?.url || !target?.fileId) {
+      throw new CapyApiError(`Missing upload target for ${file.name}.`, 502);
+    }
+    const putRes = await fetch(target.url, {
+      method: "PUT",
+      headers: { "Content-Type": desc.mediaType },
+      body: file,
+      signal: signal ?? null,
+    });
+    if (!putRes.ok) {
+      throw new CapyApiError(`Failed uploading ${file.name} (${putRes.status}).`, putRes.status);
+    }
+    uploaded.push({ fileId: target.fileId, name: file.name });
+  }
+  return uploaded;
 }
 
 export async function listCapySubagents(
@@ -836,9 +986,11 @@ export async function streamCapySse(
   opts: {
     after?: string | undefined;
     signal?: AbortSignal | undefined;
+    onOpen?: (() => void) | undefined;
+    onRetry?: ((retryMs: number) => void) | undefined;
     onEvent: (evt: CapySseEvent) => void;
   },
-): Promise<void> {
+): Promise<{ sawDone: boolean }> {
   const sep = path.includes("?") ? "&" : "?";
   const fullPath = opts.after
     ? `${path}${sep}after=${encodeURIComponent(opts.after)}`
@@ -855,11 +1007,19 @@ export async function streamCapySse(
 
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
+    const retryHeader = res.headers.get("retry-after");
+    const retryParsed = retryHeader ? Number(retryHeader) : NaN;
+    const retryAfterSec = Number.isFinite(retryParsed) && retryParsed > 0 ? retryParsed : undefined;
     throw new CapyApiError(
       txt.trim().slice(0, 220) || `Capy SSE stream error (${res.status})`,
       res.status,
+      undefined,
+      undefined,
+      retryAfterSec,
     );
   }
+
+  opts.onOpen?.();
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -867,6 +1027,7 @@ export async function streamCapySse(
   let eventName = "message";
   let eventId: string | undefined;
   let dataLines: string[] = [];
+  let sawDone = false;
 
   try {
     while (true) {
@@ -888,6 +1049,7 @@ export async function streamCapySse(
             } catch {
               // Keep raw string
             }
+            if (eventName === "done") sawDone = true;
             opts.onEvent({ event: eventName, id: eventId, data: parsed });
           }
           eventName = "message";
@@ -900,6 +1062,9 @@ export async function streamCapySse(
           eventName = line.slice(6).trim();
         } else if (line.startsWith("id:")) {
           eventId = line.slice(3).trim();
+        } else if (line.startsWith("retry:")) {
+          const retryMs = Number(line.slice(6).trim());
+          if (Number.isFinite(retryMs) && retryMs > 0) opts.onRetry?.(retryMs);
         } else if (line.startsWith("data:")) {
           dataLines.push(line.slice(5).trimStart());
         }
@@ -912,6 +1077,7 @@ export async function streamCapySse(
       // Ignore cancel errors
     }
   }
+  return { sawDone };
 }
 
 // ---------------------------------------------------------------------------
@@ -932,18 +1098,18 @@ export async function listCapyCaptains(
 export async function createCapyCaptain(
   apiKey: string,
   input: {
-    message: string;
+    name: string;
+    brief?: string | undefined;
     projectId?: string | undefined;
-    title?: string | undefined;
     model?: CapyModelSelection | undefined;
   },
 ): Promise<CapyCaptain> {
   const payload: Record<string, unknown> = {
     requestId: `t3-cap-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-    message: input.message,
+    name: input.name.trim(),
   };
+  if (input.brief?.trim()) payload.brief = input.brief.trim();
   if (input.projectId) payload.projectId = input.projectId;
-  if (input.title?.trim()) payload.title = input.title.trim();
   if (input.model) payload.model = input.model;
   return capyFetchJson<CapyCaptain>(apiKey, "/captains", {
     method: "POST",
@@ -1003,28 +1169,35 @@ export async function getCapyCaptainDigest(
 // Project Env Vars
 // ---------------------------------------------------------------------------
 
+export interface CapyProjectEnvVar {
+  name: string;
+  description?: string | null | undefined;
+  updatedAt?: string | undefined;
+  [key: string]: unknown;
+}
+
 export async function listCapyProjectEnvVars(
   apiKey: string,
   projectId: string,
   signal?: AbortSignal,
-): Promise<Array<{ key: string; value?: string | undefined; isSecret?: boolean | undefined }>> {
+): Promise<CapyProjectEnvVar[]> {
   const data = await capyFetchJson<unknown>(
     apiKey,
     `/projects/${encodeURIComponent(projectId)}/environment-variables`,
     { method: "GET", signal: signal ?? null },
   );
-  return extractArray(data, "items", "environmentVariables", "variables");
+  return extractArray<CapyProjectEnvVar>(data, "entries", "items", "environmentVariables");
 }
 
 export async function setCapyProjectEnvVars(
   apiKey: string,
   projectId: string,
-  variables: Array<{ key: string; value: string }>,
+  entries: Array<{ name: string; value: string; description?: string | undefined }>,
 ): Promise<unknown> {
   return capyFetchJson(
     apiKey,
     `/projects/${encodeURIComponent(projectId)}/environment-variables`,
-    { method: "PUT", body: JSON.stringify({ variables }) },
+    { method: "PUT", body: JSON.stringify({ entries }) },
   );
 }
 
@@ -1068,16 +1241,18 @@ export async function listCapyIssueLabels(
 export async function createCapyIssue(
   apiKey: string,
   input: {
+    projectId: string;
     title: string;
     description?: string | undefined;
     stateId?: string | undefined;
-    projectId?: string | undefined;
   },
 ): Promise<CapyIssue> {
-  const payload: Record<string, unknown> = { title: input.title };
+  const payload: Record<string, unknown> = {
+    projectId: input.projectId,
+    title: input.title,
+  };
   if (input.description?.trim()) payload.description = input.description.trim();
   if (input.stateId) payload.stateId = input.stateId;
-  if (input.projectId) payload.projectId = input.projectId;
   return capyFetchJson<CapyIssue>(apiKey, "/issues", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -1136,21 +1311,37 @@ export async function listCapyReviewRules(
 
 export async function getCapyReviewSettings(
   apiKey: string,
+  repo: string,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  return capyFetchJson<Record<string, unknown>>(apiKey, "/review-settings", {
-    method: "GET",
-    signal: signal ?? null,
-  });
+  return capyFetchJson<Record<string, unknown>>(
+    apiKey,
+    `/review-settings?repo=${encodeURIComponent(repo)}`,
+    { method: "GET", signal: signal ?? null },
+  );
+}
+
+export function parseGitHubPrReference(input: string): { repo: string; prNumber: number } | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const urlMatch = trimmed.match(/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/i);
+  if (urlMatch?.[1] && urlMatch?.[2]) {
+    return { repo: urlMatch[1].replace(/\.git$/i, ""), prNumber: Number(urlMatch[2]) };
+  }
+  const shortMatch = trimmed.match(/^([^/\s]+\/[^#\s]+)#(\d+)$/);
+  if (shortMatch?.[1] && shortMatch?.[2]) {
+    return { repo: shortMatch[1], prNumber: Number(shortMatch[2]) };
+  }
+  return null;
 }
 
 export async function startCapyReview(
   apiKey: string,
-  input: { pullRequestUrl?: string | undefined; repo?: string | undefined; pullNumber?: number | undefined },
+  input: { repo: string; prNumber: number },
 ): Promise<Record<string, unknown>> {
   return capyFetchJson<Record<string, unknown>>(apiKey, "/reviews", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify({ repo: input.repo, prNumber: input.prNumber }),
   });
 }
 
@@ -1184,10 +1375,13 @@ export async function toggleCapyAutomation(
 export async function triggerCapyAutomation(
   apiKey: string,
   automationId: string,
+  requestId?: string,
 ): Promise<unknown> {
   return capyFetchJson(apiKey, `/automations/${encodeURIComponent(automationId)}/trigger`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify({
+      requestId: requestId ?? `t3-auto-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    }),
   });
 }
 
@@ -1310,16 +1504,18 @@ export interface CapyToT3AcpLink {
 export function buildCapyToT3AcpLinkMap(
   capyThreads: readonly CapyThread[],
   t3Threads: readonly CapyT3AcpCandidate[],
+  acpSessionToCapyId?: Readonly<Record<string, string>>,
 ): Map<string, CapyToT3AcpLink> {
   const capyT3 = t3Threads.filter((t) =>
     (t.providerInstanceId ?? "").toLowerCase().includes("capy"),
   );
-  const bySessionId = new Map<string, CapyT3AcpCandidate>();
+  const byCapyThreadId = new Map<string, CapyT3AcpCandidate>();
   const byTitle = new Map<string, CapyT3AcpCandidate[]>();
 
   for (const t of capyT3) {
     if (t.activeProviderThreadId) {
-      bySessionId.set(t.activeProviderThreadId, t);
+      const mapped = acpSessionToCapyId?.[t.activeProviderThreadId] || t.activeProviderThreadId;
+      byCapyThreadId.set(mapped, t);
     }
     const norm = t.title.trim().toLowerCase();
     if (norm && norm !== "untitled thread") {
@@ -1331,7 +1527,7 @@ export function buildCapyToT3AcpLinkMap(
 
   const out = new Map<string, CapyToT3AcpLink>();
   for (const ct of capyThreads) {
-    const exact = bySessionId.get(ct.id);
+    const exact = byCapyThreadId.get(ct.id);
     if (exact) {
       out.set(ct.id, {
         t3ThreadKey: exact.key,
@@ -1346,8 +1542,9 @@ export function buildCapyToT3AcpLinkMap(
     const normTitle = (ct.title ?? "").trim().toLowerCase();
     if (!normTitle) continue;
     const candidates = byTitle.get(normTitle);
-    const best = candidates?.[0];
-    if (best) {
+    // Only use title fallback when unambiguous (single match)
+    if (candidates && candidates.length === 1 && candidates[0]) {
+      const best = candidates[0];
       out.set(ct.id, {
         t3ThreadKey: best.key,
         t3ThreadId: best.id,

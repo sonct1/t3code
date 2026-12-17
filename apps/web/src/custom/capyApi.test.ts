@@ -5,6 +5,7 @@ import {
   exportCapyThreadAsMarkdown,
   extractCapyThreadId,
   mergeCapyMessages,
+  parseGitHubPrReference,
   type CapyMessage,
   type CapyT3AcpCandidate,
   type CapyThread,
@@ -19,6 +20,20 @@ describe("extractCapyThreadId", () => {
     );
     expect(extractCapyThreadId("hello world")).toBeNull();
     expect(extractCapyThreadId("")).toBeNull();
+  });
+});
+
+describe("parseGitHubPrReference", () => {
+  it("parses full GitHub PR URLs and owner/repo#num shorthand", () => {
+    expect(parseGitHubPrReference("https://github.com/thelaggingway/t3code/pull/42")).toEqual({
+      repo: "thelaggingway/t3code",
+      prNumber: 42,
+    });
+    expect(parseGitHubPrReference("thelaggingway/t3code#108")).toEqual({
+      repo: "thelaggingway/t3code",
+      prNumber: 108,
+    });
+    expect(parseGitHubPrReference("not a pr")).toBeNull();
   });
 });
 
@@ -66,20 +81,21 @@ describe("mergeCapyMessages", () => {
 });
 
 describe("buildCapyToT3AcpLinkMap", () => {
-  it("matches Capy threads to T3 ACP threads by exact session ID or normalized title", () => {
+  it("matches capy_<UUID> ACP sessions to jam_... Capy threads via session map and avoids ambiguous titles", () => {
     const capyThreads: CapyThread[] = [
-      { id: "jam_exact_1234", title: "Alpha", status: "working" },
-      { id: "jam_title_5678", title: "Deploy Fleet", status: "idle" },
+      { id: "jam_exact_1234", title: "Renamed in Capy", status: "working" },
+      { id: "jam_unique_5678", title: "Deploy Fleet", status: "idle" },
+      { id: "jam_ambig_9999", title: "Fix bug", status: "idle" },
     ];
     const t3Threads: CapyT3AcpCandidate[] = [
       {
         key: "env:t1",
         id: "t1",
         environmentId: "env",
-        title: "Different title",
+        title: "Original T3 title",
         projectName: "t3code",
         providerInstanceId: "acpRegistry_capy",
-        activeProviderThreadId: "jam_exact_1234",
+        activeProviderThreadId: "capy_550e8400-e29b-41d4-a716-446655440000",
         groupId: "g1",
         groupName: "Core",
         updatedAtMs: 1000,
@@ -100,17 +116,35 @@ describe("buildCapyToT3AcpLinkMap", () => {
         key: "env:t3",
         id: "t3",
         environmentId: "env",
-        title: "Deploy Fleet",
-        projectName: "other",
-        providerInstanceId: "codex",
-        activeProviderThreadId: "jam_exact_1234",
-        updatedAtMs: 2000,
+        title: "Fix bug",
+        projectName: "a",
+        providerInstanceId: "acpRegistry_capy",
+        activeProviderThreadId: null,
+        groupId: null,
+        groupName: null,
+        updatedAtMs: 800,
+      },
+      {
+        key: "env:t4",
+        id: "t4",
+        environmentId: "env",
+        title: "Fix bug",
+        projectName: "b",
+        providerInstanceId: "acpRegistry_capy",
+        activeProviderThreadId: null,
+        groupId: null,
+        groupName: null,
+        updatedAtMs: 700,
       },
     ];
-    const map = buildCapyToT3AcpLinkMap(capyThreads, t3Threads);
+    const sessionMap = {
+      "capy_550e8400-e29b-41d4-a716-446655440000": "jam_exact_1234",
+    };
+    const map = buildCapyToT3AcpLinkMap(capyThreads, t3Threads, sessionMap);
     expect(map.get("jam_exact_1234")?.t3ThreadId).toBe("t1");
     expect(map.get("jam_exact_1234")?.groupName).toBe("Core");
-    expect(map.get("jam_title_5678")?.t3ThreadId).toBe("t2");
+    expect(map.get("jam_unique_5678")?.t3ThreadId).toBe("t2");
+    expect(map.has("jam_ambig_9999")).toBe(false);
     expect(map.size).toBe(2);
   });
 });
