@@ -3,6 +3,7 @@ import { useLocation } from "@tanstack/react-router";
 
 import { CustomAmpView } from "./CustomAmpView";
 import { CustomCanvasView } from "./CustomCanvasView";
+import { CustomCapyView } from "./CustomCapyView";
 import { CustomCouncilView } from "./CustomCouncilView";
 import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
@@ -47,6 +48,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "amp") {
     return <CustomAmpView initialThreadId={activeSurface.threadId ?? null} />;
+  }
+
+  if (activeSurface.kind === "capy") {
+    return <CustomCapyView initialThreadId={activeSurface.threadId ?? null} />;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

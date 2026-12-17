@@ -16,6 +16,7 @@ import {
   MonitorIcon,
   NetworkIcon,
   Rows3Icon,
+  SparklesIcon,
   UsersIcon,
   WorkflowIcon,
   XIcon,
@@ -80,6 +81,7 @@ export function CustomOuterShell() {
   const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
   const openAmp = useCustomWorkspaceStore((s) => s.openAmp);
+  const openCapy = useCustomWorkspaceStore((s) => s.openCapy);
   const openCouncil = useCustomWorkspaceStore((s) => s.openCouncil);
   const councils = useCustomWorkspaceStore((s) => s.councils);
   const councilLaunchModalOpen = useCustomWorkspaceStore((s) => s.councilLaunchModalOpen);
@@ -278,8 +280,12 @@ export function CustomOuterShell() {
           closeGroupContextPicker();
           return;
         }
-        if (activeSurface.kind === "canvas" || activeSurface.kind === "amp") {
-          // CustomCanvasView & CustomAmpView own Escape layering (modals/search -> close)
+        if (
+          activeSurface.kind === "canvas" ||
+          activeSurface.kind === "amp" ||
+          activeSurface.kind === "capy"
+        ) {
+          // CustomCanvasView, CustomAmpView & CustomCapyView own Escape layering (modals/search -> close)
           return;
         }
         if (activeSurface.kind !== "chat") {
@@ -351,6 +357,13 @@ export function CustomOuterShell() {
         e.stopImmediatePropagation();
         if (activeSurface.kind === "amp") closeSurface();
         else openAmp();
+        return;
+      }
+      if (lower === "y" || code === "KeyY") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (activeSurface.kind === "capy") closeSurface();
+        else openCapy();
         return;
       }
       if (
@@ -446,6 +459,7 @@ export function CustomOuterShell() {
     openFeed,
     openCanvas,
     openAmp,
+    openCapy,
     openCouncil,
     openSwarm,
     closeSurface,
@@ -617,9 +631,15 @@ export function CustomOuterShell() {
                                 Icon: ZapIcon,
                                 tone: "bg-orange-500/20 text-orange-500 dark:text-orange-400",
                               }
-                            : activeSurface.kind === "space"
-                              ? { label: "Space", Icon: LayersIcon, tone: "bg-foreground/12 text-foreground" }
-                              : null;
+                            : activeSurface.kind === "capy"
+                              ? {
+                                  label: "Capy",
+                                  Icon: SparklesIcon,
+                                  tone: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400",
+                                }
+                              : activeSurface.kind === "space"
+                                ? { label: "Space", Icon: LayersIcon, tone: "bg-foreground/12 text-foreground" }
+                                : null;
 
               const TriggerIcon = activeTriggerMeta?.Icon ?? LayoutGridIcon;
               return (
@@ -637,7 +657,7 @@ export function CustomOuterShell() {
                         ? "border-border bg-accent text-foreground"
                         : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
-                  title="Custom Views menu (Home, Feed, Canvas, Swarm, Council, Amp, Zen)"
+                  title="Custom Views menu (Home, Feed, Canvas, Swarm, Council, Amp, Capy, Zen)"
                 >
                   <TriggerIcon className="size-3.5 sm:size-3" />
                   {activeTriggerMeta ? (
@@ -796,6 +816,17 @@ export function CustomOuterShell() {
                       activeClass: "bg-orange-500/15 text-orange-500 dark:text-orange-400",
                       iconClass: "text-orange-500 dark:text-orange-400",
                       onClick: () => (activeSurface.kind === "amp" ? closeSurface() : openAmp()),
+                      badge: null,
+                    },
+                    {
+                      kind: "capy" as const,
+                      label: "Capy",
+                      desc: "Cloud, Docks, Captains, Issues & SSE",
+                      shortcut: "Alt+Y",
+                      Icon: SparklesIcon,
+                      activeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+                      iconClass: "text-emerald-600 dark:text-emerald-400",
+                      onClick: () => (activeSurface.kind === "capy" ? closeSurface() : openCapy()),
                       badge: null,
                     },
                   ] as const

@@ -143,6 +143,7 @@ interface CustomWorkspaceState {
   openFeed: () => void;
   openCanvas: () => void;
   openAmp: (threadId?: string | null) => void;
+  openCapy: (threadId?: string | null) => void;
   openSpace: (groupId: string) => void;
   openCouncil: (councilId?: string | null) => void;
   openCouncilLaunchModal: (opts?: {
@@ -449,6 +450,11 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       openAmp: (threadId = null) =>
         set({
           activeSurface: { kind: "amp", threadId },
+          returnToCanvasAvailable: false,
+        }),
+      openCapy: (threadId = null) =>
+        set({
+          activeSurface: { kind: "capy", threadId },
           returnToCanvasAvailable: false,
         }),
       openSpace: (groupId) =>
