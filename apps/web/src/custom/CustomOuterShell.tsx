@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
+  ChevronUpIcon,
   HomeIcon,
   LayersIcon,
+  LayoutGridIcon,
   Maximize2Icon,
+  MessageSquareIcon,
   Minimize2Icon,
   MonitorIcon,
   NetworkIcon,
@@ -112,6 +116,81 @@ export function CustomOuterShell() {
   const prevZenRef = useRef<boolean>(zenMode);
   const preZenSnapshotRef = useRef<PreZenSnapshot | null>(null);
 
+  const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
+  const viewsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const viewsMenuRef = useRef<HTMLDivElement | null>(null);
+  const [viewsMenuPos, setViewsMenuPos] = useState<{ bottom: number; right: number }>({
+    bottom: 44,
+    right: 12,
+  });
+
+  const swarmLive = useMemo(() => {
+    const activeSwarms = swarms.filter((s) => !s.archived);
+    if (activeSwarms.length === 0) return { activeWorkers: 0, hasApproval: false };
+    const orchKeys = new Set(activeSwarms.map((s) => s.orchestratorThreadKey));
+    const activeWorkers = allThreads.filter(
+      (t) =>
+        t.status === "working" &&
+        t.nativeParentKey !== null &&
+        orchKeys.has(t.nativeParentKey),
+    ).length;
+    const hasApproval = allThreads.some(
+      (t) =>
+        t.hasPendingApproval &&
+        (orchKeys.has(t.key) ||
+          (t.nativeParentKey !== null && orchKeys.has(t.nativeParentKey))),
+    );
+    return { activeWorkers, hasApproval };
+  }, [swarms, allThreads]);
+
+  const councilLive = useMemo(
+    () =>
+      councils.some((c) => {
+        if (c.archived || !c.activeCycleId) return false;
+        const cy = c.cycles.find((x) => x.id === c.activeCycleId);
+        return (
+          cy?.phase === "opening" ||
+          cy?.phase === "critique_1" ||
+          cy?.phase === "critique_2" ||
+          cy?.phase === "chairman"
+        );
+      }),
+    [councils],
+  );
+
+  // Position & outside-click handling for the Custom Views popup
+  useEffect(() => {
+    if (!viewsMenuOpen) return;
+    const updatePos = () => {
+      const rect = viewsTriggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const bottom = Math.max(40, window.innerHeight - rect.top + 8);
+      const isNarrow = window.innerWidth < 640;
+      const menuW = Math.min(272, window.innerWidth - 16);
+      const right = isNarrow
+        ? 8
+        : Math.max(8, Math.min(window.innerWidth - menuW - 8, window.innerWidth - rect.right));
+      setViewsMenuPos({ bottom, right });
+    };
+    updatePos();
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (
+        viewsTriggerRef.current?.contains(target) ||
+        viewsMenuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setViewsMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("resize", updatePos);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("resize", updatePos);
+    };
+  }, [viewsMenuOpen]);
+
   // Toggle global Glasshouse visual polish (auto-disabled in Stock mode)
   useEffect(() => {
     document.documentElement.dataset.customPolish = sidebarMode === "stock" ? "false" : "true";
@@ -175,6 +254,12 @@ export function CustomOuterShell() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (viewsMenuOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setViewsMenuOpen(false);
+          return;
+        }
         if (swarmLaunchModalOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -347,6 +432,7 @@ export function CustomOuterShell() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    viewsMenuOpen,
     swarmLaunchModalOpen,
     closeSwarmLaunchModal,
     councilLaunchModalOpen,
@@ -512,143 +598,85 @@ export function CustomOuterShell() {
 
             <span className="hidden sm:inline-block h-3 w-px bg-border" />
 
-            {/* Home button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "home" ? closeSurface() : openHome())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
+            {/* Unified Custom Views Popup Trigger (Desktop + Mobile) */}
+            {(() => {
+              const activeTriggerMeta =
                 activeSurface.kind === "home"
-                  ? "bg-foreground/12 text-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Home surface (Alt+H)"
-            >
-              <HomeIcon className="size-3.5 sm:size-3" />
-              Home
-            </button>
+                  ? { label: "Home", Icon: HomeIcon, tone: "bg-foreground/12 text-foreground" }
+                  : activeSurface.kind === "feed"
+                    ? { label: "Feed", Icon: Rows3Icon, tone: "bg-foreground/12 text-foreground" }
+                    : activeSurface.kind === "canvas"
+                      ? { label: "Canvas", Icon: NetworkIcon, tone: "bg-foreground/12 text-foreground" }
+                      : activeSurface.kind === "swarm"
+                        ? { label: "Swarm", Icon: WorkflowIcon, tone: "bg-sky-500/20 text-sky-400" }
+                        : activeSurface.kind === "council"
+                          ? { label: "Council", Icon: UsersIcon, tone: "bg-violet-500/20 text-violet-400" }
+                          : activeSurface.kind === "amp"
+                            ? {
+                                label: "Amp",
+                                Icon: ZapIcon,
+                                tone: "bg-orange-500/20 text-orange-500 dark:text-orange-400",
+                              }
+                            : activeSurface.kind === "space"
+                              ? { label: "Space", Icon: LayersIcon, tone: "bg-foreground/12 text-foreground" }
+                              : null;
 
-            {/* Feed button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "feed" ? closeSurface() : openFeed())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
-                activeSurface.kind === "feed"
-                  ? "bg-foreground/12 text-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Agent Feed (Alt+F)"
-            >
-              <Rows3Icon className="size-3.5 sm:size-3" />
-              Feed
-            </button>
-
-            {/* Canvas button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
-                activeSurface.kind === "canvas"
-                  ? "bg-foreground/12 text-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Fleet Canvas (Alt+C)"
-            >
-              <NetworkIcon className="size-3.5 sm:size-3" />
-              Canvas
-            </button>
-
-            {/* Swarm button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "swarm" ? closeSurface() : openSwarm())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
-                activeSurface.kind === "swarm"
-                  ? "bg-sky-500/20 text-sky-400"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Agent Swarms (Alt+S)"
-            >
-              <WorkflowIcon className="size-3.5 sm:size-3" />
-              Swarm
-              {(() => {
-                const activeSwarms = swarms.filter((s) => !s.archived);
-                if (activeSwarms.length === 0) return null;
-                const orchKeys = new Set(activeSwarms.map((s) => s.orchestratorThreadKey));
-                const activeWorkers = allThreads.filter(
-                  (t) =>
-                    t.status === "working" &&
-                    t.nativeParentKey !== null &&
-                    orchKeys.has(t.nativeParentKey),
-                ).length;
-                const hasApproval = allThreads.some(
-                  (t) =>
-                    t.hasPendingApproval &&
-                    (orchKeys.has(t.key) ||
-                      (t.nativeParentKey !== null && orchKeys.has(t.nativeParentKey))),
-                );
-                if (hasApproval) {
-                  return <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />;
-                }
-                if (activeWorkers > 0) {
-                  return (
-                    <span className="rounded-full bg-emerald-500/20 px-1 font-mono text-[9.5px] font-semibold text-emerald-400">
-                      {activeWorkers}
+              const TriggerIcon = activeTriggerMeta?.Icon ?? LayoutGridIcon;
+              return (
+                <button
+                  ref={viewsTriggerRef}
+                  type="button"
+                  onClick={() => setViewsMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={viewsMenuOpen}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 sm:py-0.5 font-medium transition-colors",
+                    activeTriggerMeta
+                      ? cn("border-transparent", activeTriggerMeta.tone)
+                      : viewsMenuOpen
+                        ? "border-border bg-accent text-foreground"
+                        : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  title="Custom Views menu (Home, Feed, Canvas, Swarm, Council, Amp, Zen)"
+                >
+                  <TriggerIcon className="size-3.5 sm:size-3" />
+                  {activeTriggerMeta ? (
+                    <span>{activeTriggerMeta.label}</span>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">Views</span>
+                      <span className="hidden sm:inline">Custom Views</span>
+                    </>
+                  )}
+                  {swarmLive.hasApproval ? (
+                    <span
+                      className="size-1.5 rounded-full bg-amber-400 animate-pulse"
+                      title="Swarm awaiting approval"
+                    />
+                  ) : swarmLive.activeWorkers > 0 ? (
+                    <span
+                      className="rounded-full bg-emerald-500/20 px-1 font-mono text-[9.5px] font-semibold text-emerald-500 dark:text-emerald-400"
+                      title={`${swarmLive.activeWorkers} active swarm worker(s)`}
+                    >
+                      {swarmLive.activeWorkers}
                     </span>
-                  );
-                }
-                return null;
-              })()}
-            </button>
+                  ) : councilLive ? (
+                    <span
+                      className="size-1.5 rounded-full bg-emerald-400 animate-pulse"
+                      title="Advisory Council deliberating"
+                    />
+                  ) : null}
+                  <ChevronUpIcon
+                    className={cn(
+                      "size-3 opacity-70 transition-transform",
+                      viewsMenuOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+              );
+            })()}
 
-            {/* Council button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "council" ? closeSurface() : openCouncil())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
-                activeSurface.kind === "council"
-                  ? "bg-violet-500/20 text-violet-400"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Advisory Council (Alt+K)"
-            >
-              <UsersIcon className="size-3.5 sm:size-3" />
-              Council
-              {councils.some((c) => {
-                if (c.archived || !c.activeCycleId) return false;
-                const cy = c.cycles.find((x) => x.id === c.activeCycleId);
-                return (
-                  cy?.phase === "opening" ||
-                  cy?.phase === "critique_1" ||
-                  cy?.phase === "critique_2" ||
-                  cy?.phase === "chairman"
-                );
-              }) ? (
-                <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              ) : null}
-            </button>
-
-            {/* Amp Threads button */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "amp" ? closeSurface() : openAmp())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
-                activeSurface.kind === "amp"
-                  ? "bg-orange-500/20 text-orange-500 dark:text-orange-400"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-              title="Amp Threads Viewer (Alt+A)"
-            >
-              <ZapIcon className="size-3.5 sm:size-3" />
-              Amp
-            </button>
-
-            {/* Attach Group Context button */}
+            {/* Attach Group Context button (kept separate as a composer action) */}
             <button
               type="button"
               onClick={() =>
@@ -658,22 +686,181 @@ export function CustomOuterShell() {
               title="Attach Group Context to composer (Alt+G)"
             >
               <LayersIcon className="size-3.5 sm:size-3" />
-              <span className="hidden xs:inline sm:inline">Group</span>
-            </button>
-
-            {/* Zen button (desktop only) */}
-            <button
-              type="button"
-              onClick={() => setZenMode(true)}
-              className="hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              title="Zen / Focus Mode (Alt+Z)"
-            >
-              <Maximize2Icon className="size-3" />
-              Zen
+              <span>Group</span>
             </button>
           </div>
         </div>
       )}
+
+      {/* Portaled Custom Views Popup Menu (Desktop popover + Mobile bottom sheet) */}
+      {viewsMenuOpen && !zenMode && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={viewsMenuRef}
+              role="menu"
+              style={{
+                bottom: viewsMenuPos.bottom,
+                right: viewsMenuPos.right,
+              }}
+              className="fixed z-[90] w-[min(272px,calc(100vw-1rem))] rounded-xl border border-border/80 bg-popover/98 p-1.5 text-popover-foreground shadow-2xl backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span>Custom Views</span>
+                {activeSurface.kind !== "chat" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewsMenuOpen(false);
+                      closeSurface();
+                    }}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-normal normal-case tracking-normal text-foreground hover:bg-accent"
+                  >
+                    <MessageSquareIcon className="size-3" />
+                    Back to Chat
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="max-h-[65vh] space-y-0.5 overflow-y-auto">
+                {(
+                  [
+                    {
+                      kind: "home" as const,
+                      label: "Home",
+                      desc: "Triage, needs-you & review",
+                      shortcut: "Alt+H",
+                      Icon: HomeIcon,
+                      activeClass: "bg-foreground/10 text-foreground",
+                      iconClass: "text-foreground/80",
+                      onClick: () => (activeSurface.kind === "home" ? closeSurface() : openHome()),
+                      badge: null,
+                    },
+                    {
+                      kind: "feed" as const,
+                      label: "Agent Feed",
+                      desc: "Swipeable thread card deck",
+                      shortcut: "Alt+F",
+                      Icon: Rows3Icon,
+                      activeClass: "bg-foreground/10 text-foreground",
+                      iconClass: "text-foreground/80",
+                      onClick: () => (activeSurface.kind === "feed" ? closeSurface() : openFeed()),
+                      badge: null,
+                    },
+                    {
+                      kind: "canvas" as const,
+                      label: "Fleet Canvas",
+                      desc: "Spatial map, districts & terminals",
+                      shortcut: "Alt+C",
+                      Icon: NetworkIcon,
+                      activeClass: "bg-foreground/10 text-foreground",
+                      iconClass: "text-foreground/80",
+                      onClick: () => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas()),
+                      badge: null,
+                    },
+                    {
+                      kind: "swarm" as const,
+                      label: "Agent Swarm",
+                      desc: "Multi-provider orchestrator",
+                      shortcut: "Alt+S",
+                      Icon: WorkflowIcon,
+                      activeClass: "bg-sky-500/15 text-sky-500 dark:text-sky-400",
+                      iconClass: "text-sky-500 dark:text-sky-400",
+                      onClick: () => (activeSurface.kind === "swarm" ? closeSurface() : openSwarm()),
+                      badge: swarmLive.hasApproval ? (
+                        <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      ) : swarmLive.activeWorkers > 0 ? (
+                        <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 font-mono text-[9.5px] font-semibold text-emerald-500 dark:text-emerald-400">
+                          {swarmLive.activeWorkers}
+                        </span>
+                      ) : null,
+                    },
+                    {
+                      kind: "council" as const,
+                      label: "Advisory Council",
+                      desc: "Multi-model deliberation room",
+                      shortcut: "Alt+K",
+                      Icon: UsersIcon,
+                      activeClass: "bg-violet-500/15 text-violet-500 dark:text-violet-400",
+                      iconClass: "text-violet-500 dark:text-violet-400",
+                      onClick: () => (activeSurface.kind === "council" ? closeSurface() : openCouncil()),
+                      badge: councilLive ? (
+                        <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      ) : null,
+                    },
+                    {
+                      kind: "amp" as const,
+                      label: "Amp Threads",
+                      desc: "Amp External API v2 viewer",
+                      shortcut: "Alt+A",
+                      Icon: ZapIcon,
+                      activeClass: "bg-orange-500/15 text-orange-500 dark:text-orange-400",
+                      iconClass: "text-orange-500 dark:text-orange-400",
+                      onClick: () => (activeSurface.kind === "amp" ? closeSurface() : openAmp()),
+                      badge: null,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const isActive = activeSurface.kind === item.kind;
+                  const ItemIcon = item.Icon;
+                  return (
+                    <button
+                      key={item.kind}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setViewsMenuOpen(false);
+                        item.onClick();
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-lg px-2 py-2 sm:py-1.5 text-left transition-colors",
+                        isActive ? item.activeClass : "hover:bg-accent/80 text-foreground",
+                      )}
+                    >
+                      <ItemIcon className={cn("size-4 sm:size-3.5 shrink-0", item.iconClass)} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-xs font-medium leading-tight">
+                          <span>{item.label}</span>
+                          {item.badge}
+                        </div>
+                        <div className="truncate text-[10px] text-muted-foreground">
+                          {item.desc}
+                        </div>
+                      </div>
+                      <kbd className="hidden sm:inline-block shrink-0 rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                        {item.shortcut}
+                      </kbd>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Zen Mode footer action */}
+              <div className="mt-1 hidden sm:block border-t border-border/60 pt-1">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setViewsMenuOpen(false);
+                    setZenMode(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-muted-foreground transition-colors hover:bg-accent/80 hover:text-foreground"
+                >
+                  <Maximize2Icon className="size-3.5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-foreground">Zen Mode</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      Distraction-free focus layout
+                    </div>
+                  </div>
+                  <kbd className="shrink-0 rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                    Alt+Z
+                  </kbd>
+                </button>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
