@@ -15,6 +15,7 @@ import {
   UsersIcon,
   WorkflowIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react";
 
 import { useSidebar } from "../components/ui/sidebar";
@@ -74,6 +75,7 @@ export function CustomOuterShell() {
   const openHome = useCustomWorkspaceStore((s) => s.openHome);
   const openFeed = useCustomWorkspaceStore((s) => s.openFeed);
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
+  const openAmp = useCustomWorkspaceStore((s) => s.openAmp);
   const openCouncil = useCustomWorkspaceStore((s) => s.openCouncil);
   const councils = useCustomWorkspaceStore((s) => s.councils);
   const councilLaunchModalOpen = useCustomWorkspaceStore((s) => s.councilLaunchModalOpen);
@@ -191,8 +193,8 @@ export function CustomOuterShell() {
           closeGroupContextPicker();
           return;
         }
-        if (activeSurface.kind === "canvas") {
-          // CustomCanvasView owns Escape layering (connect -> hints -> menus -> Quick View -> close)
+        if (activeSurface.kind === "canvas" || activeSurface.kind === "amp") {
+          // CustomCanvasView & CustomAmpView own Escape layering (modals/search -> close)
           return;
         }
         if (activeSurface.kind !== "chat") {
@@ -257,6 +259,13 @@ export function CustomOuterShell() {
         e.stopImmediatePropagation();
         if (activeSurface.kind === "swarm") closeSurface();
         else openSwarm();
+        return;
+      }
+      if (lower === "a" || code === "KeyA") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (activeSurface.kind === "amp") closeSurface();
+        else openAmp();
         return;
       }
       if (
@@ -350,6 +359,7 @@ export function CustomOuterShell() {
     openHome,
     openFeed,
     openCanvas,
+    openAmp,
     openCouncil,
     openSwarm,
     closeSurface,
@@ -620,6 +630,22 @@ export function CustomOuterShell() {
               }) ? (
                 <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
               ) : null}
+            </button>
+
+            {/* Amp Threads button */}
+            <button
+              type="button"
+              onClick={() => (activeSurface.kind === "amp" ? closeSurface() : openAmp())}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-1.5 py-1 sm:py-0.5 font-medium transition-colors",
+                activeSurface.kind === "amp"
+                  ? "bg-orange-500/20 text-orange-500 dark:text-orange-400"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              title="Amp Threads Viewer (Alt+A)"
+            >
+              <ZapIcon className="size-3.5 sm:size-3" />
+              Amp
             </button>
 
             {/* Attach Group Context button */}

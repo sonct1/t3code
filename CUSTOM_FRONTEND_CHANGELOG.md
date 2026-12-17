@@ -2,6 +2,15 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-17
+
+### Added
+- **Amp Threads Viewer & Interactive Client (`ampApi.ts`, `ampApi.test.ts`, `CustomAmpView.tsx`, `Alt+A`)**:
+  - **Direct Browser Client for Amp External API v2**: Connects directly to `https://ampcode.com/api/v2` (or a custom Amp workspace domain) with a Personal Access Token (or M2M token) stored strictly in device-local browser storage (`t3code:amp-external-api:v1`, isolated from `:3774` workspace sync), verifying identity and granted scopes (including deprecated scope aliases) via `GET /api/v2/actor`.
+  - **Thread Explorer & Hierarchy**: Lists and cursor-paginates threads (deduped by ID), with **Tree** (cycle-safe `parentThreadID` / `mainThreadID` nesting), **Recent**, and **Repo** views, live status counters & filters (`Working`, `Approval`, `Error`, `Pinned`, `Unread`), direct paste-to-open for any `T-...` ID or Amp thread URL, and responsive mobile list/detail switching.
+  - **Rich Transcript Renderer**: Renders transcripts with T3's native `<ChatMarkdown />`, collapsible **Thinking** blocks, smart **Tool Call** cards that automatically pair `tool_result` outputs onto their initiating `tool_use` call, inline image/attachment previews, defensive unknown-block fallback, per-message and full-thread Raw JSON inspection, and 1-click Markdown transcript export.
+  - **Interactive Orb Launch, Follow-Up, Steer & Live Polling**: Includes a **+ New Orb** modal (`POST /api/v2/threads` with project, model, agent mode, effort, speed, visibility, labels, Space ID, and 3-step resumable attachments), follow-up and mid-turn **`Steer`** (`steer: true`) replies (`POST /api/v2/threads/{id}/messages`), and adaptive visibility-aware polling (fast while `working` / `awaiting_approval`, slower when idle).
+
 ## 2026-12-16
 
 ### Fixed

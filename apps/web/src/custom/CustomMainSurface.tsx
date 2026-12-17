@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 
+import { CustomAmpView } from "./CustomAmpView";
 import { CustomCanvasView } from "./CustomCanvasView";
 import { CustomCouncilView } from "./CustomCouncilView";
 import { CustomFeedView } from "./CustomFeedView";
@@ -42,6 +43,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "swarm") {
     return <CustomSwarmView swarmId={activeSurface.swarmId} />;
+  }
+
+  if (activeSurface.kind === "amp") {
+    return <CustomAmpView initialThreadId={activeSurface.threadId ?? null} />;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

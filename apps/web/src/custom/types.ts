@@ -11,7 +11,8 @@ export type CustomSurface =
   | { kind: "canvas" }
   | { kind: "space"; groupId: string }
   | { kind: "council"; councilId: string | null }
-  | { kind: "swarm"; swarmId: string | null };
+  | { kind: "swarm"; swarmId: string | null }
+  | { kind: "amp"; threadId?: string | null };
 
 export type CustomThreadLinkKind = "branch" | "related";
 
