@@ -342,8 +342,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   const t3AcpCandidates = useMemo<CapyT3AcpCandidate[]>(() => {
     const groupById = new Map(t3Groups.map((g) => [g.id, g]));
     return t3Threads.map((t) => {
-      const grp = groupOfThread(t.key);
-      const grpObj = grp ? groupById.get(grp.id) : undefined;
+      const grpId = groupOfThread.get(t.key) ?? null;
+      const grpObj = grpId ? groupById.get(grpId) : undefined;
       return {
         key: t.key,
         id: t.id,
@@ -352,8 +352,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         projectName: t.projectName,
         providerInstanceId: t.providerInstanceId ?? null,
         activeProviderThreadId: t.activeProviderThreadId ?? null,
-        groupId: grpObj?.id ?? grp?.id ?? null,
-        groupName: grpObj?.name ?? grp?.name ?? null,
+        groupId: grpObj?.id ?? grpId,
+        groupName: grpObj?.name ?? null,
         updatedAtMs: t.updatedAtMs,
       };
     });
