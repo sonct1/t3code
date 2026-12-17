@@ -118,7 +118,10 @@ export interface CapyDockListResponse {
 
 export interface CapyFolder {
   id: string;
-  name: string;
+  name?: string | null | undefined;
+  kind?: "pinned" | "custom" | string | undefined;
+  visibility?: "private" | "shared" | string | undefined;
+  section?: "threads" | "captains" | string | undefined;
   color?: string | undefined;
   threadCount?: number | undefined;
   [key: string]: unknown;

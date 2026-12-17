@@ -372,9 +372,15 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   }, [selectedThreadId]);
 
   useEffect(() => {
-    void checkLocalCapyAcpKeyStatus().then(setAcpKeySynced);
+    void checkLocalCapyAcpKeyStatus().then((configured) => {
+      setAcpKeySynced(configured);
+      // Auto-provision ~/.config/capy/api-key if user already connected in localStorage
+      if (!configured && config.apiKey.trim()) {
+        void syncCapyKeyToLocalAcp(config.apiKey).then(setAcpKeySynced);
+      }
+    });
     void fetchLocalCapyAcpSessions().then(setAcpSessionMap);
-  }, []);
+  }, [config.apiKey]);
 
   const t3AcpCandidates = useMemo<CapyT3AcpCandidate[]>(() => {
     const groupById = new Map(t3Groups.map((g) => [g.id, g]));
@@ -414,9 +420,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
     return m;
   }, [docks, pools]);
 
-  // Real pinned thread IDs derived from Capy's Pinned folder (if present) + thread.pinned
+  // Real pinned thread IDs derived from Capy's `kind === "pinned"` folder (name is null for system Pinned folder)
   const pinnedFolder = useMemo(
-    () => folders.find((f) => f.name.toLowerCase() === "pinned") ?? null,
+    () =>
+      folders.find((f) => f.kind === "pinned" || (f.name ?? "").toLowerCase() === "pinned") ?? null,
     [folders],
   );
 
@@ -480,7 +487,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       if (foldersRes.status === "fulfilled") {
         setFolders(foldersRes.value);
         // Preload Pinned folder membership
-        const pf = foldersRes.value.find((f) => f.name.toLowerCase() === "pinned");
+        const pf = foldersRes.value.find(
+          (f) => f.kind === "pinned" || (f.name ?? "").toLowerCase() === "pinned",
+        );
         if (pf) {
           void listCapyFolderThreads(config.apiKey, pf.id)
             .then((ft) =>
@@ -1454,7 +1463,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       )}
                     >
                       <FolderIcon className="size-2.5" />
-                      <span className="max-w-[90px] truncate">{f.name}</span>
+                      <span className="max-w-[90px] truncate">
+                        {f.name || (f.kind === "pinned" ? "Pinned" : f.id)}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -1920,7 +1931,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                   >
                                     <span className="flex items-center gap-1.5 truncate">
                                       <FolderIcon className="size-3" />
-                                      <span className="truncate">{f.name}</span>
+                                      <span className="truncate">
+                                        {f.name || (f.kind === "pinned" ? "Pinned" : f.id)}
+                                      </span>
                                     </span>
                                     {inFolder ? <CheckIcon className="size-3 text-emerald-500" /> : null}
                                   </button>

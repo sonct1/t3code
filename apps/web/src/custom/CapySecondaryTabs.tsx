@@ -911,7 +911,10 @@ export function CapyIssuesTab(props: {
                 if (stateFilter !== "all" && stId !== stateFilter) return false;
                 if (search.trim()) {
                   const q = search.toLowerCase();
-                  return iss.code.toLowerCase().includes(q) || iss.title.toLowerCase().includes(q);
+                  return (
+                    (iss.code ?? "").toLowerCase().includes(q) ||
+                    (iss.title ?? "").toLowerCase().includes(q)
+                  );
                 }
                 return true;
               })
