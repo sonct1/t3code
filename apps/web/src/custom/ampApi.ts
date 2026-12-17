@@ -200,6 +200,33 @@ export function ampApiUrl(baseUrl: string, path: string): string {
   return `${cleanBase}/api/v2${cleanPath}`;
 }
 
+/**
+ * Resolves the local `:3774` CORS proxy prefix when running inside T3 Code Desktop
+ * or the `:3774` Tailscale mobile PWA. Amp's API currently omits
+ * `Access-Control-Allow-Origin` on GET/POST responses (sending it only on OPTIONS),
+ * so routing through `:3774/api/amp-proxy/*` avoids browser CORS blocks cleanly.
+ */
+export function resolveAmpProxyPrefix(): string | null {
+  if (typeof window === "undefined") return null;
+  if (window.location.port === "3774") {
+    return "/api/amp-proxy";
+  }
+  const proto = window.location.protocol;
+  const host = window.location.hostname;
+  if (
+    "desktopBridge" in window ||
+    proto === "file:" ||
+    proto === "app:" ||
+    proto === "t3code:" ||
+    proto === "t3code-dev:" ||
+    host === "127.0.0.1" ||
+    host === "localhost"
+  ) {
+    return "http://127.0.0.1:3774/api/amp-proxy";
+  }
+  return null;
+}
+
 export function ampThreadWebUrl(baseUrl: string, threadId: string): string {
   const cleanBase = normalizeAmpBaseUrl(baseUrl);
   return `${cleanBase}/threads/${encodeURIComponent(threadId)}`;
@@ -320,16 +347,49 @@ async function ampFetchJson<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const url = ampApiUrl(config.baseUrl, path);
+  const cleanBase = normalizeAmpBaseUrl(config.baseUrl);
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const proxyPrefix = resolveAmpProxyPrefix();
+
   let res: Response;
-  try {
-    res = await fetch(url, {
-      ...init,
-      headers,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new AmpApiError(`Network error reaching ${normalizeAmpBaseUrl(config.baseUrl)}: ${msg}`, 0, "network_error");
+  if (proxyPrefix) {
+    const proxyHeaders = new Headers(headers);
+    proxyHeaders.set("X-Amp-Base-Url", cleanBase);
+    try {
+      res = await fetch(`${proxyPrefix}${cleanPath}`, {
+        ...init,
+        headers: proxyHeaders,
+      });
+    } catch {
+      // Fall back to direct request if :3774 proxy is not running on this machine
+      try {
+        res = await fetch(ampApiUrl(cleanBase, cleanPath), {
+          ...init,
+          headers,
+        });
+      } catch (directErr) {
+        const msg = directErr instanceof Error ? directErr.message : String(directErr);
+        throw new AmpApiError(
+          `Network/CORS error reaching ${cleanBase} (and local :3774 proxy unavailable): ${msg}`,
+          0,
+          "network_error",
+        );
+      }
+    }
+  } else {
+    try {
+      res = await fetch(ampApiUrl(cleanBase, cleanPath), {
+        ...init,
+        headers,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new AmpApiError(
+        `Network error reaching ${cleanBase}: ${msg}`,
+        0,
+        "network_error",
+      );
+    }
   }
 
   const text = await res.text();
