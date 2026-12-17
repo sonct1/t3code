@@ -51,6 +51,7 @@ export interface CustomThreadItem {
   updatedAtMs: number;
   nativeParentKey: string | null;
   providerInstanceId?: string | null;
+  activeProviderThreadId?: string | null;
   modelSlug?: string | null;
   isDemo?: boolean;
 }

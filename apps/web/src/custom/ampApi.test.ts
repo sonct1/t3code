@@ -3,9 +3,12 @@ import {
   ampApiUrl,
   ampThreadWebUrl,
   buildAmpThreadTree,
+  buildAmpToT3AcpLinkMap,
+  compareAmpThreads,
   dedupeAmpThreads,
   exportAmpThreadAsMarkdown,
   extractAmpThreadId,
+  extractSubThreadIds,
   formatAmpRepoLabel,
   getAmpCapabilities,
   hasAmpScope,
@@ -98,27 +101,116 @@ describe("dedupeAmpThreads & buildAmpThreadTree", () => {
     expect(result[1]?.title).toBe("New title");
   });
 
-  it("nests sub-threads under parentThreadID without cycling", () => {
+  it("nests embedded subThreads objects & parentThreadID without cycling, and sorts most recent first", () => {
     const threads: AmpThread[] = [
+      {
+        id: "T-older-root",
+        title: "Older Root",
+        updatedAt: "2026-12-17T01:00:00Z",
+        subThreads: [
+          {
+            id: "T-embedded-child",
+            title: "Embedded Child (freshest!)",
+            updatedAt: "2026-12-17T06:00:00Z",
+          },
+        ],
+      },
       { id: "T-root", title: "Root", updatedAt: "2026-12-17T05:00:00Z" },
       { id: "T-child", title: "Child", parentThreadID: "T-root", updatedAt: "2026-12-17T04:00:00Z" },
+      { id: "T-orphan", title: "Orphan Sub", parentThreadID: "T-unloaded-parent", updatedAt: "2026-12-17T05:30:00Z" },
       { id: "T-cycle-a", title: "A", parentThreadID: "T-cycle-b", updatedAt: "2026-12-17T03:00:00Z" },
       { id: "T-cycle-b", title: "B", parentThreadID: "T-cycle-a", updatedAt: "2026-12-17T02:00:00Z" },
     ];
 
-    const tree = buildAmpThreadTree(threads);
-    const rootNode = tree.find((n) => n.thread.id === "T-root");
-    expect(rootNode?.children.map((c) => c.thread.id)).toEqual(["T-child"]);
+    expect(extractSubThreadIds(threads[0]!)).toEqual(["T-embedded-child"]);
+
+    const { roots, orphanSubThreadCount } = buildAmpThreadTree(threads, {
+      sortBy: "recent",
+      hideOrphanSubThreads: true,
+    });
+    expect(orphanSubThreadCount).toBe(1);
+    // T-older-root bubbles to #1 because its embedded child is at 06:00
+    expect(roots[0]?.thread.id).toBe("T-older-root");
+    expect(roots[0]?.children.map((c) => c.thread.id)).toEqual(["T-embedded-child"]);
+    expect(roots.find((n) => n.thread.id === "T-root")?.children.map((c) => c.thread.id)).toEqual([
+      "T-child",
+    ]);
+    // Orphan sub-thread hidden when hideOrphanSubThreads: true
+    expect(roots.some((n) => n.thread.id === "T-orphan")).toBe(false);
     // Cycle nodes must not disappear
     const allIds: string[] = [];
-    const walk = (nodes: typeof tree) => {
+    const walk = (nodes: typeof roots) => {
       for (const n of nodes) {
         allIds.push(n.thread.id);
         walk(n.children);
       }
     };
-    walk(tree);
-    expect(allIds.sort()).toEqual(["T-child", "T-cycle-a", "T-cycle-b", "T-root"]);
+    walk(roots);
+    expect(allIds.sort()).toEqual([
+      "T-child",
+      "T-cycle-a",
+      "T-cycle-b",
+      "T-embedded-child",
+      "T-older-root",
+      "T-root",
+    ]);
+  });
+
+  it("sorts threads accurately across sort modes and matches T3 ACP sessions", () => {
+    const a: AmpThread = {
+      id: "T-1",
+      title: "Zebra task",
+      createdAt: "2026-12-17T01:00:00Z",
+      updatedAt: "2026-12-17T05:00:00Z",
+      stats: { messageCount: 4, userMessageCount: 2, lastUserMessageAt: "2026-12-17T04:00:00Z" },
+      repositories: [{ url: "https://github.com/thelaggingway/t3code" }],
+    };
+    const b: AmpThread = {
+      id: "T-2",
+      title: "Alpha task",
+      createdAt: "2026-12-17T02:00:00Z",
+      updatedAt: "2026-12-17T03:00:00Z",
+      stats: { messageCount: 25, userMessageCount: 10 },
+    };
+    expect(compareAmpThreads(a, b, "recent")).toBeLessThan(0);
+    expect(compareAmpThreads(a, b, "messages")).toBeGreaterThan(0);
+    expect(compareAmpThreads(a, b, "title")).toBeGreaterThan(0);
+
+    const links = buildAmpToT3AcpLinkMap(
+      [a, b],
+      [
+        {
+          key: "local:th-1",
+          id: "th-1",
+          environmentId: "local",
+          title: "Unrelated title",
+          projectName: "t3code",
+          providerInstanceId: "amp-acp",
+          activeProviderThreadId: "T-2",
+          groupId: "g-1",
+          groupName: "Core",
+          groupColor: "#f97316",
+          updatedAtMs: Date.parse("2026-12-17T03:00:00Z"),
+        },
+        {
+          key: "local:th-2",
+          id: "th-2",
+          environmentId: "local",
+          title: "Zebra task",
+          projectName: "t3code",
+          providerInstanceId: "amp",
+          activeProviderThreadId: null,
+          groupId: "g-2",
+          groupName: "Frontend",
+          groupColor: "#38bdf8",
+          updatedAtMs: Date.parse("2026-12-17T05:00:00Z"),
+        },
+      ],
+    );
+    expect(links.get("T-2")?.matchKind).toBe("session_id");
+    expect(links.get("T-2")?.groupName).toBe("Core");
+    expect(links.get("T-1")?.matchKind).toBe("title_repo");
+    expect(links.get("T-1")?.groupName).toBe("Frontend");
   });
 });
 

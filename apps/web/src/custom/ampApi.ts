@@ -91,7 +91,8 @@ export interface AmpThread {
   parentThreadID?: string;
   repositories?: AmpRepository[];
   labels?: string[];
-  subThreads?: string[];
+  /** OpenAPI v2 returns embedded `v2.Thread[]` objects; tolerate string IDs too. */
+  subThreads?: Array<AmpThread | string>;
 }
 
 export interface AmpListThreadsResponse {
@@ -674,83 +675,349 @@ export async function fetchAmpThreadUsage(
   );
 }
 
+export type AmpSortMode =
+  | "recent"
+  | "user_msg"
+  | "updated"
+  | "created"
+  | "messages"
+  | "title";
+
+export interface AmpThreadFilters {
+  query: string;
+  statuses: AmpAgentStateKind[];
+  repos: string[];
+  hosts: string[];
+  labels: string[];
+  t3GroupIds: string[];
+  acpScope: "all" | "acp_only" | "external_only";
+  timeWindow: "all" | "1h" | "6h" | "24h" | "7d" | "custom";
+  timeDirection: "within" | "older";
+  customHours: string;
+  pinnedOnly: boolean;
+  unreadOnly: boolean;
+  hideOrphanSubThreads: boolean;
+  pinnedFirst: boolean;
+  sortBy: AmpSortMode;
+}
+
+export const DEFAULT_AMP_FILTERS: AmpThreadFilters = {
+  query: "",
+  statuses: [],
+  repos: [],
+  hosts: [],
+  labels: [],
+  t3GroupIds: [],
+  acpScope: "all",
+  timeWindow: "all",
+  timeDirection: "within",
+  customHours: "",
+  pinnedOnly: false,
+  unreadOnly: false,
+  hideOrphanSubThreads: true,
+  pinnedFirst: false,
+  sortBy: "recent",
+};
+
+export interface AmpSavedLens {
+  id: string;
+  name: string;
+  filters: AmpThreadFilters;
+}
+
+export const AMP_LENSES_STORAGE_KEY = "t3code:amp-saved-lenses:v1";
+
+export function loadAmpSavedLenses(): AmpSavedLens[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(AMP_LENSES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x): x is AmpSavedLens => Boolean(x && typeof x.id === "string" && typeof x.name === "string" && x.filters))
+      .map((x) => ({
+        id: x.id,
+        name: x.name,
+        filters: { ...DEFAULT_AMP_FILTERS, ...x.filters },
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveAmpSavedLenses(lenses: readonly AmpSavedLens[]): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(AMP_LENSES_STORAGE_KEY, JSON.stringify(lenses));
+    }
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function extractSubThreadIds(thread: AmpThread): string[] {
+  if (!Array.isArray(thread.subThreads)) return [];
+  const ids: string[] = [];
+  for (const item of thread.subThreads) {
+    if (typeof item === "string" && item) {
+      ids.push(item);
+    } else if (item && typeof item === "object" && typeof item.id === "string" && item.id) {
+      ids.push(item.id);
+    }
+  }
+  return ids;
+}
+
+function parseIsoMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 /**
- * Deduplicates Amp threads by `id` (keeping the fresher entry) and sorts by `updatedAt` desc.
+ * Resolves the most accurate recency timestamp for an Amp thread (ms since epoch),
+ * preferring real conversation/agent activity over sync-only metadata.
+ */
+export function resolveAmpThreadActivityMs(thread: AmpThread): number {
+  const updatedMs = parseIsoMs(thread.updatedAt);
+  const lastUserMs = parseIsoMs(thread.stats?.lastUserMessageAt);
+  const agentMs = parseIsoMs(thread.agentState?.updatedAt);
+  const createdMs = parseIsoMs(thread.createdAt);
+  const syncedMs = parseIsoMs(thread.firstSyncedAt);
+  return Math.max(updatedMs, lastUserMs, agentMs, createdMs, syncedMs);
+}
+
+/**
+ * Returns the ISO string to display as relative time for a thread under a given sort mode.
+ */
+export function resolveAmpThreadDisplayTimestamp(
+  thread: AmpThread,
+  sortBy: AmpSortMode = "recent",
+): string | undefined {
+  if (sortBy === "created") return thread.createdAt ?? thread.updatedAt;
+  if (sortBy === "user_msg") {
+    return thread.stats?.lastUserMessageAt ?? thread.updatedAt ?? thread.createdAt;
+  }
+  if (sortBy === "updated") return thread.updatedAt ?? thread.createdAt;
+  const bestMs = resolveAmpThreadActivityMs(thread);
+  if (bestMs <= 0) return thread.updatedAt ?? thread.createdAt;
+  return new Date(bestMs).toISOString();
+}
+
+export function getAmpThreadSortValue(thread: AmpThread, sortBy: AmpSortMode): number {
+  switch (sortBy) {
+    case "user_msg":
+      return (
+        parseIsoMs(thread.stats?.lastUserMessageAt) ||
+        parseIsoMs(thread.updatedAt) ||
+        parseIsoMs(thread.createdAt)
+      );
+    case "updated":
+      return parseIsoMs(thread.updatedAt) || parseIsoMs(thread.createdAt);
+    case "created":
+      return parseIsoMs(thread.createdAt) || parseIsoMs(thread.updatedAt);
+    case "messages":
+      return thread.stats?.messageCount ?? 0;
+    case "recent":
+    default:
+      return resolveAmpThreadActivityMs(thread);
+  }
+}
+
+export function compareAmpThreads(
+  a: AmpThread,
+  b: AmpThread,
+  sortBy: AmpSortMode = "recent",
+  pinnedFirst = false,
+): number {
+  if (pinnedFirst) {
+    const aPin = Boolean(a.pinned);
+    const bPin = Boolean(b.pinned);
+    if (aPin !== bPin) return aPin ? -1 : 1;
+  }
+  if (sortBy === "title") {
+    const aTitle = (a.title?.trim() || a.id).toLowerCase();
+    const bTitle = (b.title?.trim() || b.id).toLowerCase();
+    const cmp = aTitle.localeCompare(bTitle);
+    if (cmp !== 0) return cmp;
+  } else {
+    const diff = getAmpThreadSortValue(b, sortBy) - getAmpThreadSortValue(a, sortBy);
+    if (diff !== 0) return diff;
+  }
+  return resolveAmpThreadActivityMs(b) - resolveAmpThreadActivityMs(a);
+}
+
+/**
+ * Deduplicates Amp threads by `id` (flattening embedded `subThreads` objects so
+ * children inherit `parentThreadID` and never duplicate), sorted most-recent first.
  */
 export function dedupeAmpThreads(threads: readonly AmpThread[]): AmpThread[] {
   const byId = new Map<string, AmpThread>();
-  for (const t of threads) {
-    if (!t?.id) continue;
-    const existing = byId.get(t.id);
+
+  const upsert = (t: AmpThread, impliedParentId?: string) => {
+    if (!t?.id) return;
+    const normalized: AmpThread =
+      impliedParentId && !t.parentThreadID && impliedParentId !== t.id
+        ? { ...t, parentThreadID: impliedParentId }
+        : t;
+    const existing = byId.get(normalized.id);
     if (!existing) {
-      byId.set(t.id, t);
-      continue;
+      byId.set(normalized.id, normalized);
+    } else {
+      const existingTs = resolveAmpThreadActivityMs(existing);
+      const nextTs = resolveAmpThreadActivityMs(normalized);
+      const merged: AmpThread =
+        nextTs >= existingTs ? { ...existing, ...normalized } : { ...normalized, ...existing };
+      const inheritedParent = existing.parentThreadID ?? normalized.parentThreadID;
+      if (!merged.parentThreadID && inheritedParent) {
+        merged.parentThreadID = inheritedParent;
+      }
+      const inheritedMain = existing.mainThreadID ?? normalized.mainThreadID;
+      if (!merged.mainThreadID && inheritedMain) {
+        merged.mainThreadID = inheritedMain;
+      }
+      byId.set(normalized.id, merged);
     }
-    const existingTs = Date.parse(existing.updatedAt ?? existing.createdAt ?? "") || 0;
-    const nextTs = Date.parse(t.updatedAt ?? t.createdAt ?? "") || 0;
-    byId.set(t.id, nextTs >= existingTs ? { ...existing, ...t } : { ...t, ...existing });
+
+    if (Array.isArray(t.subThreads)) {
+      for (const sub of t.subThreads) {
+        if (sub && typeof sub === "object" && typeof sub.id === "string" && sub.id !== t.id) {
+          upsert(sub, t.id);
+        }
+      }
+    }
+  };
+
+  for (const t of threads) {
+    upsert(t);
   }
-  return [...byId.values()].sort((a, b) => {
-    const aTs = Date.parse(a.updatedAt ?? a.createdAt ?? "") || 0;
-    const bTs = Date.parse(b.updatedAt ?? b.createdAt ?? "") || 0;
-    return bTs - aTs;
-  });
+
+  return [...byId.values()].sort((a, b) => compareAmpThreads(a, b, "recent", false));
 }
 
 export interface AmpThreadTreeNode {
   thread: AmpThread;
   children: AmpThreadTreeNode[];
+  /** True when this thread is a child/sub-thread of another thread. */
+  isSubThread: boolean;
+  /** Non-null if this node is a sub-thread whose parent is not present in the current list. */
+  orphanParentId: string | null;
+  /** Latest activity timestamp across this node and all its descendants. */
+  effectiveActivityMs: number;
 }
 
 /**
- * Builds a parent -> child hierarchy using `parentThreadID` (falling back to `mainThreadID`),
- * guarding against cycles and preserving recency ordering.
+ * Builds a clean parent -> child hierarchy using `parentThreadID`, `mainThreadID`,
+ * AND reverse `parent.subThreads` references. Sorts both roots and nested children
+ * cleanly by the requested sort mode (most recent first by default).
  */
-export function buildAmpThreadTree(threads: readonly AmpThread[]): AmpThreadTreeNode[] {
+export function buildAmpThreadTree(
+  threads: readonly AmpThread[],
+  opts?: {
+    sortBy?: AmpSortMode | undefined;
+    pinnedFirst?: boolean | undefined;
+    hideOrphanSubThreads?: boolean | undefined;
+  },
+): { roots: AmpThreadTreeNode[]; orphanSubThreadCount: number } {
+  const sortBy = opts?.sortBy ?? "recent";
+  const pinnedFirst = opts?.pinnedFirst ?? false;
+  const hideOrphanSubThreads = opts?.hideOrphanSubThreads ?? false;
+
   const deduped = dedupeAmpThreads(threads);
   const nodeById = new Map<string, AmpThreadTreeNode>();
+  const reverseParentByChildId = new Map<string, string>();
+
   for (const thread of deduped) {
-    nodeById.set(thread.id, { thread, children: [] });
+    nodeById.set(thread.id, {
+      thread,
+      children: [],
+      isSubThread: false,
+      orphanParentId: null,
+      effectiveActivityMs: resolveAmpThreadActivityMs(thread),
+    });
+    for (const subId of extractSubThreadIds(thread)) {
+      if (subId !== thread.id && !reverseParentByChildId.has(subId)) {
+        reverseParentByChildId.set(subId, thread.id);
+      }
+    }
   }
 
+  const resolveParentId = (t: AmpThread): string | null => {
+    if (t.parentThreadID && t.parentThreadID !== t.id) return t.parentThreadID;
+    if (t.mainThreadID && t.mainThreadID !== t.id) return t.mainThreadID;
+    const rev = reverseParentByChildId.get(t.id);
+    if (rev && rev !== t.id) return rev;
+    return null;
+  };
+
   const roots: AmpThreadTreeNode[] = [];
+  let orphanSubThreadCount = 0;
+
   for (const thread of deduped) {
     const node = nodeById.get(thread.id)!;
-    const parentId =
-      thread.parentThreadID && thread.parentThreadID !== thread.id
-        ? thread.parentThreadID
-        : thread.mainThreadID && thread.mainThreadID !== thread.id
-          ? thread.mainThreadID
-          : null;
+    const parentId = resolveParentId(thread);
 
-    if (parentId && nodeById.has(parentId)) {
-      // Cycle guard: ensure parentId is not already a descendant of thread.id
-      let ancestor: string | undefined = parentId;
-      let hasCycle = false;
-      const visited = new Set<string>([thread.id]);
-      while (ancestor) {
-        if (visited.has(ancestor)) {
-          hasCycle = true;
-          break;
+    if (parentId) {
+      node.isSubThread = true;
+      if (nodeById.has(parentId)) {
+        // Cycle guard: ensure parentId is not a descendant of thread.id
+        let ancestor: string | null = parentId;
+        let hasCycle = false;
+        const visited = new Set<string>([thread.id]);
+        while (ancestor) {
+          if (visited.has(ancestor)) {
+            hasCycle = true;
+            break;
+          }
+          visited.add(ancestor);
+          const pThread: AmpThread | undefined = nodeById.get(ancestor)?.thread;
+          ancestor = pThread ? resolveParentId(pThread) : null;
         }
-        visited.add(ancestor);
-        const pThread: AmpThread | undefined = nodeById.get(ancestor)?.thread;
-        ancestor =
-          pThread?.parentThreadID && pThread.parentThreadID !== pThread.id
-            ? pThread.parentThreadID
-            : pThread?.mainThreadID && pThread.mainThreadID !== pThread.id
-              ? pThread.mainThreadID
-              : undefined;
-      }
-      if (!hasCycle) {
-        nodeById.get(parentId)!.children.push(node);
-        continue;
+        if (!hasCycle) {
+          nodeById.get(parentId)!.children.push(node);
+          continue;
+        }
+      } else {
+        node.orphanParentId = parentId;
+        orphanSubThreadCount += 1;
+        if (hideOrphanSubThreads) {
+          continue;
+        }
       }
     }
     roots.push(node);
   }
 
-  return roots;
+  // Propagate effectiveActivityMs bottom-up & sort children + roots cleanly
+  const computeAndSort = (nodes: AmpThreadTreeNode[]): void => {
+    for (const n of nodes) {
+      if (n.children.length > 0) {
+        computeAndSort(n.children);
+        let maxChildMs = n.effectiveActivityMs;
+        for (const c of n.children) {
+          if (c.effectiveActivityMs > maxChildMs) maxChildMs = c.effectiveActivityMs;
+        }
+        n.effectiveActivityMs = maxChildMs;
+      }
+    }
+    nodes.sort((a, b) => {
+      if (pinnedFirst) {
+        const aPin = Boolean(a.thread.pinned);
+        const bPin = Boolean(b.thread.pinned);
+        if (aPin !== bPin) return aPin ? -1 : 1;
+      }
+      if (sortBy === "recent") {
+        const diff = b.effectiveActivityMs - a.effectiveActivityMs;
+        if (diff !== 0) return diff;
+      }
+      return compareAmpThreads(a.thread, b.thread, sortBy, false);
+    });
+  };
+
+  computeAndSort(roots);
+
+  return { roots, orphanSubThreadCount };
 }
 
 export function formatAmpRepoLabel(repo: AmpRepository): string {
@@ -758,6 +1025,110 @@ export function formatAmpRepoLabel(repo: AmpRepository): string {
   const match = cleanUrl.match(/([^/:]+\/[^/]+)$/);
   const base = match?.[1] ?? cleanUrl;
   return repo.dir ? `${base}/${repo.dir.replace(/^\/+/, "")}` : base;
+}
+
+export interface T3AcpThreadLinkCandidate {
+  key: string;
+  id: string;
+  environmentId: string;
+  title: string;
+  projectName: string;
+  providerInstanceId?: string | null | undefined;
+  activeProviderThreadId?: string | null | undefined;
+  groupId?: string | null | undefined;
+  groupName?: string | null | undefined;
+  groupColor?: string | null | undefined;
+  updatedAtMs: number;
+}
+
+export interface AmpToT3AcpLink {
+  t3ThreadKey: string;
+  t3ThreadId: string;
+  environmentId: string;
+  projectName: string;
+  groupId: string | null;
+  groupName: string | null;
+  groupColor: string | null;
+  matchKind: "session_id" | "title_repo";
+}
+
+/**
+ * Cross-links Amp External API threads to live T3 Code ACP threads running Amp,
+ * matching first by exact `activeProviderThreadId === ampThread.id` and falling back
+ * to normalized title + project/repo match for Amp ACP sessions whose provider thread
+ * ID uses an internal wrapper.
+ */
+export function buildAmpToT3AcpLinkMap(
+  ampThreads: readonly AmpThread[],
+  t3Threads: readonly T3AcpThreadLinkCandidate[],
+): Map<string, AmpToT3AcpLink> {
+  const ampT3Threads = t3Threads.filter((t) =>
+    (t.providerInstanceId ?? "").toLowerCase().includes("amp"),
+  );
+  const byProviderId = new Map<string, T3AcpThreadLinkCandidate>();
+  const byNormalizedTitle = new Map<string, T3AcpThreadLinkCandidate[]>();
+
+  for (const t of ampT3Threads) {
+    if (t.activeProviderThreadId) {
+      byProviderId.set(t.activeProviderThreadId, t);
+      const extracted = extractAmpThreadId(t.activeProviderThreadId);
+      if (extracted) byProviderId.set(extracted, t);
+    }
+    const norm = t.title.trim().toLowerCase();
+    if (norm && norm !== "untitled thread") {
+      const list = byNormalizedTitle.get(norm) ?? [];
+      list.push(t);
+      byNormalizedTitle.set(norm, list);
+    }
+  }
+
+  const out = new Map<string, AmpToT3AcpLink>();
+  for (const amp of ampThreads) {
+    const exact = byProviderId.get(amp.id);
+    if (exact) {
+      out.set(amp.id, {
+        t3ThreadKey: exact.key,
+        t3ThreadId: exact.id,
+        environmentId: exact.environmentId,
+        projectName: exact.projectName,
+        groupId: exact.groupId ?? null,
+        groupName: exact.groupName ?? null,
+        groupColor: exact.groupColor ?? null,
+        matchKind: "session_id",
+      });
+      continue;
+    }
+
+    const normTitle = (amp.title ?? "").trim().toLowerCase();
+    if (!normTitle) continue;
+    const candidates = byNormalizedTitle.get(normTitle);
+    if (!candidates || candidates.length === 0) continue;
+
+    const repoStrings = (amp.repositories ?? []).map((r) => formatAmpRepoLabel(r).toLowerCase());
+    const ampMs = resolveAmpThreadActivityMs(amp);
+
+    const best =
+      candidates.find((c) => {
+        const proj = c.projectName.toLowerCase();
+        return repoStrings.some((r) => r.includes(proj) || proj.includes(r.split("/").pop() ?? ""));
+      }) ??
+      candidates.find((c) => ampMs > 0 && Math.abs(c.updatedAtMs - ampMs) < 6 * 60 * 60 * 1000);
+
+    if (best) {
+      out.set(amp.id, {
+        t3ThreadKey: best.key,
+        t3ThreadId: best.id,
+        environmentId: best.environmentId,
+        projectName: best.projectName,
+        groupId: best.groupId ?? null,
+        groupName: best.groupName ?? null,
+        groupColor: best.groupColor ?? null,
+        matchKind: "title_repo",
+      });
+    }
+  }
+
+  return out;
 }
 
 export function formatAmpRelativeTime(iso: string | undefined, nowMs = Date.now()): string {

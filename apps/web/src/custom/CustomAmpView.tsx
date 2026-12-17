@@ -1,14 +1,19 @@
+import { useRouter } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
   ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpDownIcon,
   ArrowUpRightIcon,
+  BookmarkIcon,
   BotIcon,
   BrainIcon,
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   ClockIcon,
   Code2Icon,
   CopyIcon,
@@ -17,16 +22,20 @@ import {
   FolderGit2Icon,
   GitBranchIcon,
   KeyRoundIcon,
+  LayersIcon,
   Loader2Icon,
   MessageSquareIcon,
+  MonitorIcon,
   PaperclipIcon,
   PinIcon,
   PlusIcon,
   RefreshCwIcon,
+  RotateCcwIcon,
   SearchIcon,
   SendIcon,
   Settings2Icon,
   ShieldAlertIcon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   TagIcon,
   TerminalIcon,
@@ -45,11 +54,15 @@ import {
   AmpApiError,
   ampThreadWebUrl,
   buildAmpThreadTree,
+  buildAmpToT3AcpLinkMap,
   clearAmpLocalToken,
+  compareAmpThreads,
   createAmpThread,
+  DEFAULT_AMP_FILTERS,
   dedupeAmpThreads,
   exportAmpThreadAsMarkdown,
   extractAmpThreadId,
+  extractSubThreadIds,
   fetchAllAmpThreadMessages,
   fetchAmpActor,
   fetchAmpThreadMetadata,
@@ -60,10 +73,14 @@ import {
   listAmpUserThreads,
   listAmpWorkspaceThreads,
   loadAmpLocalConfig,
+  loadAmpSavedLenses,
   normalizeAmpBaseUrl,
   normalizeAmpMessages,
   postAmpThreadMessage,
+  resolveAmpThreadActivityMs,
+  resolveAmpThreadDisplayTimestamp,
   saveAmpLocalConfig,
+  saveAmpSavedLenses,
   uploadAmpAttachment,
   type AmpActorIdentity,
   type AmpAgentStateKind,
@@ -71,18 +88,49 @@ import {
   type AmpLocalConfig,
   type AmpRawMessage,
   type AmpReasoningEffort,
+  type AmpSavedLens,
+  type AmpSortMode,
   type AmpSpeed,
   type AmpThread,
+  type AmpThreadFilters,
   type AmpThreadTreeNode,
   type AmpThreadUsageResponse,
   type AmpThreadVisibility,
+  type AmpToT3AcpLink,
   type NormalizedAmpBlock,
   type NormalizedAmpMessage,
 } from "./ampApi";
+import { matchesTimeWindow } from "./filterUtils";
+import { MultiSelectDropdown, type MultiSelectOption } from "./MultiSelectDropdown";
+import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
-type ThreadFilterKind = "all" | "working" | "awaiting_approval" | "error" | "pinned" | "unread";
-type ThreadGroupMode = "recent" | "tree" | "repo";
+type ThreadGroupMode = "tree" | "recent" | "repo";
+
+const CLOUD_ORB_HOST_ID = "__cloud_orb__";
+
+const AMP_SORT_LABELS: Record<AmpSortMode, string> = {
+  recent: "Most recent",
+  user_msg: "Last user msg",
+  updated: "Updated",
+  created: "Created",
+  messages: "Most msgs",
+  title: "Title A–Z",
+};
+
+function countActiveAmpFilters(f: AmpThreadFilters): number {
+  let n = 0;
+  if (f.statuses.length > 0) n += 1;
+  if (f.repos.length > 0) n += 1;
+  if (f.hosts.length > 0) n += 1;
+  if (f.labels.length > 0) n += 1;
+  if (f.t3GroupIds.length > 0) n += 1;
+  if (f.acpScope !== "all") n += 1;
+  if (f.timeWindow !== "all") n += 1;
+  if (f.pinnedOnly) n += 1;
+  if (f.unreadOnly) n += 1;
+  return n;
+}
 
 function stateBadgeStyle(state: AmpAgentStateKind | undefined): {
   label: string;
@@ -506,28 +554,43 @@ const MessageBubble = memo(function MessageBubble({
 function ThreadListRow({
   thread,
   selected,
+  sortBy,
   depth = 0,
   childCount = 0,
-  collapsed,
-  onToggleCollapse,
+  totalSubCount = 0,
+  isSubThread = false,
+  expanded = false,
+  loadingChildren = false,
+  acpLink,
+  onToggleExpand,
   onSelect,
 }: {
   thread: AmpThread;
   selected: boolean;
+  sortBy: AmpSortMode;
   depth?: number | undefined;
   childCount?: number | undefined;
-  collapsed?: boolean | undefined;
-  onToggleCollapse?: (() => void) | undefined;
+  totalSubCount?: number | undefined;
+  isSubThread?: boolean | undefined;
+  expanded?: boolean | undefined;
+  loadingChildren?: boolean | undefined;
+  acpLink?: AmpToT3AcpLink | undefined;
+  onToggleExpand?: (() => void) | undefined;
   onSelect: (threadId: string) => void;
 }) {
   const badge = stateBadgeStyle(thread.agentState?.state);
   const primaryRepo = thread.repositories?.[0] ? formatAmpRepoLabel(thread.repositories[0]) : null;
-  const subCount = childCount || thread.subThreads?.length || 0;
+  const subCount = Math.max(childCount, totalSubCount);
+  const canExpand = subCount > 0 && Boolean(onToggleExpand);
+  const displayTs = resolveAmpThreadDisplayTimestamp(thread, sortBy);
 
   return (
     <div
-      style={{ paddingLeft: depth > 0 ? `${Math.min(depth, 3) * 14 + 6}px` : undefined }}
-      className="px-1.5 py-0.5"
+      style={{ paddingLeft: depth > 0 ? `${Math.min(depth, 3) * 16 + 8}px` : undefined }}
+      className={cn(
+        "px-1.5 py-0.5",
+        depth > 0 && "relative before:pointer-events-none before:absolute before:top-0 before:bottom-0 before:left-3.5 before:w-px before:bg-border/70",
+      )}
     >
       <div
         role="button"
@@ -540,42 +603,56 @@ function ThreadListRow({
           }
         }}
         className={cn(
-          "group flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors",
+          "group flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-2 py-2 text-left transition-colors",
           selected
             ? "border-orange-500/45 bg-orange-500/[0.11] text-foreground shadow-xs"
             : "border-transparent hover:border-border/70 hover:bg-accent/60 text-foreground/90",
         )}
       >
         <div className="flex items-start gap-1.5">
-          {childCount > 0 && onToggleCollapse ? (
+          {canExpand ? (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleCollapse();
+                onToggleExpand?.();
               }}
-              className="mt-0.5 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              title={collapsed ? "Expand sub-threads" : "Collapse sub-threads"}
+              className="mt-0.5 -ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              title={expanded ? "Collapse child threads" : `Expand ${subCount} child thread${subCount === 1 ? "" : "s"}`}
             >
-              {collapsed ? (
-                <ChevronRightIcon className="size-3" />
+              {loadingChildren ? (
+                <Loader2Icon className="size-3 animate-spin" />
+              ) : expanded ? (
+                <ChevronDownIcon className="size-3.5" />
               ) : (
-                <ChevronDownIcon className="size-3" />
+                <ChevronRightIcon className="size-3.5" />
               )}
             </button>
           ) : (
-            <span
-              className={cn(
-                "mt-1.5 size-2 shrink-0 rounded-full",
-                badge.dot,
-                badge.pulse && "animate-pulse",
-              )}
-              title={`Agent: ${badge.label}`}
-            />
+            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+              <span
+                className={cn(
+                  "size-2 rounded-full",
+                  badge.dot,
+                  badge.pulse && "animate-pulse",
+                )}
+                title={`Agent: ${badge.label}`}
+              />
+            </span>
           )}
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
+              {canExpand ? (
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    badge.dot,
+                    badge.pulse && "animate-pulse",
+                  )}
+                  title={`Agent: ${badge.label}`}
+                />
+              ) : null}
               <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-snug">
                 {thread.title?.trim() || thread.id}
               </span>
@@ -588,20 +665,40 @@ function ThreadListRow({
                   title="Unread"
                 />
               ) : null}
-              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                {formatAmpRelativeTime(thread.updatedAt ?? thread.createdAt)}
+              <span
+                className="shrink-0 font-mono text-[10px] text-muted-foreground"
+                title={displayTs ? new Date(displayTs).toLocaleString() : undefined}
+              >
+                {formatAmpRelativeTime(displayTs)}
               </span>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] text-muted-foreground">
+              {isSubThread && depth === 0 ? (
+                <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/12 px-1 py-0.5 font-mono text-[9.5px] text-violet-600 dark:text-violet-300">
+                  Sub
+                </span>
+              ) : null}
+              {acpLink ? (
+                <span
+                  className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-full border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.2 font-medium text-[9.5px] text-sky-700 dark:text-sky-300"
+                  title={`Linked to T3 ACP thread in ${acpLink.groupName ? `${acpLink.groupName} · ` : ""}${acpLink.projectName}`}
+                >
+                  <LayersIcon className="size-2.5 shrink-0" />
+                  <span className="truncate">
+                    T3 · {acpLink.groupName ?? acpLink.projectName}
+                  </span>
+                </span>
+              ) : null}
               {primaryRepo ? (
-                <span className="inline-flex max-w-[170px] items-center gap-1 truncate rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px]">
+                <span className="inline-flex max-w-[155px] items-center gap-1 truncate rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px]">
                   <FolderGit2Icon className="size-2.5 shrink-0" />
                   <span className="truncate">{primaryRepo}</span>
                 </span>
               ) : null}
               {thread.hostname ? (
-                <span className="truncate font-mono text-[10px] opacity-80">
+                <span className="inline-flex items-center gap-0.5 truncate font-mono text-[10px] opacity-80">
+                  <MonitorIcon className="size-2.5 shrink-0" />
                   {thread.hostname}
                 </span>
               ) : null}
@@ -612,10 +709,24 @@ function ThreadListRow({
                 </span>
               ) : null}
               {subCount > 0 ? (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-violet-600 dark:text-violet-300">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (!canExpand) return;
+                    e.stopPropagation();
+                    onToggleExpand?.();
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] transition-colors",
+                    expanded
+                      ? "bg-violet-500/25 text-violet-700 dark:text-violet-200"
+                      : "bg-violet-500/15 text-violet-600 hover:bg-violet-500/25 dark:text-violet-300",
+                  )}
+                  title={expanded ? "Collapse child threads" : `Show ${subCount} child thread${subCount === 1 ? "" : "s"}`}
+                >
                   <GitBranchIcon className="size-2.5" />
                   {subCount}
-                </span>
+                </button>
               ) : null}
             </div>
 
@@ -1256,7 +1367,10 @@ export function CustomAmpView({
 }: {
   initialThreadId?: string | null | undefined;
 }) {
+  const router = useRouter();
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const { allThreads: t3Threads, groups: t3Groups, groupOfThread: t3GroupOfThread } =
+    useCustomThreadsData();
 
   const [config, setConfig] = useState<AmpLocalConfig>(() => loadAmpLocalConfig());
   const [actor, setActor] = useState<AmpActorIdentity | null>(null);
@@ -1276,11 +1390,14 @@ export function CustomAmpView({
   const [detailError, setDetailError] = useState<string | null>(null);
   const [threadUsage, setThreadUsage] = useState<AmpThreadUsageResponse | null>(null);
 
-  // Filters & view controls
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ThreadFilterKind>("all");
+  // Filters, sorting, saved lenses & tree expansion (collapsed by default!)
+  const [filters, setFilters] = useState<AmpThreadFilters>(() => ({ ...DEFAULT_AMP_FILTERS }));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [savedLenses, setSavedLenses] = useState<AmpSavedLens[]>(() => loadAmpSavedLenses());
+  const [savingLensName, setSavingLensName] = useState<string | null>(null);
   const [groupMode, setGroupMode] = useState<ThreadGroupMode>("tree");
-  const [collapsedParents, setCollapsedParents] = useState<Record<string, boolean>>({});
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
+  const [loadingChildrenByParent, setLoadingChildrenByParent] = useState<Record<string, boolean>>({});
   const [showThinking, setShowThinking] = useState(true);
   const [showTools, setShowTools] = useState(true);
   const [showRawThreadJson, setShowRawThreadJson] = useState(false);
@@ -1401,10 +1518,11 @@ export function CustomAmpView({
     };
   }, [config.token, config.baseUrl, fetchThreadList]);
 
-  // Select first thread automatically on desktop once loaded
+  // Select first root thread automatically on desktop once loaded
   useEffect(() => {
     if (!selectedThreadId && threads.length > 0 && window.innerWidth >= 768) {
-      setSelectedThreadId(threads[0]!.id);
+      const firstRoot = threads.find((t) => !t.parentThreadID && !t.mainThreadID) ?? threads[0]!;
+      setSelectedThreadId(firstRoot.id);
     }
   }, [selectedThreadId, threads]);
 
@@ -1526,47 +1644,187 @@ export function CustomAmpView({
         setNewThreadOpen(false);
       } else if (settingsOpen) {
         setSettingsOpen(false);
+      } else if (savingLensName !== null) {
+        setSavingLensName(null);
       } else if (showRawThreadJson) {
         setShowRawThreadJson(false);
-      } else if (searchQuery) {
-        setSearchQuery("");
+      } else if (filters.query) {
+        setFilters((prev) => ({ ...prev, query: "" }));
       } else {
         closeSurface();
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [newThreadOpen, settingsOpen, showRawThreadJson, searchQuery, closeSurface]);
+  }, [newThreadOpen, settingsOpen, savingLensName, showRawThreadJson, filters.query, closeSurface]);
 
-  // Derived stats & filtered threads
+  // Cross-link Amp threads with live T3 Code ACP Amp sessions (groups & projects)
+  const t3GroupById = useMemo(() => new Map(t3Groups.map((g) => [g.id, g])), [t3Groups]);
+
+  const acpLinkMap = useMemo(() => {
+    const candidates = t3Threads.map((t) => {
+      const gid = t3GroupOfThread.get(t.key) ?? null;
+      const grp = gid ? t3GroupById.get(gid) : undefined;
+      return {
+        key: t.key,
+        id: t.id,
+        environmentId: t.environmentId,
+        title: t.title,
+        projectName: t.projectName,
+        providerInstanceId: t.providerInstanceId,
+        activeProviderThreadId: t.activeProviderThreadId,
+        groupId: gid,
+        groupName: grp?.name ?? null,
+        groupColor: grp?.color ?? null,
+        updatedAtMs: t.updatedAtMs,
+      };
+    });
+    return buildAmpToT3AcpLinkMap(threads, candidates);
+  }, [threads, t3Threads, t3GroupOfThread, t3GroupById]);
+
+  const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
+
+  // Dynamic multi-select filter options built from loaded Amp metadata
+  const repoOptions: MultiSelectOption[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of threads) {
+      for (const r of t.repositories ?? []) {
+        const lbl = formatAmpRepoLabel(r);
+        counts.set(lbl, (counts.get(lbl) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id, count]) => ({ id, label: `${id} (${count})` }));
+  }, [threads]);
+
+  const hostOptions: MultiSelectOption[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of threads) {
+      const key = t.hostname?.trim() || CLOUD_ORB_HOST_ID;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id, count]) => ({
+        id,
+        label: id === CLOUD_ORB_HOST_ID ? `Cloud Orb (${count})` : `${id} (${count})`,
+      }));
+  }, [threads]);
+
+  const labelOptions: MultiSelectOption[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of threads) {
+      for (const lbl of t.labels ?? []) {
+        counts.set(lbl, (counts.get(lbl) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id, count]) => ({ id, label: `#${id} (${count})` }));
+  }, [threads]);
+
+  const t3GroupOptions: MultiSelectOption[] = useMemo(() => {
+    return t3Groups.map((g) => ({
+      id: g.id,
+      label: g.name,
+      dotColor: g.color,
+    }));
+  }, [t3Groups]);
+
+  // Derived stats
   const stats = useMemo(() => {
     let working = 0;
     let approval = 0;
     let error = 0;
+    let linkedAcp = 0;
     for (const t of threads) {
       if (t.agentState?.state === "working") working += 1;
       else if (t.agentState?.state === "awaiting_approval") approval += 1;
       else if (t.agentState?.state === "error") error += 1;
+      if (acpLinkMap.has(t.id)) linkedAcp += 1;
     }
-    return { total: threads.length, working, approval, error };
-  }, [threads]);
+    return { total: threads.length, working, approval, error, linkedAcp };
+  }, [threads, acpLinkMap]);
 
-  const directOpenId = useMemo(() => extractAmpThreadId(searchQuery), [searchQuery]);
+  const directOpenId = useMemo(() => extractAmpThreadId(filters.query), [filters.query]);
+  const activeFilterCount = useMemo(() => countActiveAmpFilters(filters), [filters]);
+
+  const toggleFilterItem = useCallback(
+    <K extends "statuses" | "repos" | "hosts" | "labels" | "t3GroupIds">(
+      key: K,
+      value: AmpThreadFilters[K][number],
+    ) => {
+      setFilters((prev) => {
+        const cur = prev[key] as readonly string[];
+        const next = cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value];
+        return { ...prev, [key]: next };
+      });
+    },
+    [],
+  );
+
+  const resetAllFilters = useCallback(() => {
+    setFilters((prev) => ({
+      ...DEFAULT_AMP_FILTERS,
+      sortBy: prev.sortBy,
+      pinnedFirst: prev.pinnedFirst,
+      hideOrphanSubThreads: prev.hideOrphanSubThreads,
+    }));
+  }, []);
 
   const filteredThreads = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return threads.filter((t) => {
-      if (statusFilter === "working" && t.agentState?.state !== "working") return false;
-      if (statusFilter === "awaiting_approval" && t.agentState?.state !== "awaiting_approval")
-        return false;
-      if (statusFilter === "error" && t.agentState?.state !== "error") return false;
-      if (statusFilter === "pinned" && !t.pinned) return false;
-      if (statusFilter === "unread" && !t.unread) return false;
+    const q = filters.query.trim().toLowerCase();
+    const nowMs = Date.now();
+    const matches = threads.filter((t) => {
+      const state: AmpAgentStateKind = t.agentState?.state ?? "idle";
+      if (filters.statuses.length > 0 && !filters.statuses.includes(state)) return false;
+      if (filters.pinnedOnly && !t.pinned) return false;
+      if (filters.unreadOnly && !t.unread) return false;
+
+      if (filters.repos.length > 0) {
+        const repoLabels = (t.repositories ?? []).map(formatAmpRepoLabel);
+        if (!filters.repos.some((r) => repoLabels.includes(r))) return false;
+      }
+
+      if (filters.hosts.length > 0) {
+        const hostKey = t.hostname?.trim() || CLOUD_ORB_HOST_ID;
+        if (!filters.hosts.includes(hostKey)) return false;
+      }
+
+      if (filters.labels.length > 0) {
+        const tLabels = t.labels ?? [];
+        if (!filters.labels.some((lbl) => tLabels.includes(lbl))) return false;
+      }
+
+      const acp = acpLinkMap.get(t.id);
+      if (filters.acpScope === "acp_only" && !acp) return false;
+      if (filters.acpScope === "external_only" && acp) return false;
+
+      if (filters.t3GroupIds.length > 0) {
+        if (!acp?.groupId || !filters.t3GroupIds.includes(acp.groupId)) return false;
+      }
+
+      if (filters.timeWindow !== "all") {
+        const actMs = resolveAmpThreadActivityMs(t);
+        const ok = matchesTimeWindow(
+          actMs,
+          filters.timeWindow,
+          filters.customHours,
+          filters.timeDirection,
+          nowMs,
+          state === "working",
+        );
+        if (!ok) return false;
+      }
+
       if (!q) return true;
       const haystack = [
         t.title ?? "",
         t.id,
         t.hostname ?? "",
+        acp?.groupName ?? "",
+        acp?.projectName ?? "",
         ...(t.labels ?? []),
         ...(t.repositories ?? []).map((r) => `${r.url} ${r.dir ?? ""}`),
       ]
@@ -1574,20 +1832,96 @@ export function CustomAmpView({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [threads, statusFilter, searchQuery]);
 
-  const treeNodes = useMemo(() => buildAmpThreadTree(filteredThreads), [filteredThreads]);
+    return [...matches].sort((a, b) =>
+      compareAmpThreads(a, b, filters.sortBy, filters.pinnedFirst),
+    );
+  }, [threads, filters, acpLinkMap]);
+
+  const { roots: treeNodes, orphanSubThreadCount } = useMemo(
+    () =>
+      buildAmpThreadTree(filteredThreads, {
+        sortBy: filters.sortBy,
+        pinnedFirst: filters.pinnedFirst,
+        hideOrphanSubThreads: filters.hideOrphanSubThreads,
+      }),
+    [filteredThreads, filters.sortBy, filters.pinnedFirst, filters.hideOrphanSubThreads],
+  );
+
+  // Collect all expandable parent IDs in the current tree for Expand/Collapse All
+  const expandableParentIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (nodes: readonly AmpThreadTreeNode[]) => {
+      for (const n of nodes) {
+        if (n.children.length > 0 || extractSubThreadIds(n.thread).length > 0) {
+          ids.push(n.thread.id);
+        }
+        walk(n.children);
+      }
+    };
+    walk(treeNodes);
+    return ids;
+  }, [treeNodes]);
 
   const groupedByRepo = useMemo(() => {
     const map = new Map<string, AmpThread[]>();
-    for (const t of filteredThreads) {
+    const pool =
+      filters.hideOrphanSubThreads
+        ? filteredThreads.filter((t) => !t.parentThreadID && !t.mainThreadID)
+        : filteredThreads;
+    for (const t of pool) {
       const key = t.repositories?.[0] ? formatAmpRepoLabel(t.repositories[0]) : "No repository / Orbs";
       const list = map.get(key) ?? [];
       list.push(t);
       map.set(key, list);
     }
-    return [...map.entries()];
-  }, [filteredThreads]);
+    const entries = [...map.entries()].map(([repo, items]) => [
+      repo,
+      [...items].sort((a, b) => compareAmpThreads(a, b, filters.sortBy, filters.pinnedFirst)),
+    ] as [string, AmpThread[]]);
+    entries.sort((a, b) => {
+      const aTop = a[1][0];
+      const bTop = b[1][0];
+      if (!aTop || !bTop) return a[0].localeCompare(b[0]);
+      return compareAmpThreads(aTop, bTop, filters.sortBy, false);
+    });
+    return entries;
+  }, [filteredThreads, filters.sortBy, filters.pinnedFirst, filters.hideOrphanSubThreads]);
+
+  const handleToggleParentExpand = useCallback(
+    async (parentThread: AmpThread) => {
+      const parentId = parentThread.id;
+      const willExpand = !expandedParents[parentId];
+      setExpandedParents((prev) => ({ ...prev, [parentId]: willExpand }));
+      if (!willExpand || !config.token) return;
+
+      // Lazily fetch metadata for any sub-thread IDs not yet loaded in `threads`
+      const missingSubIds = extractSubThreadIds(parentThread).filter((id) => !threadsById.has(id));
+      if (missingSubIds.length === 0) return;
+
+      setLoadingChildrenByParent((prev) => ({ ...prev, [parentId]: true }));
+      try {
+        const results = await Promise.allSettled(
+          missingSubIds.slice(0, 12).map((subId) => fetchAmpThreadMetadata(config, subId)),
+        );
+        const fetched: AmpThread[] = [];
+        for (const r of results) {
+          if (r.status === "fulfilled") {
+            const child = r.value;
+            fetched.push(
+              child.parentThreadID ? child : { ...child, parentThreadID: parentId },
+            );
+          }
+        }
+        if (fetched.length > 0) {
+          setThreads((prev) => dedupeAmpThreads([...prev, ...fetched]));
+        }
+      } finally {
+        setLoadingChildrenByParent((prev) => ({ ...prev, [parentId]: false }));
+      }
+    },
+    [expandedParents, config, threadsById],
+  );
 
   const handleSelectThread = useCallback((threadId: string) => {
     setSelectedThreadId(threadId);
@@ -1595,14 +1929,48 @@ export function CustomAmpView({
     setIsAtBottom(true);
   }, []);
 
-  const handleOpenDirectThread = useCallback(
-    (id: string) => {
-      setSelectedThreadId(id);
-      setMobilePane("detail");
-      setSearchQuery("");
-      setIsAtBottom(true);
+  const handleOpenDirectThread = useCallback((id: string) => {
+    setSelectedThreadId(id);
+    setMobilePane("detail");
+    setFilters((prev) => ({ ...prev, query: "" }));
+    setIsAtBottom(true);
+  }, []);
+
+  const handleOpenLinkedT3Thread = useCallback(
+    (link: AmpToT3AcpLink) => {
+      closeSurface();
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: {
+          environmentId: link.environmentId,
+          threadId: link.t3ThreadId,
+        },
+      });
     },
-    [],
+    [closeSurface, router],
+  );
+
+  const handleSaveLens = useCallback(() => {
+    const name = (savingLensName ?? "").trim();
+    if (!name) return;
+    const lens: AmpSavedLens = {
+      id: `amp-lens-${Date.now()}`,
+      name,
+      filters: { ...filters },
+    };
+    const next = [...savedLenses.filter((l) => l.name !== name), lens];
+    setSavedLenses(next);
+    saveAmpSavedLenses(next);
+    setSavingLensName(null);
+  }, [savingLensName, filters, savedLenses]);
+
+  const handleDeleteLens = useCallback(
+    (lensId: string) => {
+      const next = savedLenses.filter((l) => l.id !== lensId);
+      setSavedLenses(next);
+      saveAmpSavedLenses(next);
+    },
+    [savedLenses],
   );
 
   const handleReplyFiles = async (files: FileList | null) => {
@@ -1653,25 +2021,30 @@ export function CustomAmpView({
 
   const renderTreeNodes = (nodes: AmpThreadTreeNode[], depth = 0) =>
     nodes.map((node) => {
-      const hasChildren = node.children.length > 0;
-      const isCollapsed = Boolean(collapsedParents[node.thread.id]);
+      const subIds = extractSubThreadIds(node.thread);
+      const hasChildren = node.children.length > 0 || subIds.length > 0;
+      const isExpanded = Boolean(expandedParents[node.thread.id]);
       return (
         <div key={node.thread.id}>
           <ThreadListRow
             thread={node.thread}
             selected={selectedThreadId === node.thread.id}
+            sortBy={filters.sortBy}
             depth={depth}
             childCount={node.children.length}
-            collapsed={isCollapsed}
-            onToggleCollapse={() =>
-              setCollapsedParents((prev) => ({
-                ...prev,
-                [node.thread.id]: !prev[node.thread.id],
-              }))
+            totalSubCount={subIds.length}
+            isSubThread={node.isSubThread}
+            expanded={isExpanded}
+            loadingChildren={Boolean(loadingChildrenByParent[node.thread.id])}
+            acpLink={acpLinkMap.get(node.thread.id)}
+            onToggleExpand={
+              hasChildren ? () => void handleToggleParentExpand(node.thread) : undefined
             }
             onSelect={handleSelectThread}
           />
-          {hasChildren && !isCollapsed ? renderTreeNodes(node.children, depth + 1) : null}
+          {node.children.length > 0 && isExpanded
+            ? renderTreeNodes(node.children, depth + 1)
+            : null}
         </div>
       );
     });
@@ -1853,32 +2226,49 @@ export function CustomAmpView({
             mobilePane === "detail" ? "hidden md:flex" : "flex",
           )}
         >
-          {/* Search + Direct ID jump */}
+          {/* Search, Sort, Filters & Saved Lenses */}
           <div className="space-y-2 border-b border-border/60 p-2.5">
-            <div className="relative flex items-center">
-              <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && directOpenId) {
-                    e.preventDefault();
-                    handleOpenDirectThread(directOpenId);
-                  }
-                }}
-                placeholder="Filter threads or paste T-… / Amp URL"
-                className="w-full rounded-lg border border-border/75 bg-background py-1.5 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground/65 focus:border-orange-500/60 focus:outline-none"
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              ) : null}
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex flex-1 items-center">
+                <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={filters.query}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && directOpenId) {
+                      e.preventDefault();
+                      handleOpenDirectThread(directOpenId);
+                    }
+                  }}
+                  placeholder="Search or paste T-… / Amp URL"
+                  className="w-full rounded-lg border border-border/75 bg-background py-1.5 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground/65 focus:border-orange-500/60 focus:outline-none"
+                />
+                {filters.query ? (
+                  <button
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, query: "" }))}
+                    className="absolute right-2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((v) => !v)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors",
+                  filtersOpen || activeFilterCount > 0
+                    ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                    : "border-border/75 bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+                title="Toggle metadata filters (status, repo, host, labels, time, ACP)"
+              >
+                <SlidersHorizontalIcon className="size-3.5" />
+                {activeFilterCount > 0 ? <span>{activeFilterCount}</span> : null}
+              </button>
             </div>
 
             {directOpenId ? (
@@ -1892,59 +2282,440 @@ export function CustomAmpView({
               </button>
             ) : null}
 
-            {/* Filter chips */}
-            <div className="flex flex-wrap gap-1">
+            {/* Quick multi-select status & state pills */}
+            <div className="flex flex-wrap items-center gap-1">
               {(
                 [
-                  ["all", `All (${stats.total})`],
                   ["working", "Working"],
                   ["awaiting_approval", "Approval"],
                   ["error", "Error"],
-                  ["pinned", "Pinned"],
-                  ["unread", "Unread"],
+                  ["idle", "Idle"],
                 ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setStatusFilter(key)}
-                  className={cn(
-                    "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
-                    statusFilter === key
-                      ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
-                      : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Grouping switch */}
-            <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-              <span>{filteredThreads.length} shown</span>
-              <div className="inline-flex rounded-md border border-border/70 bg-background p-0.5">
-                {(
-                  [
-                    ["tree", "Tree"],
-                    ["recent", "Recent"],
-                    ["repo", "Repo"],
-                  ] as const
-                ).map(([mode, label]) => (
+              ).map(([st, label]) => {
+                const active = filters.statuses.includes(st);
+                return (
                   <button
-                    key={mode}
+                    key={st}
                     type="button"
-                    onClick={() => setGroupMode(mode)}
+                    onClick={() => toggleFilterItem("statuses", st)}
                     className={cn(
-                      "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-                      groupMode === mode
-                        ? "bg-foreground/12 text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
+                      "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                      active
+                        ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                        : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
                     )}
                   >
                     {label}
                   </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, pinnedOnly: !prev.pinnedOnly }))}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  filters.pinnedOnly
+                    ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                Pinned
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilters((prev) => ({ ...prev, unreadOnly: !prev.unreadOnly }))}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  filters.unreadOnly
+                    ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                    : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                Unread
+              </button>
+
+              {stats.linkedAcp > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      acpScope: prev.acpScope === "acp_only" ? "all" : "acp_only",
+                    }))
+                  }
+                  className={cn(
+                    "inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                    filters.acpScope === "acp_only"
+                      ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                      : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                  title="Show only Amp threads linked to T3 Code ACP sessions"
+                >
+                  <LayersIcon className="size-2.5" />
+                  T3 ACP ({stats.linkedAcp})
+                </button>
+              ) : null}
+
+              {activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center gap-0.5 rounded-full border border-border/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  title="Reset all filters"
+                >
+                  <RotateCcwIcon className="size-2.5" />
+                  Reset
+                </button>
+              ) : null}
+            </div>
+
+            {/* Saved Lenses strip */}
+            {savedLenses.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {savedLenses.map((lens) => (
+                  <span
+                    key={lens.id}
+                    className="inline-flex items-center rounded-full border border-border/70 bg-background/80 text-[10px]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setFilters({ ...DEFAULT_AMP_FILTERS, ...lens.filters })}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 font-medium text-foreground hover:text-orange-500"
+                    >
+                      <BookmarkIcon className="size-2.5 text-orange-500/80" />
+                      {lens.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLens(lens.id)}
+                      className="pr-1.5 text-muted-foreground hover:text-rose-500"
+                      title="Delete saved lens"
+                    >
+                      ×
+                    </button>
+                  </span>
                 ))}
+              </div>
+            ) : null}
+
+            {/* Collapsible Canvas/Sidebar-style Filters Drawer */}
+            {filtersOpen ? (
+              <div className="space-y-2 rounded-xl border border-border/70 bg-background/85 p-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <MultiSelectDropdown
+                    placeholder="All repos"
+                    pluralNoun="repos"
+                    options={repoOptions}
+                    selectedIds={filters.repos}
+                    onToggle={(id) => toggleFilterItem("repos", id)}
+                    onClear={() => setFilters((prev) => ({ ...prev, repos: [] }))}
+                  />
+                  <MultiSelectDropdown
+                    placeholder="All hosts"
+                    pluralNoun="hosts"
+                    options={hostOptions}
+                    selectedIds={filters.hosts}
+                    onToggle={(id) => toggleFilterItem("hosts", id)}
+                    onClear={() => setFilters((prev) => ({ ...prev, hosts: [] }))}
+                  />
+                  <MultiSelectDropdown
+                    placeholder="All labels"
+                    pluralNoun="labels"
+                    options={labelOptions}
+                    selectedIds={filters.labels}
+                    onToggle={(id) => toggleFilterItem("labels", id)}
+                    onClear={() => setFilters((prev) => ({ ...prev, labels: [] }))}
+                  />
+                  {t3GroupOptions.length > 0 ? (
+                    <MultiSelectDropdown
+                      placeholder="All T3 groups"
+                      pluralNoun="groups"
+                      options={t3GroupOptions}
+                      selectedIds={filters.t3GroupIds}
+                      onToggle={(id) => toggleFilterItem("t3GroupIds", id)}
+                      onClear={() => setFilters((prev) => ({ ...prev, t3GroupIds: [] }))}
+                    />
+                  ) : null}
+                </div>
+
+                {/* Time Window (Last vs Older than + custom hrs…) */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span className="font-medium">Activity window</span>
+                    <div className="inline-flex rounded border border-border/70 bg-muted/30 p-0.5">
+                      {(
+                        [
+                          ["within", "Last"],
+                          ["older", "Older than"],
+                        ] as const
+                      ).map(([dir, lbl]) => (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() => setFilters((prev) => ({ ...prev, timeDirection: dir }))}
+                          className={cn(
+                            "rounded px-1.5 py-0.2 text-[9.5px] font-medium",
+                            filters.timeDirection === dir
+                              ? "bg-background text-foreground shadow-xs"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(["all", "1h", "6h", "24h", "7d"] as const).map((tw) => (
+                      <button
+                        key={tw}
+                        type="button"
+                        onClick={() => setFilters((prev) => ({ ...prev, timeWindow: tw }))}
+                        className={cn(
+                          "rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                          filters.timeWindow === tw
+                            ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                            : "border-border/60 bg-background text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {tw === "all" ? "Any" : tw}
+                      </button>
+                    ))}
+                    <input
+                      type="text"
+                      value={filters.customHours}
+                      onChange={(e) =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          customHours: e.target.value,
+                          timeWindow: e.target.value.trim() ? "custom" : "all",
+                        }))
+                      }
+                      placeholder="hrs…"
+                      title="Custom duration: e.g. 3, 30m, 12h, 3d"
+                      className={cn(
+                        "w-14 rounded border px-1.5 py-0.5 font-mono text-[10px] focus:outline-none",
+                        filters.timeWindow === "custom"
+                          ? "border-orange-500/60 bg-orange-500/10 text-foreground"
+                          : "border-border/70 bg-background text-foreground",
+                      )}
+                    />
+                  </div>
+                </div>
+
+                {/* ACP scope + hierarchy/sort toggles */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-1.5 text-[10px]">
+                  <div className="inline-flex rounded border border-border/70 bg-muted/30 p-0.5">
+                    {(
+                      [
+                        ["all", "All"],
+                        ["acp_only", "T3 ACP"],
+                        ["external_only", "External"],
+                      ] as const
+                    ).map(([sc, lbl]) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => setFilters((prev) => ({ ...prev, acpScope: sc }))}
+                        className={cn(
+                          "rounded px-1.5 py-0.2 text-[9.5px] font-medium",
+                          filters.acpScope === sc
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={filters.pinnedFirst}
+                      onChange={(e) =>
+                        setFilters((prev) => ({ ...prev, pinnedFirst: e.target.checked }))
+                      }
+                      className="size-3 rounded accent-orange-500"
+                    />
+                    Pinned ↑
+                  </label>
+
+                  <label
+                    className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground"
+                    title="Hide sub-threads whose parent thread is not loaded in the current list"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={filters.hideOrphanSubThreads}
+                      onChange={(e) =>
+                        setFilters((prev) => ({ ...prev, hideOrphanSubThreads: e.target.checked }))
+                      }
+                      className="size-3 rounded accent-orange-500"
+                    />
+                    Roots only
+                  </label>
+                </div>
+
+                {/* Save lens row */}
+                <div className="flex items-center justify-between gap-1.5 border-t border-border/50 pt-1.5">
+                  {savingLensName !== null ? (
+                    <div className="flex flex-1 items-center gap-1">
+                      <input
+                        type="text"
+                        value={savingLensName}
+                        onChange={(e) => setSavingLensName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSaveLens();
+                          }
+                        }}
+                        placeholder="Lens name…"
+                        autoFocus
+                        className="min-w-0 flex-1 rounded border border-border/80 bg-background px-1.5 py-0.5 text-[10.5px] focus:border-orange-500/60 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveLens}
+                        className="rounded bg-orange-500 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-orange-600"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSavingLensName("")}
+                      className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      <BookmarkIcon className="size-3" />
+                      Save as lens
+                    </button>
+                  )}
+
+                  {activeFilterCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="text-[10.5px] text-rose-500 hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Sort + Grouping + Expand/Collapse toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <span className="font-mono text-[10px]">
+                  {groupMode === "tree" ? `${treeNodes.length} roots` : `${filteredThreads.length} shown`}
+                </span>
+                {groupMode === "tree" && orphanSubThreadCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        hideOrphanSubThreads: !prev.hideOrphanSubThreads,
+                      }))
+                    }
+                    className={cn(
+                      "rounded-full border px-1.5 py-0.2 font-mono text-[9.5px] transition-colors",
+                      !filters.hideOrphanSubThreads
+                        ? "border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                        : "border-border/60 bg-background/60 text-muted-foreground hover:text-foreground",
+                    )}
+                    title={
+                      filters.hideOrphanSubThreads
+                        ? `${orphanSubThreadCount} orphan sub-threads hidden — click to show`
+                        : "Click to hide sub-threads whose parent is not loaded"
+                    }
+                  >
+                    {filters.hideOrphanSubThreads ? `+${orphanSubThreadCount} subs` : "Hide subs"}
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-1">
+                {/* Sort dropdown */}
+                <label className="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-background px-1.5 py-0.5 text-[10px] text-foreground">
+                  <ArrowUpDownIcon className="size-2.5 text-muted-foreground" />
+                  <select
+                    value={filters.sortBy}
+                    onChange={(e) =>
+                      setFilters((prev) => ({ ...prev, sortBy: e.target.value as AmpSortMode }))
+                    }
+                    aria-label="Sort Amp threads"
+                    className="bg-transparent text-[10px] font-medium focus:outline-none"
+                  >
+                    {(Object.entries(AMP_SORT_LABELS) as Array<[AmpSortMode, string]>).map(
+                      ([k, lbl]) => (
+                        <option key={k} value={k}>
+                          {lbl}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+
+                {/* Tree expand/collapse all */}
+                {groupMode === "tree" && expandableParentIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const anyExpanded = expandableParentIds.some((id) => expandedParents[id]);
+                      if (anyExpanded) {
+                        setExpandedParents({});
+                      } else {
+                        const all: Record<string, boolean> = {};
+                        for (const id of expandableParentIds) all[id] = true;
+                        setExpandedParents(all);
+                      }
+                    }}
+                    className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title={
+                      expandableParentIds.some((id) => expandedParents[id])
+                        ? "Collapse all child threads"
+                        : "Expand all loaded child threads"
+                    }
+                  >
+                    {expandableParentIds.some((id) => expandedParents[id]) ? (
+                      <ChevronsDownUpIcon className="size-3" />
+                    ) : (
+                      <ChevronsUpDownIcon className="size-3" />
+                    )}
+                  </button>
+                ) : null}
+
+                {/* View mode */}
+                <div className="inline-flex rounded-md border border-border/70 bg-background p-0.5">
+                  {(
+                    [
+                      ["tree", "Tree"],
+                      ["recent", "Flat"],
+                      ["repo", "Repo"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setGroupMode(mode)}
+                      className={cn(
+                        "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                        groupMode === mode
+                          ? "bg-foreground/12 text-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -1981,6 +2752,10 @@ export function CustomAmpView({
                       key={t.id}
                       thread={t}
                       selected={selectedThreadId === t.id}
+                      sortBy={filters.sortBy}
+                      isSubThread={Boolean(t.parentThreadID || t.mainThreadID)}
+                      totalSubCount={extractSubThreadIds(t).length}
+                      acpLink={acpLinkMap.get(t.id)}
                       onSelect={handleSelectThread}
                     />
                   ))}
@@ -1992,6 +2767,10 @@ export function CustomAmpView({
                   key={t.id}
                   thread={t}
                   selected={selectedThreadId === t.id}
+                  sortBy={filters.sortBy}
+                  isSubThread={Boolean(t.parentThreadID || t.mainThreadID)}
+                  totalSubCount={extractSubThreadIds(t).length}
+                  acpLink={acpLinkMap.get(t.id)}
                   onSelect={handleSelectThread}
                 />
               ))
@@ -2100,44 +2879,71 @@ export function CustomAmpView({
                       ) : null}
                     </div>
 
-                    {/* Labels & Parent/Sub-thread navigation */}
-                    {(activeThread?.labels?.length ||
-                      activeThread?.parentThreadID ||
-                      activeThread?.subThreads?.length) ? (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                        {activeThread.parentThreadID &&
-                        activeThread.parentThreadID !== selectedThreadId ? (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectThread(activeThread.parentThreadID!)}
-                            className="inline-flex items-center gap-1 rounded-full border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
-                          >
-                            <GitBranchIcon className="size-2.5" />
-                            Parent: {activeThread.parentThreadID.slice(0, 12)}…
-                          </button>
-                        ) : null}
-                        {activeThread.subThreads?.map((subId) => (
-                          <button
-                            key={subId}
-                            type="button"
-                            onClick={() => handleSelectThread(subId)}
-                            className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
-                          >
-                            <GitBranchIcon className="size-2.5" />
-                            Sub: {subId.slice(0, 12)}…
-                          </button>
-                        ))}
-                        {activeThread.labels?.map((lbl) => (
-                          <span
-                            key={lbl}
-                            className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                          >
-                            <TagIcon className="size-2.5" />
-                            {lbl}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
+                    {/* Labels, ACP T3 link & Parent/Sub-thread navigation */}
+                    {(() => {
+                      const activeSubIds = activeThread ? extractSubThreadIds(activeThread) : [];
+                      const activeAcp = selectedThreadId ? acpLinkMap.get(selectedThreadId) : undefined;
+                      const hasMetaPills = Boolean(
+                        activeAcp ||
+                          activeThread?.labels?.length ||
+                          (activeThread?.parentThreadID && activeThread.parentThreadID !== selectedThreadId) ||
+                          activeSubIds.length > 0,
+                      );
+                      if (!hasMetaPills) return null;
+                      return (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          {activeAcp ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLinkedT3Thread(activeAcp)}
+                              className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/12 px-2 py-0.5 font-medium text-sky-700 hover:bg-sky-500/22 dark:text-sky-300"
+                              title="Open the linked T3 Code ACP thread"
+                            >
+                              <LayersIcon className="size-2.5" />
+                              Open in T3 ({activeAcp.groupName ? `${activeAcp.groupName} · ` : ""}
+                              {activeAcp.projectName})
+                              <ArrowUpRightIcon className="size-2.5" />
+                            </button>
+                          ) : null}
+                          {activeThread?.parentThreadID &&
+                          activeThread.parentThreadID !== selectedThreadId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleSelectThread(activeThread.parentThreadID!)}
+                              className="inline-flex items-center gap-1 rounded-full border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                            >
+                              <GitBranchIcon className="size-2.5" />
+                              Parent:{" "}
+                              {threadsById.get(activeThread.parentThreadID)?.title?.slice(0, 28) ??
+                                `${activeThread.parentThreadID.slice(0, 12)}…`}
+                            </button>
+                          ) : null}
+                          {activeSubIds.map((subId) => {
+                            const subObj = threadsById.get(subId);
+                            return (
+                              <button
+                                key={subId}
+                                type="button"
+                                onClick={() => handleSelectThread(subId)}
+                                className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                              >
+                                <GitBranchIcon className="size-2.5" />
+                                Sub: {subObj?.title?.slice(0, 26) ?? `${subId.slice(0, 12)}…`}
+                              </button>
+                            );
+                          })}
+                          {activeThread?.labels?.map((lbl) => (
+                            <span
+                              key={lbl}
+                              className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            >
+                              <TagIcon className="size-2.5" />
+                              {lbl}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Header toolbar */}

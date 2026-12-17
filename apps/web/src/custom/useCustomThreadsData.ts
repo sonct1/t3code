@@ -119,6 +119,7 @@ export function useCustomThreadsData() {
           updatedAtMs: resolveThreadActivityMs(s),
           nativeParentKey,
           providerInstanceId: String(s.runtime?.providerInstanceId ?? s.modelSelection.instanceId),
+          activeProviderThreadId: s.activeProviderThreadId ? String(s.activeProviderThreadId) : null,
           modelSlug: s.modelSelection.model,
           isDemo: false,
         };
