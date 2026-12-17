@@ -1369,8 +1369,8 @@ export function CustomAmpView({
 }) {
   const router = useRouter();
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
-  const { allThreads: t3Threads, groups: t3Groups, groupOfThread: t3GroupOfThread } =
-    useCustomThreadsData();
+  const t3Groups = useCustomWorkspaceStore((s) => s.groups);
+  const { allThreads: t3Threads, groupOfThread: t3GroupOfThread } = useCustomThreadsData();
 
   const [config, setConfig] = useState<AmpLocalConfig>(() => loadAmpLocalConfig());
   const [actor, setActor] = useState<AmpActorIdentity | null>(null);
