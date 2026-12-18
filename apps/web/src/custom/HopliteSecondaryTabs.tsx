@@ -343,7 +343,7 @@ export function HopliteSandboxTerminal({
       </div>
 
       {!canUseCliTerminal && (
-        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
           Interactive sandbox terminal &amp; <code>sandbox/exec</code> require a member CLI key
           minted via <code>hoplite login</code> on this machine. Run <code>hoplite login</code> in a
           terminal, then reload.
@@ -351,7 +351,7 @@ export function HopliteSandboxTerminal({
       )}
 
       {termError && (
-        <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-[11px] text-rose-300">
+        <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-[11px] text-rose-700 dark:text-rose-300">
           <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
           <span className="break-words">{termError}</span>
         </div>
@@ -735,7 +735,7 @@ export function HopliteSwarmsTab({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {error && (
-          <div className="m-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <div className="m-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
             {error}
           </div>
         )}
@@ -955,7 +955,7 @@ export function HopliteAutomationsTab({
       </div>
 
       {error && (
-        <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-300">
+        <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -1170,7 +1170,7 @@ export function HopliteProjectsConfigTab({
   return (
     <div className="grid h-full min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto p-4 text-xs lg:grid-cols-2">
       {error && (
-        <div className="col-span-full rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-300">
+        <div className="col-span-full rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -1541,7 +1541,7 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
       </div>
 
       {error && (
-        <div className="rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-300">
+        <div className="rounded border border-rose-500/40 bg-rose-500/10 p-2 text-rose-700 dark:text-rose-300">
           {error}
         </div>
       )}

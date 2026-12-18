@@ -46,6 +46,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
+import { useSidebar } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
 import {
   HopliteAcpSessionClient,
@@ -293,6 +294,7 @@ export function CustomHopliteView({
   initialThreadId?: string | null | undefined;
 }) {
   const router = useRouter();
+  const { open: mainSidebarOpen } = useSidebar();
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const groups = useCustomWorkspaceStore((s) => s.groups);
   const { allThreads: t3Threads, groupOfThread } = useCustomThreadsData();
@@ -943,19 +945,24 @@ export function CustomHopliteView({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/15 px-3 py-2">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/15 px-3 py-2",
+          !mainSidebarOpen && "pl-20",
+        )}
+      >
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 font-semibold text-sm">
-            <ShieldAlertIcon className="size-4 text-sky-400" />
+            <ShieldAlertIcon className="size-4 text-sky-600 dark:text-sky-400" />
             <span>Hoplite</span>
           </div>
           <span
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]",
               sseStatus === "live" && isAuthReady
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                 : !isAuthReady
-                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                   : "border-border bg-muted/40 text-muted-foreground",
             )}
           >
@@ -998,8 +1005,8 @@ export function CustomHopliteView({
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium",
               isAuthReady
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15"
-                : "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20",
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20",
             )}
           >
             <KeyRoundIcon className="size-3.5" />
@@ -1045,7 +1052,7 @@ export function CustomHopliteView({
       {/* Unsigned-in Onboarding Banner */}
       {!isAuthReady && (
         <div className="m-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs">
-          <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-amber-200">
+          <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
             <KeyRoundIcon className="size-4" />
             <span>Connect Hoplite to get started</span>
           </div>
@@ -1056,7 +1063,7 @@ export function CustomHopliteView({
             Or paste a Personal API key (<code>hop_...</code>) in Auth Settings.
           </p>
           {cliCheckError && (
-            <div className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 font-mono text-[11px] text-rose-300">
+            <div className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 font-mono text-[11px] text-rose-700 dark:text-rose-300">
               {cliCheckError}
             </div>
           )}
@@ -1082,7 +1089,7 @@ export function CustomHopliteView({
       )}
 
       {globalError && (
-        <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
+        <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
           <div className="flex items-center gap-1.5">
             <AlertCircleIcon className="size-3.5 shrink-0" />
             <span>{globalError}</span>
@@ -2517,7 +2524,9 @@ export function CustomHopliteView({
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 text-[11px]",
-                    cliAuth?.configured ? "text-emerald-400" : "text-amber-300",
+                    cliAuth?.configured
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-amber-700 dark:text-amber-300",
                   )}
                 >
                   {cliAuth?.configured ? (
