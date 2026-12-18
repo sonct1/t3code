@@ -468,6 +468,9 @@ export function resolveHopliteProxyBase(): string {
   ) {
     return "http://127.0.0.1:3774";
   }
+  if (host.endsWith(".ts.net")) {
+    return `https://${host}:3774`;
+  }
   return "";
 }
 
@@ -690,17 +693,53 @@ async function hopliteFetchJson<T>(
 // Local CLI Auth Helpers (:3774 loopback endpoints)
 // ---------------------------------------------------------------------------
 
-export async function fetchHopliteCliAuthStatus(): Promise<HopliteCliAuthStatus | null> {
+export interface HopliteCliAuthCheckResult {
+  status: HopliteCliAuthStatus | null;
+  error: string | null;
+  endpoint: string;
+}
+
+export async function checkHopliteCliAuthStatus(): Promise<HopliteCliAuthCheckResult> {
+  const endpoint = resolveHopliteCliAuthUrl();
   try {
-    const res = await fetch(resolveHopliteCliAuthUrl(), {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as HopliteCliAuthStatus;
-  } catch {
-    return null;
+    const res = await fetch(endpoint, { method: "GET" });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      let detail = text.trim().slice(0, 200);
+      try {
+        const parsed = JSON.parse(text) as { error?: string };
+        if (typeof parsed.error === "string") detail = parsed.error;
+      } catch {
+        // raw text fallback
+      }
+      return {
+        status: null,
+        error: `CLI auth check failed (HTTP ${res.status} from ${endpoint}): ${detail || "request rejected"}`,
+        endpoint,
+      };
+    }
+    const ct = res.headers.get("content-type") ?? "";
+    if (!ct.includes("application/json")) {
+      return {
+        status: null,
+        error: `Unexpected non-JSON response from ${endpoint} (check that :3774 proxy is reachable)`,
+        endpoint,
+      };
+    }
+    const status = (await res.json()) as HopliteCliAuthStatus;
+    return { status, error: null, endpoint };
+  } catch (err) {
+    return {
+      status: null,
+      error: `Cannot reach ${endpoint}: ${err instanceof Error ? err.message : String(err)}`,
+      endpoint,
+    };
   }
+}
+
+export async function fetchHopliteCliAuthStatus(): Promise<HopliteCliAuthStatus | null> {
+  const res = await checkHopliteCliAuthStatus();
+  return res.status;
 }
 
 export async function saveHopliteDefaultProject(projectId: string): Promise<string> {

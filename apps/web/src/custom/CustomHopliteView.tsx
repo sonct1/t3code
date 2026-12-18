@@ -52,6 +52,7 @@ import {
   answerHopliteThreadQuestion,
   buildHopliteToT3AcpLinkMap,
   captureHopliteEventHead,
+  checkHopliteCliAuthStatus,
   clearHopliteLocalKey,
   compactHopliteThread,
   createHoplitePr,
@@ -59,7 +60,6 @@ import {
   createIdempotencyKey,
   exportHopliteThread,
   extractMessageText,
-  fetchHopliteCliAuthStatus,
   formatHopliteRelativeTime,
   formatMicrosUsd,
   getHoplitePrReviewLoop,
@@ -299,6 +299,8 @@ export function CustomHopliteView({
 
   const [config, setConfig] = useState<HopliteLocalConfig>(() => loadHopliteLocalConfig());
   const [cliAuth, setCliAuth] = useState<HopliteCliAuthStatus | null>(null);
+  const [cliChecking, setCliChecking] = useState(false);
+  const [cliCheckError, setCliCheckError] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showKeyPlain, setShowKeyPlain] = useState(false);
   const [keyDraft, setKeyDraft] = useState(config.apiKey);
@@ -405,8 +407,29 @@ export function CustomHopliteView({
 
   // Refresh local CLI auth status from :3774
   const refreshCliAuth = useCallback(async () => {
-    const st = await fetchHopliteCliAuthStatus();
-    setCliAuth(st);
+    setCliChecking(true);
+    setCliCheckError(null);
+    try {
+      const res = await checkHopliteCliAuthStatus();
+      setCliAuth(res.status);
+      if (res.error) {
+        setCliCheckError(res.error);
+      } else if (res.status && !res.status.configured) {
+        setCliCheckError(
+          res.status.credentialFormatError ||
+            `Hoplite CLI responded from ${res.endpoint}, but no signed-in workspace was found in ~/.config/hoplite/credentials.json.`,
+        );
+      } else if (res.status?.configured) {
+        setConfig((prev) => {
+          if (prev.authMode === "key" && !prev.apiKey.trim()) {
+            return saveHopliteLocalConfig({ ...prev, authMode: "cli" });
+          }
+          return prev;
+        });
+      }
+    } finally {
+      setCliChecking(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -1032,13 +1055,20 @@ export function CustomHopliteView({
             Sandbox Terminal, and <code>sandbox/exec</code>), then click <strong>Refresh</strong>.
             Or paste a Personal API key (<code>hop_...</code>) in Auth Settings.
           </p>
+          {cliCheckError && (
+            <div className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 font-mono text-[11px] text-rose-300">
+              {cliCheckError}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={cliChecking}
               onClick={() => void refreshCliAuth()}
-              className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60"
             >
-              Check CLI Sign-In
+              {cliChecking ? <Loader2Icon className="size-3.5 animate-spin" /> : null}
+              {cliChecking ? "Checking…" : "Check CLI Sign-In"}
             </button>
             <button
               type="button"
