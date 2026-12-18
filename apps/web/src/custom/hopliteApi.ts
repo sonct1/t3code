@@ -20,7 +20,7 @@ export const HOPLITE_WEB_BASE = "https://app.hoplite.sh";
 export const HOPLITE_LOCAL_CONFIG_STORAGE_KEY = "t3code:hoplite-api:v1";
 
 export type HopliteAuthMode = "cli" | "key" | "hybrid";
-export type HopliteSpeed = "standard" | "fast";
+export type HopliteSpeed = "standard" | "fast" | "ultrafast";
 export type HopliteDeliveryMode = "steer" | "queue";
 
 export interface HopliteLocalConfig {
@@ -141,7 +141,8 @@ export interface HopliteMessageAttachment {
 
 export interface HopliteMessage {
   id: string;
-  role: "user" | "assistant" | "agent" | "system" | string;
+  role: "user" | "assistant" | "agent" | "system" | "tool" | string;
+  kind?: string | undefined;
   content?: string | unknown;
   text?: string | undefined;
   author?: { id?: string | undefined; name?: string | null | undefined } | null | undefined;
@@ -151,9 +152,39 @@ export interface HopliteMessage {
   createdAt?: string | undefined;
   attachments?: HopliteMessageAttachment[] | undefined;
   toolCalls?: HopliteToolActivity[] | undefined;
+  metadata?: Record<string, unknown> | undefined;
   isDraft?: boolean | undefined;
   draftRevision?: number | undefined;
   [key: string]: unknown;
+}
+
+export interface HopliteDiffFile {
+  path: string;
+  previousPath?: string | undefined;
+  state?: "added" | "modified" | "deleted" | "renamed" | string | undefined;
+  additions?: number | undefined;
+  deletions?: number | undefined;
+  patch?: string | undefined;
+  truncated?: boolean | undefined;
+  truncatedReason?: string | undefined;
+  byteSize?: number | undefined;
+  sha?: string | undefined;
+}
+
+export interface HopliteThreadDiff {
+  threadId?: string | undefined;
+  mode?: string | undefined;
+  effectiveMode?: string | undefined;
+  source?: string | undefined;
+  isFallback?: boolean | undefined;
+  unavailableReason?: string | null | undefined;
+  files: HopliteDiffFile[];
+  stats?: {
+    files?: number | undefined;
+    additions?: number | undefined;
+    deletions?: number | undefined;
+  } | undefined;
+  rawPatch?: string | undefined;
 }
 
 export interface HopliteRun {
@@ -323,6 +354,9 @@ export interface HopliteThreadUsage {
   totalUsd?: number | undefined;
   llmUsd?: number | undefined;
   vmUsd?: number | undefined;
+  totalCostMicros?: number | undefined;
+  llmCostMicros?: number | undefined;
+  vmCostMicros?: number | undefined;
   costMicros?: number | undefined;
   spendLimitMicros?: number | null | undefined;
   costBreakdown?: {
@@ -366,7 +400,11 @@ export interface HopliteAutomation {
   enabled?: boolean | undefined;
   isDraft?: boolean | undefined;
   triggerKind?: string | undefined;
-  schedule?: string | null | undefined;
+  schedule?:
+    | string
+    | { mode?: string | undefined; expression?: string | undefined; timezone?: string | undefined }
+    | null
+    | undefined;
   repoFullName?: string | null | undefined;
   modelId?: string | null | undefined;
   lastRunAt?: string | null | undefined;
@@ -594,6 +632,32 @@ export function buildHopliteAuthHeaders(auth: HopliteRequestAuth): Record<string
   return { "X-Hoplite-Auth-Mode": "cli" };
 }
 
+export function createUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function normalizeHopliteReasoningInput(
+  reasoning?: string | { mode: string } | null,
+): { mode: string } | undefined {
+  if (!reasoning) return undefined;
+  if (typeof reasoning === "object" && typeof reasoning.mode === "string") {
+    const mode = reasoning.mode.trim();
+    return mode ? { mode } : undefined;
+  }
+  if (typeof reasoning === "string") {
+    const mode = reasoning.trim();
+    return mode ? { mode } : undefined;
+  }
+  return undefined;
+}
+
 export function createIdempotencyKey(prefix = "t3hop"): string {
   const rand =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -674,6 +738,21 @@ async function hopliteFetchJson<T>(
       }
       if (typeof rec.message === "string") msg = rec.message;
       if (typeof rec.code === "string") code = rec.code;
+      if (Array.isArray(rec.issues) && rec.issues.length > 0) {
+        const details = rec.issues
+          .slice(0, 3)
+          .map((it) => {
+            if (!it || typeof it !== "object") return String(it);
+            const item = it as Record<string, unknown>;
+            const pathStr = Array.isArray(item.path) ? item.path.join(".") : "";
+            const m = typeof item.message === "string" ? item.message : JSON.stringify(item);
+            return pathStr ? `${pathStr}: ${m}` : m;
+          })
+          .join("; ");
+        msg = `${msg} (${details})`;
+      } else if (typeof rec.detail === "string" && rec.detail.trim()) {
+        msg = `${msg}: ${rec.detail.trim()}`;
+      }
     } else if (typeof payload === "string" && payload.trim()) {
       msg = payload.trim().slice(0, 300);
     }
@@ -851,15 +930,20 @@ export async function listHopliteModelProviders(auth: HopliteRequestAuth): Promi
 }
 
 export async function getHopliteBillingPlan(auth: HopliteRequestAuth) {
-  return hopliteFetchJson<Record<string, unknown>>(auth, "/billing/plan");
+  const data = await hopliteFetchJson<Record<string, unknown>>(auth, "/billing/plan");
+  return (data.plan && typeof data.plan === "object" ? data.plan : data) as Record<string, unknown>;
 }
 
 export async function getHopliteBillingSummary(auth: HopliteRequestAuth) {
-  return hopliteFetchJson<Record<string, unknown>>(auth, "/billing/summary");
+  const data = await hopliteFetchJson<Record<string, unknown>>(auth, "/billing/summary");
+  return (
+    data.billing && typeof data.billing === "object" ? data.billing : data
+  ) as Record<string, unknown>;
 }
 
 export async function getHopliteOrgUsage(auth: HopliteRequestAuth) {
-  return hopliteFetchJson<Record<string, unknown>>(auth, "/usage");
+  const data = await hopliteFetchJson<Record<string, unknown>>(auth, "/usage");
+  return (data.usage && typeof data.usage === "object" ? data.usage : data) as Record<string, unknown>;
 }
 
 export async function listHopliteProjects(auth: HopliteRequestAuth): Promise<HopliteProject[]> {
@@ -1121,12 +1205,38 @@ export interface HopliteCreateThreadInput {
   prompt: string;
   title?: string | undefined;
   model?: string | undefined;
-  reasoning?: string | undefined;
+  reasoning?: string | { mode: string } | undefined;
   speed?: HopliteSpeed | undefined;
   spendLimitMicros?: number | undefined;
   autoMerge?: boolean | undefined;
   initialAttachmentTickets?: string[] | undefined;
   clientOperationId?: string | undefined;
+}
+
+export function buildCreateThreadPayload(
+  input: HopliteCreateThreadInput,
+  opId: string,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    projectId: input.projectId.trim(),
+    prompt: input.prompt,
+    clientOperationId: opId,
+  };
+  const title = input.title?.trim();
+  if (title) body.title = title;
+  const model = input.model?.trim();
+  if (model) body.model = model;
+  const reasoning = normalizeHopliteReasoningInput(input.reasoning);
+  if (reasoning) body.reasoning = reasoning;
+  if (input.speed) body.speed = input.speed;
+  if (typeof input.spendLimitMicros === "number" && input.spendLimitMicros > 0) {
+    body.spendLimitMicros = Math.round(input.spendLimitMicros);
+  }
+  if (typeof input.autoMerge === "boolean") body.autoMerge = input.autoMerge;
+  if (input.initialAttachmentTickets && input.initialAttachmentTickets.length > 0) {
+    body.initialAttachmentTickets = input.initialAttachmentTickets;
+  }
+  return body;
 }
 
 export async function createHopliteThread(
@@ -1137,12 +1247,9 @@ export async function createHopliteThread(
   const data = await hopliteFetchJson<Record<string, unknown>>(auth, "/threads", {
     method: "POST",
     idempotencyKey: opId,
-    body: {
-      ...input,
-      clientOperationId: opId,
-    },
+    body: buildCreateThreadPayload(input, opId),
   });
-  return (data.thread ?? data) as HopliteThread;
+  return normalizeHopliteThread((data.thread ?? data) as HopliteThread);
 }
 
 export async function updateHopliteThread(
@@ -1194,21 +1301,30 @@ export async function postHopliteThreadMessage(
   input: {
     content: string;
     model?: string | undefined;
-    attachments?: Array<{ artifactId?: string | undefined; ticket?: string | undefined }> | undefined;
+    attachments?: Array<{ artifactId: string; contentType: string; name?: string | undefined }> | undefined;
     clientMessageId?: string | undefined;
   },
 ) {
   const clientMessageId = input.clientMessageId ?? createIdempotencyKey("msg");
+  const body: Record<string, unknown> = {
+    content: input.content,
+    clientMessageId,
+  };
+  if (input.model?.trim()) body.model = input.model.trim();
+  if (input.attachments && input.attachments.length > 0) {
+    body.attachments = input.attachments.map((att) => ({
+      artifactId: att.artifactId,
+      contentType: att.contentType,
+      ...(att.name ? { name: att.name } : {}),
+    }));
+  }
   return hopliteFetchJson<Record<string, unknown>>(
     auth,
     `/threads/${encodeURIComponent(threadId)}/messages`,
     {
       method: "POST",
       idempotencyKey: clientMessageId,
-      body: {
-        ...input,
-        clientMessageId,
-      },
+      body,
     },
   );
 }
@@ -1278,7 +1394,13 @@ export async function getHopliteRunFailure(
       auth,
       `/threads/${encodeURIComponent(threadId)}/runs/${encodeURIComponent(runId)}/failure`,
     );
-    return (data.failure ?? data) as HopliteRunFailure;
+    const detail =
+      data.detail && typeof data.detail === "object"
+        ? data.detail
+        : data.failure && typeof data.failure === "object"
+          ? data.failure
+          : data;
+    return detail as HopliteRunFailure;
   } catch (err) {
     if (err instanceof HopliteApiError && err.status === 404) return null;
     throw err;
@@ -1340,11 +1462,37 @@ export async function answerHopliteThreadQuestion(
   );
 }
 
-export async function getHopliteThreadDiff(auth: HopliteRequestAuth, threadId: string) {
-  return hopliteFetchJson<Record<string, unknown>>(
+export async function getHopliteThreadDiff(
+  auth: HopliteRequestAuth,
+  threadId: string,
+): Promise<HopliteThreadDiff> {
+  const data = await hopliteFetchJson<Record<string, unknown>>(
     auth,
     `/threads/${encodeURIComponent(threadId)}/diff`,
   );
+  if (typeof data.diff === "string") {
+    return { files: [], rawPatch: data.diff };
+  }
+  if (data.diff && typeof data.diff === "object") {
+    const d = data.diff as Record<string, unknown>;
+    return {
+      threadId: typeof d.threadId === "string" ? d.threadId : threadId,
+      mode: typeof d.mode === "string" ? d.mode : undefined,
+      effectiveMode: typeof d.effectiveMode === "string" ? d.effectiveMode : undefined,
+      source: typeof d.source === "string" ? d.source : undefined,
+      isFallback: typeof d.isFallback === "boolean" ? d.isFallback : undefined,
+      unavailableReason: typeof d.unavailableReason === "string" ? d.unavailableReason : null,
+      files: Array.isArray(d.files) ? (d.files as HopliteDiffFile[]) : [],
+      stats:
+        d.stats && typeof d.stats === "object"
+          ? (d.stats as { files?: number; additions?: number; deletions?: number })
+          : undefined,
+    };
+  }
+  return {
+    files: Array.isArray(data.files) ? (data.files as HopliteDiffFile[]) : [],
+    rawPatch: typeof data.patch === "string" ? data.patch : undefined,
+  };
 }
 
 export async function listHopliteThreadCheckpoints(
@@ -1413,7 +1561,7 @@ export async function uploadHopliteAttachment(
     projectId?: string | undefined;
     initialClientOperationId?: string | undefined;
   },
-): Promise<{ ticket: string; artifactId?: string | undefined; name: string }> {
+): Promise<{ ticket: string; artifactId?: string | undefined; contentType: string; name: string }> {
   const contentType = options.file.type || "application/octet-stream";
   const presign = await hopliteFetchJson<Record<string, unknown>>(
     auth,
@@ -1433,7 +1581,12 @@ export async function uploadHopliteAttachment(
   );
 
   const uploadObj = (presign.upload ?? presign) as Record<string, unknown>;
-  const uploadUrl = typeof uploadObj.url === "string" ? uploadObj.url : "";
+  const uploadUrl =
+    typeof uploadObj.uploadUrl === "string"
+      ? uploadObj.uploadUrl
+      : typeof uploadObj.url === "string"
+        ? uploadObj.url
+        : "";
   const uploadMethod = typeof uploadObj.method === "string" ? uploadObj.method : "PUT";
   const uploadContentType =
     typeof uploadObj.contentType === "string" ? uploadObj.contentType : contentType;
@@ -1443,6 +1596,8 @@ export async function uploadHopliteAttachment(
       : typeof uploadObj.ticket === "string"
         ? uploadObj.ticket
         : "";
+  const presignedArtifactId =
+    typeof uploadObj.artifactId === "string" ? uploadObj.artifactId : undefined;
 
   if (!uploadUrl || !ticket) {
     throw new HopliteApiError("Attachment presign response missing upload URL or ticket", 502);
@@ -1473,13 +1628,19 @@ export async function uploadHopliteAttachment(
     },
   );
 
+  const attObj =
+    confirmed.attachment && typeof confirmed.attachment === "object"
+      ? (confirmed.attachment as Record<string, unknown>)
+      : confirmed;
   const artifactId =
-    typeof confirmed.artifactId === "string"
-      ? confirmed.artifactId
-      : typeof confirmed.id === "string"
-        ? confirmed.id
-        : undefined;
-  return { ticket, artifactId, name: options.file.name };
+    typeof attObj.id === "string"
+      ? attObj.id
+      : typeof attObj.artifactId === "string"
+        ? attObj.artifactId
+        : presignedArtifactId;
+  const finalContentType =
+    typeof attObj.contentType === "string" ? attObj.contentType : uploadContentType;
+  return { ticket, artifactId, contentType: finalContentType, name: options.file.name };
 }
 
 export async function getHopliteThreadPreview(
@@ -1646,27 +1807,52 @@ export async function createHopliteSwarm(
     shared: boolean;
     purpose?: string | undefined;
     homeProjectId?: string | undefined;
-    reasoning?: string | undefined;
+    reasoning?: string | { mode: string } | undefined;
     speed?: HopliteSpeed | undefined;
   },
 ) {
   const opId = createIdempotencyKey("swarm");
+  const reasoning = normalizeHopliteReasoningInput(input.reasoning);
+  const body: Record<string, unknown> = {
+    name: input.name.trim(),
+    emoji: input.emoji.trim() || "🐝",
+    model: input.model.trim(),
+    shared: Boolean(input.shared),
+    clientOperationId: opId,
+  };
+  if (input.purpose?.trim()) body.purpose = input.purpose.trim();
+  if (input.homeProjectId?.trim()) body.homeProjectId = input.homeProjectId.trim();
+  if (reasoning) body.reasoning = reasoning;
+  if (input.speed) body.speed = input.speed;
   return hopliteFetchJson<Record<string, unknown>>(auth, "/swarms", {
     method: "POST",
     idempotencyKey: opId,
-    body: { ...input, clientOperationId: opId },
+    body,
   });
 }
 
 export async function promoteThreadsToHopliteSwarm(
   auth: HopliteRequestAuth,
-  input: { emoji: string; model: string; threadIds: string[]; reasoning?: string | undefined },
+  input: {
+    emoji: string;
+    model: string;
+    threadIds: string[];
+    reasoning?: string | { mode: string } | undefined;
+  },
 ) {
   const opId = createIdempotencyKey("promote");
+  const reasoning = normalizeHopliteReasoningInput(input.reasoning);
+  const body: Record<string, unknown> = {
+    emoji: input.emoji.trim() || "🐝",
+    model: input.model.trim(),
+    threadIds: input.threadIds,
+    clientOperationId: opId,
+  };
+  if (reasoning) body.reasoning = reasoning;
   return hopliteFetchJson<Record<string, unknown>>(auth, "/swarms/promote", {
     method: "POST",
     idempotencyKey: opId,
-    body: { ...input, clientOperationId: opId },
+    body,
   });
 }
 
@@ -1675,14 +1861,20 @@ export async function sendHopliteSwarmMessage(
   swarmId: string,
   input: { content: string; projectId?: string | undefined; delivery?: HopliteDeliveryMode | undefined },
 ) {
-  const clientMessageId = createIdempotencyKey("smsg");
+  const clientMessageId = createUuid();
+  const body: Record<string, unknown> = {
+    content: input.content,
+    clientMessageId,
+  };
+  if (input.projectId?.trim()) body.projectId = input.projectId.trim();
+  if (input.delivery) body.delivery = input.delivery;
   return hopliteFetchJson<Record<string, unknown>>(
     auth,
     `/swarms/${encodeURIComponent(swarmId)}/messages`,
     {
       method: "POST",
       idempotencyKey: clientMessageId,
-      body: { ...input, clientMessageId },
+      body,
     },
   );
 }
@@ -1741,19 +1933,40 @@ export async function createHopliteAutomation(
   projectId: string,
   input: {
     name: string;
-    triggerKind: string;
+    triggerKind: "schedule" | "webhook";
     prompt: string;
     schedule?: string | undefined;
+    timezone?: string | undefined;
     enabled?: boolean | undefined;
     repoFullName?: string | undefined;
     modelId?: string | undefined;
   },
 ) {
   const opId = createIdempotencyKey("auto");
+  const tz =
+    input.timezone?.trim() ||
+    (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "") ||
+    "UTC";
+  const body: Record<string, unknown> = {
+    name: input.name.trim(),
+    triggerKind: input.triggerKind,
+    prompt: input.prompt,
+    enabled: input.enabled ?? true,
+    clientOperationId: opId,
+  };
+  if (input.triggerKind === "schedule" && input.schedule?.trim()) {
+    body.schedule = {
+      mode: "cron",
+      expression: input.schedule.trim(),
+      timezone: tz,
+    };
+  }
+  if (input.repoFullName?.trim()) body.repoFullName = input.repoFullName.trim();
+  if (input.modelId?.trim()) body.modelId = input.modelId.trim();
   return hopliteFetchJson<Record<string, unknown>>(
     auth,
     `/projects/${encodeURIComponent(projectId)}/automations`,
-    { method: "POST", idempotencyKey: opId, body: { ...input, clientOperationId: opId } },
+    { method: "POST", idempotencyKey: opId, body },
   );
 }
 

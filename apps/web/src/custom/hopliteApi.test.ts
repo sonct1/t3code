@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildCreateThreadPayload,
   buildHopliteToT3AcpLinkMap,
   buildHopliteAuthHeaders,
+  createUuid,
   decodeTtydServerFrame,
   encodeTtydBinaryInput,
   encodeTtydHandshake,
@@ -11,6 +13,7 @@ import {
   extractMessageText,
   extractNativeThreadIdFromProviderThreadId,
   formatMicrosUsd,
+  normalizeHopliteReasoningInput,
   parseHopliteSseChunk,
 } from "./hopliteApi";
 
@@ -174,5 +177,39 @@ describe("hopliteApi formatting", () => {
         content: [{ type: "text", text: "line 1" }, { type: "text", text: "line 2" }],
       }),
     ).toBe("line 1\nline 2");
+  });
+});
+
+describe("hopliteApi OpenAPI payload compliance", () => {
+  it("serializes reasoning as { mode } object and omits empty optional fields", () => {
+    expect(normalizeHopliteReasoningInput("medium")).toEqual({ mode: "medium" });
+    expect(normalizeHopliteReasoningInput({ mode: "high" })).toEqual({ mode: "high" });
+    expect(normalizeHopliteReasoningInput("")).toBeUndefined();
+
+    expect(
+      buildCreateThreadPayload(
+        {
+          projectId: "proj_123",
+          prompt: "Fix tests",
+          title: "  ",
+          model: "",
+          reasoning: "high",
+          speed: "fast",
+        },
+        "op_1",
+      ),
+    ).toEqual({
+      projectId: "proj_123",
+      prompt: "Fix tests",
+      clientOperationId: "op_1",
+      reasoning: { mode: "high" },
+      speed: "fast",
+    });
+  });
+
+  it("generates valid UUIDs for Swarm clientMessageId", () => {
+    expect(createUuid()).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
   });
 });

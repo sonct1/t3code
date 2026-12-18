@@ -117,6 +117,7 @@ import {
   type HopliteRunFailure,
   type HopliteSpeed,
   type HopliteThread,
+  type HopliteThreadDiff,
   type HopliteThreadUsage,
   type HopliteToolActivity,
 } from "./hopliteApi";
@@ -335,7 +336,7 @@ export function CustomHopliteView({
   const [skills, setSkills] = useState<Array<{ name: string; description?: string; source?: string }>>([]);
 
   // Inspector states
-  const [diffData, setDiffData] = useState<Record<string, unknown> | null>(null);
+  const [diffData, setDiffData] = useState<HopliteThreadDiff | null>(null);
   const [prStatus, setPrStatus] = useState<HoplitePullRequestStatus | null>(null);
   const [prComments, setPrComments] = useState<HoplitePrComment[]>([]);
   const [reviewLoop, setReviewLoop] = useState<HoplitePrReviewLoop | null>(null);
@@ -810,16 +811,19 @@ export function CustomHopliteView({
       if (delivery && acpClientRef.current && pendingFiles.length === 0) {
         await acpClientRef.current.sendDeliveryPrompt(selectedThreadId, composerText.trim(), delivery);
       } else {
-        const uploaded: Array<{ artifactId?: string | undefined; ticket?: string | undefined }> = [];
+        const uploaded: Array<{ artifactId: string; contentType: string; name?: string | undefined }> = [];
         for (const f of pendingFiles) {
           const res = await uploadHopliteAttachment(auth, {
             threadId: selectedThreadId,
             file: f,
           });
-          uploaded.push({
-            ...(res.artifactId ? { artifactId: res.artifactId } : {}),
-            ticket: res.ticket,
-          });
+          if (res.artifactId) {
+            uploaded.push({
+              artifactId: res.artifactId,
+              contentType: res.contentType,
+              name: res.name,
+            });
+          }
         }
         await postHopliteThreadMessage(auth, selectedThreadId, {
           content: composerText.trim() || "Attached files",
@@ -1051,7 +1055,12 @@ export function CustomHopliteView({
 
       {/* Unsigned-in Onboarding Banner */}
       {!isAuthReady && (
-        <div className="m-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs">
+        <div
+          className={cn(
+            "m-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs",
+            !mainSidebarOpen && "ml-20",
+          )}
+        >
           <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
             <KeyRoundIcon className="size-4" />
             <span>Connect Hoplite to get started</span>
@@ -1089,7 +1098,12 @@ export function CustomHopliteView({
       )}
 
       {globalError && (
-        <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
+        <div
+          className={cn(
+            "mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300",
+            !mainSidebarOpen && "ml-20",
+          )}
+        >
           <div className="flex items-center gap-1.5">
             <AlertCircleIcon className="size-3.5 shrink-0" />
             <span>{globalError}</span>
@@ -1439,7 +1453,83 @@ export function CustomHopliteView({
                 <div className="flex-1 space-y-3 overflow-auto p-4 text-xs">
                   {mergedMessages.map((msg) => {
                     const isUser = msg.role === "user";
+                    const isTool = msg.role === "tool" || msg.kind === "tool";
+                    const isSystem = msg.role === "system";
                     const text = extractMessageText(msg);
+                    const meta = (msg.metadata ?? {}) as Record<string, unknown>;
+
+                    if (isTool) {
+                      const desc =
+                        (typeof meta.description === "string" && meta.description.trim()) ||
+                        text ||
+                        (typeof meta.eventType === "string" ? meta.eventType : msg.id);
+                      const hasDetails = meta.input !== undefined || meta.output !== undefined;
+                      return (
+                        <details
+                          key={msg.id}
+                          className="mr-4 rounded-lg border border-border/60 bg-muted/15 px-3 py-1.5 text-[11px]"
+                        >
+                          <summary className="flex cursor-pointer items-center justify-between gap-2 text-muted-foreground">
+                            <span className="flex min-w-0 items-center gap-1.5 truncate">
+                              <WrenchIcon className="size-3 shrink-0 text-sky-600 dark:text-sky-400" />
+                              <span className="truncate text-foreground">{desc}</span>
+                            </span>
+                            <span className="shrink-0 text-[10px]">
+                              {formatHopliteRelativeTime(msg.createdAt)}
+                            </span>
+                          </summary>
+                          {hasDetails && (
+                            <div className="mt-2 space-y-1.5 border-t border-border/50 pt-2 font-mono text-[10.5px]">
+                              {meta.input !== undefined && (
+                                <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-background/70 p-2">
+                                  {typeof meta.input === "string"
+                                    ? meta.input
+                                    : JSON.stringify(meta.input, null, 2)}
+                                </pre>
+                              )}
+                              {meta.output !== undefined && (
+                                <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-background/70 p-2">
+                                  {typeof meta.output === "string"
+                                    ? meta.output
+                                    : JSON.stringify(meta.output, null, 2)}
+                                </pre>
+                              )}
+                            </div>
+                          )}
+                        </details>
+                      );
+                    }
+
+                    if (isSystem) {
+                      const isErr =
+                        meta.kind === "error" ||
+                        meta.eventType === "run.failed" ||
+                        typeof meta.code === "string";
+                      return (
+                        <div
+                          key={msg.id}
+                          className={cn(
+                            "mr-4 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11.5px]",
+                            isErr
+                              ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                              : "border-border/60 bg-muted/20 text-muted-foreground",
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <AlertCircleIcon className="size-3.5 shrink-0" />
+                            <span className="truncate">{text || String(meta.code ?? "System event")}</span>
+                          </div>
+                          <span className="shrink-0 text-[10px] opacity-75">
+                            {formatHopliteRelativeTime(msg.createdAt)}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    if (!isUser && !text && !msg.isDraft && (!msg.attachments || msg.attachments.length === 0)) {
+                      return null;
+                    }
+
                     return (
                       <div
                         key={msg.id}
@@ -1457,7 +1547,7 @@ export function CustomHopliteView({
                             </span>
                             {msg.model && <span className="font-mono text-[10px]">{msg.model}</span>}
                             {msg.isDraft && (
-                              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] text-emerald-400">
+                              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] text-emerald-700 dark:text-emerald-400">
                                 <Loader2Icon className="size-2.5 animate-spin" /> streaming
                               </span>
                             )}
@@ -1476,7 +1566,7 @@ export function CustomHopliteView({
                                       msg.id,
                                     )
                                   }
-                                  className="hover:text-emerald-400"
+                                  className="hover:text-emerald-600 dark:hover:text-emerald-400"
                                 >
                                   <ThumbsUpIcon className="size-3" />
                                 </button>
@@ -1490,7 +1580,7 @@ export function CustomHopliteView({
                                       msg.id,
                                     )
                                   }
-                                  className="hover:text-rose-400"
+                                  className="hover:text-rose-600 dark:hover:text-rose-400"
                                 >
                                   <ThumbsDownIcon className="size-3" />
                                 </button>
@@ -1560,15 +1650,20 @@ export function CustomHopliteView({
                   {/* Failed Run Card */}
                   {runFailure && (
                     <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2 font-semibold text-rose-300">
-                        <span>{runFailure.title || "Run failed"}</span>
-                        {runFailure.retriable && (
+                      <div className="flex items-center justify-between gap-2 font-semibold text-rose-700 dark:text-rose-300">
+                        <span>
+                          {runFailure.title || "Run failed"}
+                          {runFailure.code ? ` (${runFailure.code})` : ""}
+                        </span>
+                        {runFailure.retriable !== false && (
                           <button
                             type="button"
                             onClick={() =>
-                              void retryHopliteThread(auth, selectedThreadId).then(() =>
-                                loadThreadDetail(selectedThreadId),
-                              )
+                              void retryHopliteThread(auth, selectedThreadId)
+                                .then(() => loadThreadDetail(selectedThreadId))
+                                .catch((err) =>
+                                  setGlobalError(err instanceof Error ? err.message : String(err)),
+                                )
                             }
                             className="rounded bg-rose-600 px-2 py-0.5 text-[11px] text-white"
                           >
@@ -1576,11 +1671,13 @@ export function CustomHopliteView({
                           </button>
                         )}
                       </div>
-                      <p className="mt-1 text-rose-200/90">
-                        {runFailure.message || runFailure.error}
-                      </p>
+                      {(runFailure.message || runFailure.error) && (
+                        <p className="mt-1 text-rose-800 dark:text-rose-200/90">
+                          {runFailure.message || runFailure.error}
+                        </p>
+                      )}
                       {runFailure.ledger && (
-                        <div className="mt-1.5 font-mono text-[10.5px] text-rose-200/75">
+                        <div className="mt-1.5 font-mono text-[10.5px] text-rose-700 dark:text-rose-200/75">
                           Available: {formatMicrosUsd(runFailure.ledger.availableMicros)} · Shortfall:{" "}
                           {formatMicrosUsd(runFailure.ledger.shortfallMicros)}
                         </div>
@@ -1947,14 +2044,83 @@ export function CustomHopliteView({
                     </div>
                     {!diffData ? (
                       <div className="text-muted-foreground">No diff available yet.</div>
-                    ) : (
+                    ) : diffData.unavailableReason ? (
+                      <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-muted-foreground">
+                        {diffData.unavailableReason}
+                      </div>
+                    ) : diffData.files.length === 0 && !diffData.rawPatch ? (
+                      <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-muted-foreground">
+                        Working tree is clean ({diffData.effectiveMode ?? diffData.mode ?? "uncommitted"} · 0 files changed).
+                      </div>
+                    ) : diffData.rawPatch ? (
                       <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border/70 bg-background/80 p-2.5 font-mono text-[11px]">
-                        {typeof diffData.diff === "string"
-                          ? diffData.diff || "(clean working tree)"
-                          : typeof diffData.patch === "string"
-                            ? diffData.patch || "(clean working tree)"
-                            : JSON.stringify(diffData, null, 2)}
+                        {diffData.rawPatch}
                       </pre>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                          <span className="capitalize">
+                            {diffData.effectiveMode ?? diffData.mode ?? "uncommitted"} ·{" "}
+                            {diffData.stats?.files ?? diffData.files.length} file(s)
+                          </span>
+                          <span className="font-mono">
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              +{diffData.stats?.additions ?? 0}
+                            </span>{" "}
+                            <span className="text-rose-700 dark:text-rose-400">
+                              -{diffData.stats?.deletions ?? 0}
+                            </span>
+                          </span>
+                        </div>
+                        {diffData.files.map((file) => (
+                          <details
+                            key={file.path}
+                            open={diffData.files.length <= 5}
+                            className="rounded-lg border border-border/70 bg-background/70"
+                          >
+                            <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 font-mono text-[11px] hover:bg-accent/40">
+                              <span className="truncate font-medium">{file.path}</span>
+                              <span className="shrink-0 text-[10.5px]">
+                                {file.state && (
+                                  <span className="mr-1.5 rounded border border-border px-1 text-[9.5px] uppercase text-muted-foreground">
+                                    {file.state}
+                                  </span>
+                                )}
+                                <span className="text-emerald-700 dark:text-emerald-400">
+                                  +{file.additions ?? 0}
+                                </span>{" "}
+                                <span className="text-rose-700 dark:text-rose-400">
+                                  -{file.deletions ?? 0}
+                                </span>
+                              </span>
+                            </summary>
+                            {file.patch ? (
+                              <pre className="max-h-80 overflow-auto border-t border-border/60 p-2 font-mono text-[10.5px] leading-relaxed">
+                                {file.patch.split("\n").map((line, i) => (
+                                  <div
+                                    key={i}
+                                    className={cn(
+                                      line.startsWith("+") && !line.startsWith("+++")
+                                        ? "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300"
+                                        : line.startsWith("-") && !line.startsWith("---")
+                                          ? "bg-rose-500/12 text-rose-800 dark:text-rose-300"
+                                          : line.startsWith("@@")
+                                            ? "text-sky-700 dark:text-sky-400"
+                                            : "text-foreground/85",
+                                    )}
+                                  >
+                                    {line}
+                                  </div>
+                                ))}
+                              </pre>
+                            ) : file.truncated ? (
+                              <div className="border-t border-border/60 p-2 text-[11px] text-muted-foreground">
+                                Patch truncated ({file.truncatedReason ?? "file too large"}).
+                              </div>
+                            ) : null}
+                          </details>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}
@@ -2349,7 +2515,7 @@ export function CustomHopliteView({
                           <div>
                             {threadUsage?.costBreakdown?.totalUsd !== undefined
                               ? `$${threadUsage.costBreakdown.totalUsd.toFixed(4)}`
-                              : formatMicrosUsd(threadUsage?.costMicros)}
+                              : formatMicrosUsd(threadUsage?.totalCostMicros ?? threadUsage?.costMicros)}
                           </div>
                         </div>
                         <div>
@@ -2357,7 +2523,9 @@ export function CustomHopliteView({
                           <div>
                             {threadUsage?.costBreakdown?.llmUsd !== undefined
                               ? `$${threadUsage.costBreakdown.llmUsd.toFixed(3)} / $${(threadUsage.costBreakdown.vmUsd ?? 0).toFixed(3)}`
-                              : "—"}
+                              : threadUsage?.llmCostMicros !== undefined || threadUsage?.vmCostMicros !== undefined
+                                ? `${formatMicrosUsd(threadUsage?.llmCostMicros ?? 0)} / ${formatMicrosUsd(threadUsage?.vmCostMicros ?? 0)}`
+                                : "—"}
                           </div>
                         </div>
                       </div>
@@ -2435,7 +2603,8 @@ export function CustomHopliteView({
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="rounded border border-border bg-background px-2 py-1.5"
               >
-                {(models.length > 0 ? models : [{ id: "claude-opus-5-5" }]).map((m) => (
+                <option value="">Workspace default model</option>
+                {models.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name ?? m.id}
                   </option>
@@ -2446,7 +2615,15 @@ export function CustomHopliteView({
                 onChange={(e) => setSelectedReasoning(e.target.value)}
                 className="rounded border border-border bg-background px-2 py-1.5"
               >
-                {["low", "medium", "high", "max"].map((r) => (
+                <option value="">Default reasoning</option>
+                {(models.find((m) => m.id === selectedModel)?.reasoningLevels ?? [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max",
+                ]).map((r) => (
                   <option key={r} value={r}>
                     Reasoning: {r}
                   </option>

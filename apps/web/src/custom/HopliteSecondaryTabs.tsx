@@ -581,6 +581,27 @@ export function HopliteSwarmsTab({
   const messages = Array.isArray(detail?.messages)
     ? (detail.messages as Array<Record<string, unknown>>)
     : [];
+  const swarmMeta =
+    detail?.swarm && typeof detail.swarm === "object"
+      ? (detail.swarm as Record<string, unknown>)
+      : detail;
+  const planItems =
+    detail?.plan &&
+    typeof detail.plan === "object" &&
+    Array.isArray((detail.plan as Record<string, unknown>).items)
+      ? ((detail.plan as Record<string, unknown>).items as Array<Record<string, unknown>>)
+      : [];
+  const totalCostMicros =
+    typeof (usage?.total as Record<string, unknown> | undefined)?.costMicros === "number"
+      ? ((usage?.total as Record<string, unknown>).costMicros as number)
+      : typeof usage?.costMicros === "number"
+        ? (usage.costMicros as number)
+        : undefined;
+  const renderSwarmEmoji = (raw: unknown) => {
+    const s = typeof raw === "string" ? raw.trim() : "";
+    if (!s || s.includes(":")) return "🐝";
+    return s;
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
@@ -719,7 +740,7 @@ export function HopliteSwarmsTab({
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="truncate font-medium">
-                  {s.emoji ?? "🐝"} {s.name || s.id}
+                  {renderSwarmEmoji(s.emoji)} {s.name || s.id}
                 </span>
                 <span className="text-[10px] text-muted-foreground">
                   {formatHopliteRelativeTime(s.updatedAt)}
@@ -746,26 +767,39 @@ export function HopliteSwarmsTab({
         ) : (
           <>
             <div className="flex items-center justify-between border-b border-border/70 px-4 py-2 text-xs">
-              <div className="font-semibold">
-                {(detail?.emoji as string) ?? "🐝"} {(detail?.name as string) ?? selectedId}
+              <div className="min-w-0">
+                <div className="truncate font-semibold">
+                  {renderSwarmEmoji(swarmMeta?.emoji)} {String(swarmMeta?.name ?? selectedId)}
+                </div>
+                {typeof swarmMeta?.purpose === "string" && swarmMeta.purpose && (
+                  <div className="truncate text-[10.5px] text-muted-foreground">
+                    {swarmMeta.purpose}
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-1.5">
-                {usage && typeof usage.costMicros === "number" && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {totalCostMicros !== undefined && (
                   <span className="rounded border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-                    {formatMicrosUsd(usage.costMicros)}
+                    {formatMicrosUsd(totalCostMicros)}
                   </span>
                 )}
                 <button
                   type="button"
-                  onClick={() => void stopHopliteSwarm(auth, selectedId).then(() => loadSelected(selectedId))}
-                  className="inline-flex items-center gap-1 rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-400 hover:bg-rose-500/10"
+                  onClick={() =>
+                    void stopHopliteSwarm(auth, selectedId)
+                      .then(() => loadSelected(selectedId))
+                      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
                 >
                   <SquareIcon className="size-3" /> Stop
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    void restoreHopliteSwarmThreads(auth, selectedId).then(() => loadSwarms())
+                    void restoreHopliteSwarmThreads(auth, selectedId)
+                      .then(() => loadSwarms())
+                      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
                   }
                   className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
                 >
@@ -818,22 +852,44 @@ export function HopliteSwarmsTab({
                 </div>
               </div>
 
-              <div className="w-64 shrink-0 overflow-auto border-l border-border/70 bg-muted/10 p-2.5 text-xs">
-                <div className="mb-2 font-semibold text-foreground">
-                  Child Threads ({children.length})
-                </div>
-                <div className="space-y-1">
-                  {children.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => onOpenThread(c.id)}
-                      className="flex w-full flex-col rounded border border-border/60 bg-background/60 p-2 text-left hover:bg-accent"
-                    >
-                      <span className="truncate font-medium">{c.title || c.id}</span>
-                      <span className="text-[10px] text-muted-foreground">{c.status ?? "idle"}</span>
-                    </button>
-                  ))}
+              <div className="w-72 shrink-0 space-y-3 overflow-auto border-l border-border/70 bg-muted/10 p-2.5 text-xs">
+                {planItems.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 font-semibold text-foreground">
+                      Swarm Plan ({planItems.length})
+                    </div>
+                    <div className="space-y-1">
+                      {planItems.map((it, idx) => (
+                        <div
+                          key={String(it.id ?? idx)}
+                          className="rounded border border-border/60 bg-background/60 p-2"
+                        >
+                          <div className="font-medium">{String(it.title ?? "Task")}</div>
+                          {typeof it.status === "string" && (
+                            <div className="text-[10px] text-muted-foreground">{it.status}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <div className="mb-1.5 font-semibold text-foreground">
+                    Child Threads ({children.length})
+                  </div>
+                  <div className="space-y-1">
+                    {children.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => onOpenThread(c.id)}
+                        className="flex w-full flex-col rounded border border-border/60 bg-background/60 p-2 text-left hover:bg-accent"
+                      >
+                        <span className="truncate font-medium">{c.title || c.id}</span>
+                        <span className="text-[10px] text-muted-foreground">{c.status ?? "idle"}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -866,7 +922,7 @@ export function HopliteAutomationsTab({
 
   const [showNew, setShowNew] = useState(false);
   const [name, setName] = useState("");
-  const [triggerKind, setTriggerKind] = useState("schedule");
+  const [triggerKind, setTriggerKind] = useState<"schedule" | "webhook">("schedule");
   const [schedule, setSchedule] = useState("0 9 * * 1-5");
   const [prompt, setPrompt] = useState("");
 
@@ -971,13 +1027,11 @@ export function HopliteAutomationsTab({
             />
             <select
               value={triggerKind}
-              onChange={(e) => setTriggerKind(e.target.value)}
+              onChange={(e) => setTriggerKind(e.target.value as "schedule" | "webhook")}
               className="rounded border border-border bg-background px-2 py-1"
             >
               <option value="schedule">Schedule (cron)</option>
-              <option value="github">GitHub event</option>
               <option value="webhook">Webhook</option>
-              <option value="sentry">Sentry</option>
             </select>
             <input
               value={schedule}
@@ -1056,7 +1110,13 @@ export function HopliteAutomationsTab({
               </div>
               <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span>{a.triggerKind ?? "trigger"}</span>
-                {a.schedule && <code className="font-mono">{a.schedule}</code>}
+                {a.schedule && (
+                  <code className="font-mono">
+                    {typeof a.schedule === "string"
+                      ? a.schedule
+                      : a.schedule.expression ?? a.schedule.mode ?? "scheduled"}
+                  </code>
+                )}
                 <span>{a.enabled ? "Active" : "Paused"}</span>
               </div>
             </div>
@@ -1130,6 +1190,7 @@ export function HopliteProjectsConfigTab({
   const [mcpName, setMcpName] = useState("");
   const [mcpUrl, setMcpUrl] = useState("");
   const [skillName, setSkillName] = useState("");
+  const [skillDesc, setSkillDesc] = useState("");
   const [skillContent, setSkillContent] = useState("");
   const [hookUrl, setHookUrl] = useState("");
 
@@ -1193,10 +1254,12 @@ export function HopliteProjectsConfigTab({
               type="button"
               onClick={() => {
                 if (!newProjName.trim()) return;
-                void createHopliteProject(auth, { name: newProjName.trim() }).then(() => {
-                  setNewProjName("");
-                  onProjectsChanged();
-                });
+                void createHopliteProject(auth, { name: newProjName.trim() })
+                  .then(() => {
+                    setNewProjName("");
+                    onProjectsChanged();
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : String(err)));
               }}
               className="rounded bg-primary px-2 py-0.5 text-[11px] text-primary-foreground"
             >
@@ -1318,13 +1381,17 @@ export function HopliteProjectsConfigTab({
             type="button"
             disabled={!mcpName.trim() || !mcpUrl.trim()}
             onClick={() =>
-              void createHopliteMcpServer(auth, { name: mcpName.trim(), url: mcpUrl.trim() }).then(
-                () => {
+              void createHopliteMcpServer(auth, {
+                name: mcpName.trim(),
+                projectId: selectedProjectId || null,
+                config: { transport: "http", url: mcpUrl.trim() },
+              })
+                .then(() => {
                   setMcpName("");
                   setMcpUrl("");
                   void loadConfig();
-                },
-              )
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : String(err)))
             }
             className="rounded bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-40"
           >
@@ -1332,29 +1399,40 @@ export function HopliteProjectsConfigTab({
           </button>
         </div>
         <div className="max-h-32 space-y-1 overflow-auto">
-          {mcpServers.map((s, i) => (
-            <div
-              key={String(s.id ?? i)}
-              className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1"
-            >
-              <span className="truncate font-mono text-[11px]">
-                {String(s.name ?? s.id)} · {String(s.url ?? "")}
-              </span>
-              {typeof s.id === "string" && (
-                <button
-                  type="button"
-                  onClick={() => void deleteHopliteMcpServer(auth, s.id as string).then(() => loadConfig())}
-                  className="text-rose-400"
-                >
-                  <Trash2Icon className="size-3" />
-                </button>
-              )}
-            </div>
-          ))}
+          {mcpServers.map((s, i) => {
+            const cfg = (s.config && typeof s.config === "object"
+              ? (s.config as Record<string, unknown>)
+              : {}) as Record<string, unknown>;
+            const endpointLabel = String(cfg.url ?? cfg.command ?? s.url ?? "");
+            return (
+              <div
+                key={String(s.id ?? i)}
+                className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1"
+              >
+                <span className="truncate font-mono text-[11px]">
+                  {String(s.name ?? s.id)}
+                  {endpointLabel ? ` · ${endpointLabel}` : ""}
+                </span>
+                {typeof s.id === "string" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void deleteHopliteMcpServer(auth, s.id as string)
+                        .then(() => loadConfig())
+                        .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+                    }
+                    className="text-rose-700 dark:text-rose-400"
+                  >
+                    <Trash2Icon className="size-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-1.5 pt-2 font-semibold">
-          <SparklesIcon className="size-3.5 text-amber-400" />
+          <SparklesIcon className="size-3.5 text-amber-600 dark:text-amber-400" />
           <span>Org Skills ({orgSkills.length})</span>
         </div>
         <div className="space-y-1.5">
@@ -1362,28 +1440,45 @@ export function HopliteProjectsConfigTab({
             <input
               value={skillName}
               onChange={(e) => setSkillName(e.target.value)}
-              placeholder="Skill name"
-              className="w-36 rounded border border-border bg-background px-2 py-1"
+              placeholder="skill-slug"
+              className="w-32 rounded border border-border bg-background px-2 py-1 font-mono"
+            />
+            <input
+              value={skillDesc}
+              onChange={(e) => setSkillDesc(e.target.value)}
+              placeholder="Short description"
+              className="w-40 rounded border border-border bg-background px-2 py-1"
             />
             <input
               value={skillContent}
               onChange={(e) => setSkillContent(e.target.value)}
-              placeholder="Skill instructions / markdown"
+              placeholder="Skill markdown body"
               className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1"
             />
             <button
               type="button"
-              disabled={!skillName.trim()}
-              onClick={() =>
+              disabled={!skillName.trim() || !skillContent.trim()}
+              onClick={() => {
+                const slug = skillName
+                  .trim()
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-+|-+$/g, "");
+                if (!slug) return;
                 void createHopliteOrgSkill(auth, {
-                  name: skillName.trim(),
-                  content: skillContent.trim(),
-                }).then(() => {
-                  setSkillName("");
-                  setSkillContent("");
-                  void loadConfig();
+                  name: slug,
+                  description: skillDesc.trim() || slug,
+                  body: skillContent.trim(),
+                  clientOperationId: `skill_${Date.now().toString(36)}`,
                 })
-              }
+                  .then(() => {
+                    setSkillName("");
+                    setSkillDesc("");
+                    setSkillContent("");
+                    void loadConfig();
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+              }}
               className="rounded bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-40"
             >
               Add
@@ -1429,10 +1524,16 @@ export function HopliteProjectsConfigTab({
               type="button"
               disabled={!hookUrl.trim()}
               onClick={() =>
-                void createHopliteWebhook(auth, { url: hookUrl.trim() }).then(() => {
-                  setHookUrl("");
-                  void loadConfig();
+                void createHopliteWebhook(auth, {
+                  url: hookUrl.trim(),
+                  projectId: selectedProjectId || null,
+                  types: [],
                 })
+                  .then(() => {
+                    setHookUrl("");
+                    void loadConfig();
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : String(err)))
               }
               className="rounded bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-40"
             >
@@ -1519,16 +1620,22 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
     void load();
   }, [load]);
 
-  const availMicros =
-    typeof summary?.availableMicros === "number" ? summary.availableMicros : undefined;
-  const reservedMicros =
-    typeof summary?.reservedMicros === "number" ? summary.reservedMicros : undefined;
+  const remainingCredits =
+    typeof summary?.remainingCredits === "number" ? summary.remainingCredits : undefined;
+  const grantedCredits =
+    typeof summary?.grantedCredits === "number" ? summary.grantedCredits : undefined;
+  const usedCredits =
+    typeof summary?.usedCredits === "number" ? summary.usedCredits : undefined;
+  const heldCredits =
+    typeof summary?.heldCredits === "number" ? summary.heldCredits : undefined;
+  const orgTotalMicros =
+    typeof usage?.totalCostMicros === "number" ? usage.totalCostMicros : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 text-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 font-semibold">
-          <BarChart3Icon className="size-4 text-emerald-400" />
+          <BarChart3Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
           <span>Organization Billing, Credits &amp; Usage</span>
         </div>
         <button
@@ -1546,24 +1653,51 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
           <div className="text-[11px] text-muted-foreground">Active Plan</div>
           <div className="mt-1 text-lg font-bold capitalize">
             {String(plan?.plan ?? plan?.tier ?? plan?.name ?? "—")}
+            {typeof plan?.billingInterval === "string" ? ` · ${plan.billingInterval}` : ""}
           </div>
+          {typeof plan?.sandboxIdleMinutes === "number" && (
+            <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+              Sandbox idle: {plan.sandboxIdleMinutes}m · Seats: {String(plan?.seatCount ?? 1)}
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Available Credits</div>
-          <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
-            {availMicros !== undefined ? formatMicrosUsd(availMicros) : "—"}
+          <div className="text-[11px] text-muted-foreground">Remaining Credits</div>
+          <div className="mt-1 font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
+            {remainingCredits !== undefined ? `$${remainingCredits.toFixed(2)}` : "—"}
           </div>
+          {grantedCredits !== undefined && (
+            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+              of ${grantedCredits.toFixed(2)} granted
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Reserved Credits</div>
-          <div className="mt-1 font-mono text-lg font-bold text-amber-400">
-            {reservedMicros !== undefined ? formatMicrosUsd(reservedMicros) : "—"}
+          <div className="text-[11px] text-muted-foreground">Used / Held This Cycle</div>
+          <div className="mt-1 font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
+            {usedCredits !== undefined ? `$${usedCredits.toFixed(2)}` : "—"}
           </div>
+          {heldCredits !== undefined && (
+            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+              Held: ${heldCredits.toFixed(2)}
+            </div>
+          )}
+        </div>
+        <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
+          <div className="text-[11px] text-muted-foreground">Total Org Spend</div>
+          <div className="mt-1 font-mono text-lg font-bold text-sky-700 dark:text-sky-400">
+            {orgTotalMicros !== undefined ? formatMicrosUsd(orgTotalMicros) : "—"}
+          </div>
+          {typeof usage?.events === "number" && (
+            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+              {usage.events.toLocaleString()} events
+            </div>
+          )}
         </div>
       </div>
 
