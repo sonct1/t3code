@@ -13,7 +13,8 @@ export type CustomSurface =
   | { kind: "council"; councilId: string | null }
   | { kind: "swarm"; swarmId: string | null }
   | { kind: "amp"; threadId?: string | null }
-  | { kind: "capy"; threadId?: string | null };
+  | { kind: "capy"; threadId?: string | null }
+  | { kind: "hoplite"; threadId?: string | null };
 
 export type CustomThreadLinkKind = "branch" | "related";
 

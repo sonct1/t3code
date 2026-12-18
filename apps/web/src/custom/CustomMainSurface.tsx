@@ -7,6 +7,7 @@ import { CustomCapyView } from "./CustomCapyView";
 import { CustomCouncilView } from "./CustomCouncilView";
 import { CustomFeedView } from "./CustomFeedView";
 import { CustomHomeView } from "./CustomHomeView";
+import { CustomHopliteView } from "./CustomHopliteView";
 import { CustomSpaceView } from "./CustomSpaceView";
 import { CustomSwarmView } from "./CustomSwarmView";
 import { useCustomWorkspaceStore } from "./workspaceStore";
@@ -52,6 +53,10 @@ export function CustomMainSurface({ children }: { children: ReactNode }) {
 
   if (activeSurface.kind === "capy") {
     return <CustomCapyView initialThreadId={activeSurface.threadId ?? null} />;
+  }
+
+  if (activeSurface.kind === "hoplite") {
+    return <CustomHopliteView initialThreadId={activeSurface.threadId ?? null} />;
   }
 
   return <CustomSpaceView groupId={activeSurface.groupId} />;

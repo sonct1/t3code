@@ -16,6 +16,7 @@ import {
   MonitorIcon,
   NetworkIcon,
   Rows3Icon,
+  ShieldAlertIcon,
   SparklesIcon,
   UsersIcon,
   WorkflowIcon,
@@ -82,6 +83,7 @@ export function CustomOuterShell() {
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
   const openAmp = useCustomWorkspaceStore((s) => s.openAmp);
   const openCapy = useCustomWorkspaceStore((s) => s.openCapy);
+  const openHoplite = useCustomWorkspaceStore((s) => s.openHoplite);
   const openCouncil = useCustomWorkspaceStore((s) => s.openCouncil);
   const councils = useCustomWorkspaceStore((s) => s.councils);
   const councilLaunchModalOpen = useCustomWorkspaceStore((s) => s.councilLaunchModalOpen);
@@ -283,9 +285,10 @@ export function CustomOuterShell() {
         if (
           activeSurface.kind === "canvas" ||
           activeSurface.kind === "amp" ||
-          activeSurface.kind === "capy"
+          activeSurface.kind === "capy" ||
+          activeSurface.kind === "hoplite"
         ) {
-          // CustomCanvasView, CustomAmpView & CustomCapyView own Escape layering (modals/search -> close)
+          // CustomCanvasView, CustomAmpView, CustomCapyView & CustomHopliteView own Escape layering
           return;
         }
         if (activeSurface.kind !== "chat") {
@@ -364,6 +367,13 @@ export function CustomOuterShell() {
         e.stopImmediatePropagation();
         if (activeSurface.kind === "capy") closeSurface();
         else openCapy();
+        return;
+      }
+      if (lower === "o" || code === "KeyO") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (activeSurface.kind === "hoplite") closeSurface();
+        else openHoplite();
         return;
       }
       if (
@@ -460,6 +470,7 @@ export function CustomOuterShell() {
     openCanvas,
     openAmp,
     openCapy,
+    openHoplite,
     openCouncil,
     openSwarm,
     closeSurface,
@@ -637,7 +648,13 @@ export function CustomOuterShell() {
                                   Icon: SparklesIcon,
                                   tone: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400",
                                 }
-                              : activeSurface.kind === "space"
+                              : activeSurface.kind === "hoplite"
+                                ? {
+                                    label: "Hoplite",
+                                    Icon: ShieldAlertIcon,
+                                    tone: "bg-sky-500/20 text-sky-600 dark:text-sky-400",
+                                  }
+                                : activeSurface.kind === "space"
                                 ? { label: "Space", Icon: LayersIcon, tone: "bg-foreground/12 text-foreground" }
                                 : null;
 
@@ -657,7 +674,7 @@ export function CustomOuterShell() {
                         ? "border-border bg-accent text-foreground"
                         : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
-                  title="Custom Views menu (Home, Feed, Canvas, Swarm, Council, Amp, Capy, Zen)"
+                  title="Custom Views menu (Home, Feed, Canvas, Swarm, Council, Amp, Capy, Hoplite, Zen)"
                 >
                   <TriggerIcon className="size-3.5 sm:size-3" />
                   {activeTriggerMeta ? (
@@ -827,6 +844,17 @@ export function CustomOuterShell() {
                       activeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
                       iconClass: "text-emerald-600 dark:text-emerald-400",
                       onClick: () => (activeSurface.kind === "capy" ? closeSurface() : openCapy()),
+                      badge: null,
+                    },
+                    {
+                      kind: "hoplite" as const,
+                      label: "Hoplite",
+                      desc: "Cloud threads, PR Auto-Fix, Swarms & Terminal",
+                      shortcut: "Alt+O",
+                      Icon: ShieldAlertIcon,
+                      activeClass: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+                      iconClass: "text-sky-600 dark:text-sky-400",
+                      onClick: () => (activeSurface.kind === "hoplite" ? closeSurface() : openHoplite()),
                       badge: null,
                     },
                   ] as const
