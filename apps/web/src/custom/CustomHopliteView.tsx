@@ -294,7 +294,8 @@ export function CustomHopliteView({
 }) {
   const router = useRouter();
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
-  const { allThreads: t3Threads, groupOfThread, groups } = useCustomThreadsData();
+  const groups = useCustomWorkspaceStore((s) => s.groups);
+  const { allThreads: t3Threads, groupOfThread } = useCustomThreadsData();
 
   const [config, setConfig] = useState<HopliteLocalConfig>(() => loadHopliteLocalConfig());
   const [cliAuth, setCliAuth] = useState<HopliteCliAuthStatus | null>(null);
@@ -784,13 +785,16 @@ export function CustomHopliteView({
       if (delivery && acpClientRef.current && pendingFiles.length === 0) {
         await acpClientRef.current.sendDeliveryPrompt(selectedThreadId, composerText.trim(), delivery);
       } else {
-        const uploaded: Array<{ artifactId?: string; ticket?: string }> = [];
+        const uploaded: Array<{ artifactId?: string | undefined; ticket?: string | undefined }> = [];
         for (const f of pendingFiles) {
           const res = await uploadHopliteAttachment(auth, {
             threadId: selectedThreadId,
             file: f,
           });
-          uploaded.push({ artifactId: res.artifactId, ticket: res.ticket });
+          uploaded.push({
+            ...(res.artifactId ? { artifactId: res.artifactId } : {}),
+            ticket: res.ticket,
+          });
         }
         await postHopliteThreadMessage(auth, selectedThreadId, {
           content: composerText.trim() || "Attached files",

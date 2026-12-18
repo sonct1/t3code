@@ -639,8 +639,8 @@ async function hopliteFetchJson<T>(
   const res = await fetch(url, {
     method,
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options.signal,
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
   });
 
   const retryHeader = res.headers.get("retry-after") ?? res.headers.get("x-retry-after");
@@ -782,7 +782,22 @@ export async function listHopliteModelProviders(auth: HopliteRequestAuth): Promi
   const models: HopliteModelInfo[] = [];
   const direct = extractArray<HopliteModelInfo>(raw, "models", "items");
   if (direct.length > 0) {
-    models.push(...direct);
+    for (const m of direct) {
+      const caps = (m.capabilities && typeof m.capabilities === "object"
+        ? (m.capabilities as Record<string, unknown>)
+        : null);
+      models.push({
+        ...m,
+        supportsFast:
+          m.supportsFast ?? (typeof caps?.supportsFast === "boolean" ? caps.supportsFast : undefined),
+        reasoningLevels:
+          m.reasoningLevels ??
+          (Array.isArray(caps?.reasoningLevels) ? (caps.reasoningLevels as string[]) : undefined),
+        contextWindow:
+          m.contextWindow ??
+          (typeof caps?.contextWindowTokens === "number" ? caps.contextWindowTokens : undefined),
+      });
+    }
   } else {
     const providers = extractArray<Record<string, unknown>>(raw, "providers", "modelProviders");
     for (const p of providers) {
@@ -1009,6 +1024,17 @@ export async function deleteHopliteWebhook(auth: HopliteRequestAuth, webhookId: 
 // Threads, Messages, Runs, Activity, Questions, Checkpoints, Diff, Previews
 // ---------------------------------------------------------------------------
 
+function normalizeHopliteThread(raw: HopliteThread): HopliteThread {
+  const rec = raw as Record<string, unknown>;
+  const archivedAt = typeof rec.archivedAt === "string" && rec.archivedAt.length > 0;
+  const modelId = typeof rec.modelId === "string" ? rec.modelId : null;
+  return {
+    ...raw,
+    archived: raw.archived ?? archivedAt,
+    model: raw.model ?? modelId,
+  };
+}
+
 export async function listHopliteThreads(
   auth: HopliteRequestAuth,
   params: {
@@ -1030,7 +1056,7 @@ export async function listHopliteThreads(
       cursor: params.cursor,
     },
   });
-  const threads = extractArray<HopliteThread>(data, "threads", "items");
+  const threads = extractArray<HopliteThread>(data, "threads", "items").map(normalizeHopliteThread);
   const nextCursor =
     typeof data.nextCursor === "string"
       ? data.nextCursor
@@ -1048,7 +1074,7 @@ export async function getHopliteThread(
     auth,
     `/threads/${encodeURIComponent(threadId)}`,
   );
-  return (data.thread ?? data) as HopliteThread;
+  return normalizeHopliteThread((data.thread ?? data) as HopliteThread);
 }
 
 export interface HopliteCreateThreadInput {
@@ -2378,24 +2404,31 @@ export class HopliteAcpSessionClient {
 const textEncoder = new TextEncoder();
 
 /** Initial unprefixed JSON frame expected by ttyd upon WebSocket open. */
-export function encodeTtydHandshake(columns: number, rows: number, authToken = ""): Uint8Array {
-  return textEncoder.encode(
+export function encodeTtydHandshake(
+  columns: number,
+  rows: number,
+  authToken = "",
+): Uint8Array<ArrayBuffer> {
+  const encoded = textEncoder.encode(
     JSON.stringify({ AuthToken: authToken, columns: Math.max(1, columns), rows: Math.max(1, rows) }),
   );
+  const out = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+  out.set(encoded);
+  return out;
 }
 
 /** Client -> Server input frame: byte '0' (0x30) + UTF-8 payload. */
-export function encodeTtydInput(data: string): Uint8Array {
+export function encodeTtydInput(data: string): Uint8Array<ArrayBuffer> {
   const payload = textEncoder.encode(data);
-  const frame = new Uint8Array(1 + payload.length);
+  const frame = new Uint8Array(new ArrayBuffer(1 + payload.length));
   frame[0] = 0x30; // '0'
   frame.set(payload, 1);
   return frame;
 }
 
 /** Client -> Server raw binary input frame (one UTF-16 code unit per byte, from Ghostty onBinary). */
-export function encodeTtydBinaryInput(binaryString: string): Uint8Array {
-  const frame = new Uint8Array(1 + binaryString.length);
+export function encodeTtydBinaryInput(binaryString: string): Uint8Array<ArrayBuffer> {
+  const frame = new Uint8Array(new ArrayBuffer(1 + binaryString.length));
   frame[0] = 0x30; // '0'
   for (let i = 0; i < binaryString.length; i += 1) {
     frame[i + 1] = binaryString.charCodeAt(i) & 0xff;
@@ -2404,11 +2437,11 @@ export function encodeTtydBinaryInput(binaryString: string): Uint8Array {
 }
 
 /** Client -> Server resize frame: byte '1' (0x31) + JSON {"columns":c,"rows":r}. */
-export function encodeTtydResize(columns: number, rows: number): Uint8Array {
+export function encodeTtydResize(columns: number, rows: number): Uint8Array<ArrayBuffer> {
   const payload = textEncoder.encode(
     JSON.stringify({ columns: Math.max(1, columns), rows: Math.max(1, rows) }),
   );
-  const frame = new Uint8Array(1 + payload.length);
+  const frame = new Uint8Array(new ArrayBuffer(1 + payload.length));
   frame[0] = 0x31; // '1'
   frame.set(payload, 1);
   return frame;

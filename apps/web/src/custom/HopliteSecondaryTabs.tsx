@@ -172,7 +172,7 @@ export function HopliteSandboxTerminal({
     setConnState("connecting");
     setTermError(null);
 
-    const sendFrame = (bytes: Uint8Array) => {
+    const sendFrame = (bytes: Uint8Array<ArrayBuffer>) => {
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(bytes);
