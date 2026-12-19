@@ -2,9 +2,16 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-19
+
+### Documentation
+
+- Updated the fork guide, screenshot index and install steps. The guide now covers the companion routes for Amp, Capy and Hoplite, Council Grid and Stream layouts, favorite aliases and **From Favorites**, and how Stock mode disables Glasshouse styling without unloading the overlay.
+
 ## 2026-12-18
 
 ### Added
+
 - **Hoplite Dashboard (`Alt+O`) & Native `hoplite acp` Integration (`hopliteApi.ts`, `hopliteApi.test.ts`, `HopliteSecondaryTabs.tsx`, `CustomHopliteView.tsx`, `types.ts`, `workspaceStore.ts`, `CustomMainSurface.tsx`, `CustomOuterShell.tsx`)**:
   - **Hybrid REST + Dual-Stream SSE + Scoped Streamable HTTP ACP Client**: Connects via `:3774/api/hoplite-proxy/*` and `:3774/api/hoplite-acp-proxy` with server-side member CLI key (`hoplite login`) injection, device-local Personal API key (`t3code:hoplite-api:v1`, never synced), or Hybrid mode; implements Hoplite's exact durable event consistency (`GET /api/events/head` → snapshots → `Last-Event-ID` SSE with heartbeat cursors, `410 cursor_expired` recovery, and separate thread-filtered live draft stream) plus scoped ACP sessions for `Steer`, shared `Queue`, live `session/request_permission` approvals, `_hoplite/tool/detail`, and `compactsContext` warnings.
   - **5-Tab Web-Dashboard Parity Surface & Interactive Ghostty Sandbox Terminal**: Includes **Threads** (live drafts, tool activity cards, run failure cards, inline approvals/questions/queue, model/reasoning/speed/skills/presigned attachments, authoritative `nativeThreadId` T3 ACP cross-linking, and a 6-panel right inspector for **Diff**, **PR & Auto-Fix Loop**, **Managed Preview**, **Checkpoints & Recovery**, **Interactive Ghostty Sandbox Terminal** using `ttyd` binary framing over `:3774/api/hoplite-terminal-ws/:threadId` + `_hoplite/sandbox/exec`, and **Thread Usage & Spend Limit**), **Swarms** (create/promote/chat/stop/children/restore/cost), **Automations** (CRUD/run/executions), **Projects & Config** (Projects, GitHub repos, write-only Env Vars, MCP Servers, Org Skills, Linear, PR Auto-Fix policy, Webhooks), and **Usage & Billing**.
@@ -12,6 +19,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-17
 
 ### Added
+
 - **Amp Threads Viewer & Interactive Client (`ampApi.ts`, `ampApi.test.ts`, `CustomAmpView.tsx`, `useCustomThreadsData.ts`, `types.ts`, `Alt+A`)**:
   - **Direct & `:3774` CORS-Proxied Amp External API v2 Client**: Connects to `https://ampcode.com/api/v2` (or custom Amp workspace domains) automatically routing through `:3774/api/amp-proxy/*` (with direct fallback) to work around Amp omitting `Access-Control-Allow-Origin` on `GET`/`POST` responses. Stores PAT/M2M credentials strictly in device-local browser storage (`t3code:amp-external-api:v1`, isolated from `:3774` workspace sync) and verifies actor + scopes (including deprecated scope aliases) via `GET /api/v2/actor`.
   - **Collapsed-by-Default Hierarchy, Recency Sorting, Canvas-Style Filters & T3 ACP Cross-Linking**: Absorbs embedded `v2.Thread[]` `subThreads` objects and `parentThreadID` / `mainThreadID` links into a collapsed-by-default tree (`▸`/`▾` toggle + lazy metadata fetch for unloaded sub-threads + Expand/Collapse All + `Roots only` orphan toggle); sorts roots, children, and Repo groups most-recent first (`Most recent`, `Last user msg`, `Updated`, `Created`, `Most msgs`, `Title A–Z`, optional `Pinned ↑`); adds Canvas-style multi-select filters (Status, Repos, Hosts / Cloud Orbs, Labels, T3 Groups, `Last`/`Older than` + `hrs…` activity window, ACP scope) with **Saved Lenses**; and cross-links live T3 Code ACP Amp sessions via `activeProviderThreadId` (with title/repo fallback) showing `T3 · <Group/Project>` badges and 1-click `Open in T3 ↗`.
@@ -27,6 +35,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-16
 
 ### Fixed
+
 - **Strict Status Filtering for Settled Threads (`filterUtils.ts`, `useCustomThreadsData.ts`, `CustomSidebarShell.tsx`, `CustomCanvasView.tsx`, `workspaceStore.ts`)**:
   - Unified status derivation into `deriveCustomThreadStatus` with upstream `archived > settled > working > idle` precedence so settled threads never misclassify as `working` when stale run or subagent flags exist.
   - Stopped the Sidebar ancestor walk from pulling settled or archived parent threads back into `working + idle` views when a child thread matches; matching children whose parent is filtered out now promote cleanly to root rows.
@@ -34,6 +43,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
   - Cloned live Sidebar filters into `canvasFilters` atomically when detaching or editing Canvas filters from `Sync sidebar` mode so status selections never snap back to stale filters.
 
 ### Added
+
 - **Unified Redesigned Model Picker Across Composer, Advisory Council & Agent Swarm (`CustomStepSlider.tsx`, `CustomModelPicker.tsx`, `CustomComposerModelPicker.tsx`, `Alt+M`)**:
   - **Zero Additional Upstream Files Touched**: Keeps `AppSidebarLayout.tsx` as the sole modified upstream file by mounting `CustomComposerModelPicker` inside `CustomOuterShell` with capture-phase interception of `.group/model-trigger` and `Permissions:` controls across all new draft threads (`/draft/*`), existing threads (`/:envId/:threadId`), and Fleet Canvas Quick View, writing straight to T3's live stores (`useComposerDraftStore`, `draftFanoutSelectionsAtom`, `useApplyThreadModelPick`) with a 1-click `Stock` fallback toggle (re-enable anytime with `Alt+M`).
   - **Horizontal Provider Strip + Inline Row Hover Effort Bars + Smooth Step Sliders**: Replaces the vertical provider rail and side effort column with a horizontal scrollable provider icon strip (Favorites ★ + all enabled providers), instant cross-provider search, inline rising effort bars on model row hover/highlight for 1-click `(provider, model, effort)` selection, a cool-to-warm `CustomStepSlider` for reasoning effort, a color-coded Permissions `CustomStepSlider` with hover preview, and compact scrollable footer chips/menus for Fast/Speed, Ultracode, Cyber, and extra ACP provider options.
@@ -44,9 +54,10 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-15
 
 ### Added
+
 - **Multi-Provider, Cross-Machine Agent Swarm View (`swarmEngine.ts`, `SwarmLaunchModal.tsx`, `CustomSwarmView.tsx`, `Alt+S`)**:
   - **2-Stage Planning → Executing → Verifying Lifecycle**: Every Swarm starts in conversational **Planning** mode with a delegate-only Orchestrator (`full-access`/`default` with Delegate-Only Charter) where read-only research workers can fan out across all enabled lanes (including `Read-Only`-tagged lanes such as `lucky-fox`), then unlocks parallel implementation (`worktree` + remote Git branch handoff rule) on **Approve & Execute** and routes finished diffs/tests to a dedicated pinned **`@verifier`** role.
-  - **Cross-Swarm & Cross-Machine Concurrency Accounting**: Tracks live active slots across *all* active swarms (ignoring unrelated normal T3 threads) with customizable per-swarm cap (`4 / 6 / 8`, `1–8`), shared cross-swarm per-lane `(provider + model)` caps (default `2`, customizable `1–8`, with optional per-lane `Separate acct` scope), round-robin lane rotation, live `[SWARM_POOL_LEDGER]` injection on every Orchestrator turn, quota-aware auto-scale/auto-skip (`SubscriptionQuotas`: skip locked `<10%`, soft-throttle `low`/`overPace` to `1`), and automatic `OFFLINE · SKIP` failover for disconnected remote peers.
+  - **Cross-Swarm & Cross-Machine Concurrency Accounting**: Tracks live active slots across _all_ active swarms (ignoring unrelated normal T3 threads) with customizable per-swarm cap (`4 / 6 / 8`, `1–8`), shared cross-swarm per-lane `(provider + model)` caps (default `2`, customizable `1–8`, with optional per-lane `Separate acct` scope), round-robin lane rotation, live `[SWARM_POOL_LEDGER]` injection on every Orchestrator turn, quota-aware auto-scale/auto-skip (`SubscriptionQuotas`: skip locked `<10%`, soft-throttle `low`/`overPace` to `1`), and automatic `OFFLINE · SKIP` failover for disconnected remote peers.
   - **Zero-Hardcoding Multi-Machine Presets & Navigation**: Dynamically discovers live providers, models, effort descriptors, and projects across all connected machines (`environmentPresentations.providersByEnvironmentAtom`), with saved Swarm Presets synced via `:3774`, Top **Swarm Switcher Strip** + **`All Swarms` Overview Grid** + **`Fleet Pool`** cross-swarm popover, 4-tab Companion Deck (**Pool & Slots**, **Workers**, **Board**, **Graph**), Mobile `Orchestrator | Deck` toggle, collapsible Sidebar **Swarms** section, Bottom Status Bar Swarms badge, and `Group Space` / `Fleet Canvas` / `Alt+G` launch entry points.
 - **Multi-Model Advisory Council View (`councilEngine.ts`, `CouncilLaunchModal.tsx`, `CustomCouncilView.tsx`, `Alt+K`)**:
   - **Unified Chronological Group-Chat Timeline**: Single-window council surface backed by real top-level T3 threads (one per seat) with live token-by-token streaming via native `<ChatMarkdown />`, color/provider badges, collapsible live sub-agent pills (`lineage.parentThreadId`), inline pending approvals (`NeedsYouCard`), and 1-click escape hatch to any seat's raw T3 thread.
@@ -64,11 +75,13 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
   - **First-Class `Subscriptions` Canvas Island (`canvasLayout.ts`, `CustomCanvasView.tsx`, `CanvasOverlays.tsx`, `CanvasMobileUI.tsx`)**: Upgraded Subscription Quotas into a dedicated, visible-by-default **`Subscriptions`** district/island on Fleet Canvas (`sys:subscriptions`) that behaves just like any group — selectable in the mobile swipeable Island Pager (`‹ Subscriptions N/M ›`), horizontal flick hopping, District Atlas jump list (with live bottleneck `%` badge), Bird's-Eye Overview tiles, and mobile `List` Outline view, with drag/resize/collision-repulsion in `Islands` mode, inline Refresh & `/usage` controls, and a 1-click **`Canvas island: On / Hidden`** toggle in the `Usage` popover (and canvas context menu).
 
 ### Removed
+
 - **Mission Control Board (`MissionControlBoard.tsx`, `Alt+B`)**: Removed the redundant standalone Board overlay, its `CustomTabBar` and bottom status bar buttons, `Alt+B` shortcut, and `missionControlOpen` store state — Fleet Canvas (`Alt+C`) already provides a full **Kanban Columns** arrangement (`Arrange ▾ → Thread arrangement → Kanban Columns`) alongside filters, grouping, and inline approvals. Clicking the bottom status bar's working-count pill now opens Fleet Canvas directly.
 
 ## 2026-12-14
 
 ### Added
+
 - **GTA-Style Dynamic Districts / Islands & Interactive Bottom-Right Atlas Minimap (`canvasLayout.ts`, `CanvasOverlays.tsx`, `CustomCanvasView.tsx`)**:
   - **Dynamic District Expansion**: Every Group, Project, Machine, Status, or Label frame automatically expands in any direction (left, right, up, down) as threads, Ghostty PTY terminals, dev-server web previews, rich notes, and pinned panels accumulate inside it, shifting interior coordinates cleanly so nothing overflows.
   - **Draggable & Resizable Districts + Collision Repulsion**: Drag any frame header to relocate an entire district across the canvas (persisted per layout mode in `framePositions`), drag the bottom-right corner handle to reserve extra workspace (`frameSizes`), or double-click a header to zoom straight onto that district; `resolveFrameCollisions` smoothly pushes neighboring districts aside with zero overlap. `Shift+F` (and `Tidy district & cards` in the frame context menu) resets custom district positions and sizes cleanly.
@@ -85,6 +98,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 - **Two-Finger Touchpad 2D Panning on Fleet Canvas**: Two-finger trackpad swipes (horizontal, vertical, and diagonal) now smoothly pan the infinite canvas via a native non-passive wheel listener with `overscroll-none` (preventing accidental browser zoom or history swipe navigation), while two-finger pinch-in/pinch-out (`ctrlKey`) and `Ctrl`/`Cmd`+scroll remain zoom-toward-cursor. Scrollable panels inside the canvas (Ghostty PTY terminals, web preview iframes, note textareas, and scrollable drawers/popovers) pass wheel events through naturally.
 
 ### Fixed
+
 - **Compact vs. Islands Isolation, District Right-Click Parity & Collapse Chevron (`canvasLayout.ts`, `CustomCanvasView.tsx`, `CanvasOverlays.tsx`)**:
   - **Strict `Compact` Isolation**: `Compact` mode now ignores `Islands` custom `framePositions` and `frameSizes` so it always snaps frames tightly into a legible single-window overview while preserving your saved `Islands` map; dragging or resizing a district while in `Compact` automatically switches into `Islands`.
   - **Full Right-Click Parity Inside Districts**: Right-clicking empty space inside any expanded frame now renders the district actions at the top plus the full normal canvas workspace menu below (`Add sticky note`, `Add web preview`, `Pin Subscription Quotas here`, cascading `Terminal here → Machine → Project / System root`, `New group…`, `Add project…`, `Fit canvas`, `Actual size`).
@@ -96,6 +110,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-13
 
 ### Added
+
 - **Fleet Canvas (`Alt+C`)**: Native infinite pan/zoom workspace canvas with **Groups**, **Projects**, and **Machines** frame modes, draggable pinned card spots per mode, sticky notes, sandboxed web previews, and an off-canvas open-threads shelf.
 - **Quick View Native Composer & Hub-and-Spoke Thread Links**: Click any card, `+ New thread` (`n`), frame `+ New`, right-click canvas, or a card's right-edge **`+` spoke handle** (`+`/`b`) to open T3 Code's real native thread/draft composer inline (full agent, model, effort, machine, project, worktree, runtime mode, attachments, skills, `Alt+G` Group Context, plus a Group selector in the Quick View bar). Branching via `+` optionally attaches `<t3_context kind="thread">` and auto-creates a persisted `branch` edge; Connect Mode (`c`) draws synced conceptual links between any two threads.
 - **Canvas Keyboard Navigation**: Spatial jump (`←↑↓→` / `hjkl`) with smooth camera centering, `Tab` / `Shift+Tab` cycling across linked neighbors, `g` Vimium-style `1`–`9`/`a`–`z` jump hints, `Enter` Quick View, `o` full thread, `/` search & jump, `f`/`0`/`-`/`=` zoom & fit.
@@ -113,6 +128,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
   - **Resizable Notes/Previews & Floating Git Diff Popover**: Bottom-right corner resize handles on Sticky Notes and Web Previews (with iframe pointer shielding while resizing/dragging), plus a right-click / hover **`Git changes / diff`** floating (and pinnable) popover on thread cards showing branch, ahead/behind, PR link, and working-tree changed files (`+ins`/`-del`).
 
 ### Fixed
+
 - **Escape interrupt leak**: Capture-phase `stopImmediatePropagation()` on `Escape` inside Canvas and custom surfaces prevents `Escape` from leaking through to T3 Code's global `thread.stop` keybinding.
 - **Global `Alt+C` / `Alt+H` / `Alt+F` / `Alt+G` shortcuts**: Now work reliably even when the chat composer is focused (skipped only inside `.xterm`), and plain left-click on Canvas cards cleanly pops out Quick View without pointer-capture interference from drag-and-drop.
 - **Toolbar popovers behind Filters drawer**: Raised the Canvas toolbar `<header>` stacking context (`z-30`) above the open Filters drawer (`z-20`) with mutual popover dismissal and scroll safety so `Arrange`, `New thread`, `Machines`, and `Usage` always float cleanly above open filters.
@@ -121,6 +137,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-10
 
 ### Added
+
 - **1-level Subgroups (`parentGroupId`)**: Nest subgroups inside any parent group (e.g., `WyrdWerk Ops` → `Executor Ops`, `Automations` → `OmaFeed Digest` / `Social Radar` / `Bifrost & System Ops`). Supports drag-and-drop reordering and moving subgroups across parents, Up/Down sibling buttons, 1-click promote to top-level (or reparent) from each group's Notes/Settings drawer, hierarchical `↳ Subgroup` dropdowns, and automatic parent-group filter rollup.
 - **Auto-routing rules per group (`autoMatchPatterns`)**: Any group can specify comma-separated title patterns (or `/regex/`) inside its group notes drawer so new recurring/automation threads (e.g., `OmaFeed Daily Digest`, `Social Shareability Radar`, `Daily Bifrost Catalog Ops`, `Laptop Storage & Unused App Audit`) automatically land in `Automations` (collapsed by default) without cluttering `Ungrouped`.
 - **Multi-select dropdown filters**: Reusable portaled `MultiSelectDropdown` for **Environments**, **Projects**, **Groups**, and **Labels** in both the Sidebar Filter panel (2×2 grid) and Mission Control / Kanban Board, with full Saved Lens persistence and legacy single-select migration.
@@ -131,6 +148,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 - **Documentation & automated release notes**: Added `CUSTOM_FRONTEND.md`, `CUSTOM_FRONTEND_CHANGELOG.md`, top-level `README.md` callout, and automated changelog inclusion in `custom-frontend-latest` GitHub Releases.
 
 ### Changed & Fixed
+
 - **Composer bottom clipping**: Constrained `<SidebarInset>` (`h-dvh`) inside the custom flex shell in `AppSidebarLayout.tsx` so the composer and model picker are never clipped by the bottom status bar.
 - **Deliberate Tab Bar**: Stopped auto-tabbing every clicked thread; open tabs deliberately via `+ Pin tab`, `Ctrl+Click` / middle-click, hover tab icon, or right-click **Open in Tab**.
 - **Local delegated child thread nesting**: Fixed `nativeParentKey` to read `lineage.parentThreadId` (in addition to `delegatedFrom` and `forkedFrom`), nested working children under working parents, kept nested children inside their parent's group (never dumped into `Ungrouped`), and inherited parent group/labels.
@@ -144,4 +162,5 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 - **Multi-select Status filter**: Toggle any combination of `Working`, `Idle`, `Settled`, and `Archived` simultaneously (`All` resets).
 
 ## Initial Release
+
 - Added custom workspace shell (`CustomSidebarShell`, `CustomTabBar`, `CustomOuterShell`, `MissionControlBoard`, `ThreadTokenInspector`, `workspaceStore`, `useCustomThreadsData`) and automated GitHub Actions build/rebase/release workflow (`.github/workflows/custom-frontend.yml`).
