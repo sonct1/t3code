@@ -97,11 +97,11 @@ function EndpointPickerRow({
   );
 
   return (
-    <div className={cn("rounded-lg border border-border/70 bg-muted/20 p-2.5 space-y-2", accentClass)}>
+    <div className={cn("rounded-lg border border-border bg-muted/20 p-2.5 space-y-2", accentClass)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-foreground">{label}</span>
+        <span className="text-xs font-semibold text-foreground">{label}</span>
         {badge ? (
-          <span className="rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted-foreground border border-border/60">
+          <span className="rounded-full bg-background/80 px-2 py-0.5 text-2xs font-medium text-muted-foreground border border-border">
             {badge}
           </span>
         ) : null}
@@ -145,7 +145,7 @@ function EndpointPickerRow({
               model: nextModel,
             });
           }}
-          className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
+          className="rounded-lg border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none"
           title="Target machine"
         >
           {environments.map((env) => (
@@ -180,7 +180,7 @@ function EndpointPickerRow({
       </div>
 
       {isRemote ? (
-        <div className="flex items-center gap-2 text-[10.5px]">
+        <div className="flex items-center gap-2 text-2xs">
           <span className="shrink-0 text-muted-foreground">Remote project:</span>
           <select
             value={endpoint.projectId ?? ""}
@@ -190,7 +190,7 @@ function EndpointPickerRow({
                 projectId: e.target.value || undefined,
               })
             }
-            className="min-w-0 flex-1 rounded border border-border/70 bg-background px-2 py-0.5 text-[10.5px] focus:border-primary focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-0.5 text-2xs focus:border-primary focus:outline-none"
           >
             <option value="">Auto-match by Git repo URL</option>
             {remoteProjects.map((p) => (
@@ -264,7 +264,7 @@ function WorkerLaneRow({
         "rounded-lg border p-2.5 space-y-2 transition-opacity",
         lane.enabled
           ? "border-border/75 bg-muted/20"
-          : "border-border/40 bg-muted/10 opacity-60",
+          : "border-border bg-muted/10 opacity-60",
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -284,11 +284,11 @@ function WorkerLaneRow({
           value={lane.label}
           onChange={(e) => onChange({ ...lane, label: e.target.value })}
           placeholder="Lane label"
-          className="w-36 rounded border border-border/70 bg-background px-2 py-0.5 text-[11.5px] font-medium focus:border-primary focus:outline-none"
+          className="w-36 rounded border border-border bg-background px-2 py-0.5 text-xs font-medium focus:border-primary focus:outline-none"
         />
 
         {/* Per-lane concurrency cap */}
-        <label className="inline-flex items-center gap-1 rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10.5px]">
+        <label className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-2xs">
           <span className="text-muted-foreground">Cap:</span>
           <select
             value={lane.maxConcurrent}
@@ -324,7 +324,7 @@ function WorkerLaneRow({
             })
           }
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+            "rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
             lane.access === "read_only"
               ? "border-amber-500/40 bg-amber-500/15 text-amber-400"
               : "border-emerald-500/35 bg-emerald-500/10 text-emerald-400",
@@ -351,10 +351,10 @@ function WorkerLaneRow({
             })
           }
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+            "rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
             lane.limitScope === "machine_provider_model"
               ? "border-sky-500/40 bg-sky-500/15 text-sky-400"
-              : "border-border/60 bg-background/60 text-muted-foreground hover:text-foreground",
+              : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
           )}
           title={
             lane.limitScope === "machine_provider_model"
@@ -440,7 +440,7 @@ function WorkerLaneRow({
               access: autoReadOnly,
             });
           }}
-          className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] focus:border-primary focus:outline-none"
+          className="rounded-lg border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none"
           title="Target machine"
         >
           {environments.map((env) => (
@@ -475,7 +475,7 @@ function WorkerLaneRow({
       </div>
 
       {isRemote ? (
-        <div className="flex items-center gap-2 text-[10.5px]">
+        <div className="flex items-center gap-2 text-2xs">
           <span className="shrink-0 text-muted-foreground">Remote project:</span>
           <select
             value={lane.projectId ?? ""}
@@ -485,7 +485,7 @@ function WorkerLaneRow({
                 projectId: e.target.value || undefined,
               })
             }
-            className="min-w-0 flex-1 rounded border border-border/70 bg-background px-2 py-0.5 text-[10.5px] focus:border-primary focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-0.5 text-2xs focus:border-primary focus:outline-none"
           >
             <option value="">Auto-match by Git repo URL</option>
             {remoteProjects.map((p) => (
@@ -833,7 +833,7 @@ export function SwarmLaunchModal() {
             </span>
             <div>
               <h2 className="text-sm font-semibold">Launch Agent Swarm</h2>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Starts in Planning mode (brainstorm + read-only research workers) → approve to execute
               </p>
             </div>
@@ -850,8 +850,8 @@ export function SwarmLaunchModal() {
         {/* Body */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5 text-xs">
           {/* Preset Bar */}
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/20 p-2.5">
-            <span className="text-[11px] font-medium text-muted-foreground">Preset:</span>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/20 p-2.5">
+            <span className="text-xs font-medium text-muted-foreground">Preset:</span>
             <select
               value={selectedPresetId}
               onChange={(e) => {
@@ -874,7 +874,7 @@ export function SwarmLaunchModal() {
                   presets.find((p) => p.id === selectedPresetId)?.name ?? "",
                 );
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-accent"
             >
               <SaveIcon className="size-3" />
               Save Preset
@@ -907,7 +907,7 @@ export function SwarmLaunchModal() {
                   type="button"
                   onClick={handleSavePreset}
                   disabled={!presetSaveName.trim()}
-                  className="rounded bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                  className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   Save
                 </button>
@@ -918,7 +918,7 @@ export function SwarmLaunchModal() {
           {/* Title, Environment, Project, Group */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-muted-foreground">Swarm title</label>
+              <label className="text-xs font-medium text-muted-foreground">Swarm title</label>
               <input
                 type="text"
                 value={title}
@@ -929,7 +929,7 @@ export function SwarmLaunchModal() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-muted-foreground">Group (optional)</label>
+              <label className="text-xs font-medium text-muted-foreground">Group (optional)</label>
               <select
                 value={selectedGroupId}
                 onChange={(e) => {
@@ -961,7 +961,7 @@ export function SwarmLaunchModal() {
             </div>
 
             <div className="space-y-1">
-              <label className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <label className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
                 <MonitorIcon className="size-3" />
                 Orchestrator machine
               </label>
@@ -981,7 +981,7 @@ export function SwarmLaunchModal() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-muted-foreground">Workspace project</label>
+              <label className="text-xs font-medium text-muted-foreground">Workspace project</label>
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
@@ -1002,7 +1002,7 @@ export function SwarmLaunchModal() {
 
           {/* Opening Brainstorm Prompt */}
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label className="text-xs font-medium text-muted-foreground">
               Opening brainstorm / goal (optional — leave blank to chat directly in Planning mode)
             </label>
             <textarea
@@ -1022,14 +1022,14 @@ export function SwarmLaunchModal() {
                 Orchestrator & Concurrency Budget
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-muted-foreground">Max active workers:</span>
+                <span className="text-xs text-muted-foreground">Max active workers:</span>
                 {SWARM_MAX_WORKERS_PRESETS.map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setMaxActiveWorkers(n)}
                     className={cn(
-                      "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                      "rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors",
                       maxActiveWorkers === n
                         ? "border-sky-500 bg-sky-500/20 text-sky-400"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -1041,7 +1041,7 @@ export function SwarmLaunchModal() {
                 <select
                   value={maxActiveWorkers}
                   onChange={(e) => setMaxActiveWorkers(clampSwarmMaxActive(Number(e.target.value)))}
-                  className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium"
+                  className="rounded-md border border-border bg-background px-1.5 py-0.5 text-xs font-medium"
                   title="Custom max active workers (1–8)"
                 >
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -1106,7 +1106,7 @@ export function SwarmLaunchModal() {
                 <button
                   type="button"
                   onClick={handleAddLane}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-accent"
                 >
                   <PlusIcon className="size-3" />
                   Add Lane
@@ -1167,7 +1167,7 @@ export function SwarmLaunchModal() {
                 <ShieldCheckIcon className="size-3.5 text-violet-400" />
                 Dedicated `@verifier` Role
               </label>
-              <span className="text-[10.5px] text-muted-foreground">
+              <span className="text-2xs text-muted-foreground">
                 Pinned reviewer for diffs, tests & sign-off
               </span>
             </div>
@@ -1189,13 +1189,13 @@ export function SwarmLaunchModal() {
 
           {/* Attached Group Context */}
           {selectedGroupId && groupCandidateThreads.length > 0 ? (
-            <div className="space-y-1.5 rounded-xl border border-border/70 bg-muted/15 p-2.5">
+            <div className="space-y-1.5 rounded-xl border border-border bg-muted/15 p-2.5">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   <LayersIcon className="size-3 text-primary" />
                   Attached Group Context ({selectedContextKeys.size}/{groupCandidateThreads.length} threads)
                 </span>
-                <label className="inline-flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                <label className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={includeGroupNote}
@@ -1221,10 +1221,10 @@ export function SwarmLaunchModal() {
                         })
                       }
                       className={cn(
-                        "rounded-full border px-2 py-0.5 text-[10.5px] transition-colors",
+                        "rounded-full border px-2 py-0.5 text-2xs transition-colors",
                         checked
                           ? "border-primary/50 bg-primary/15 text-foreground"
-                          : "border-border/60 bg-background/60 text-muted-foreground",
+                          : "border-border bg-background/60 text-muted-foreground",
                       )}
                     >
                       {checked ? "✓ " : ""}
@@ -1237,11 +1237,11 @@ export function SwarmLaunchModal() {
           ) : null}
 
           {/* Advanced Charters & Policies */}
-          <div className="rounded-xl border border-border/60 bg-muted/10">
+          <div className="rounded-xl border border-border bg-muted/10">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+              className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
               <span className="inline-flex items-center gap-1.5">
                 <SlidersHorizontalIcon className="size-3" />
@@ -1254,21 +1254,21 @@ export function SwarmLaunchModal() {
               )}
             </button>
             {showAdvanced ? (
-              <div className="space-y-3 border-t border-border/50 px-3 py-2.5">
+              <div className="space-y-3 border-t border-border px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-[11px]">
+                  <label className="flex items-center gap-1.5 text-xs">
                     <span className="text-muted-foreground">Isolation:</span>
                     <select
                       value={isolationPolicy}
                       onChange={(e) => setIsolationPolicy(e.target.value as SwarmIsolationPolicy)}
-                      className="rounded border border-border bg-background px-2 py-0.5 text-[11px]"
+                      className="rounded border border-border bg-background px-2 py-0.5 text-xs"
                     >
                       <option value="auto">Auto (worktree for edits, shared for research)</option>
                       <option value="always_worktree">Always worktree</option>
                       <option value="always_shared">Always shared</option>
                     </select>
                   </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
                     <input
                       type="checkbox"
                       checked={quotaAutoScale}
@@ -1280,26 +1280,26 @@ export function SwarmLaunchModal() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10.5px] font-medium text-muted-foreground">
+                  <label className="text-2xs font-medium text-muted-foreground">
                     Orchestrator Delegate-Only Charter
                   </label>
                   <textarea
                     rows={4}
                     value={orchestratorCharter}
                     onChange={(e) => setOrchestratorCharter(e.target.value)}
-                    className="w-full rounded border border-border bg-background p-2 font-mono text-[10.5px] focus:border-primary focus:outline-none"
+                    className="w-full rounded border border-border bg-background p-2 font-mono text-2xs focus:border-primary focus:outline-none"
                   />
                 </div>
                 {verifierEnabled ? (
                   <div className="space-y-1">
-                    <label className="text-[10.5px] font-medium text-muted-foreground">
+                    <label className="text-2xs font-medium text-muted-foreground">
                       Verifier Charter
                     </label>
                     <textarea
                       rows={2}
                       value={verifierCharter}
                       onChange={(e) => setVerifierCharter(e.target.value)}
-                      className="w-full rounded border border-border bg-background p-2 font-mono text-[10.5px] focus:border-primary focus:outline-none"
+                      className="w-full rounded border border-border bg-background p-2 font-mono text-2xs focus:border-primary focus:outline-none"
                     />
                   </div>
                 ) : null}
@@ -1310,10 +1310,10 @@ export function SwarmLaunchModal() {
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/25 px-4 py-2.5">
-          <div className="text-[11px] text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             Per-swarm cap <strong className="text-foreground">{maxActiveWorkers}w</strong> ·{" "}
             {enabledLaneCount} active {enabledLaneCount === 1 ? "lane" : "lanes"} · Native{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-[10px]">delegate_task</code>
+            <code className="rounded bg-muted px-1 py-0.5 text-2xs">delegate_task</code>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1327,7 +1327,7 @@ export function SwarmLaunchModal() {
               type="button"
               disabled={!selectedProject || enabledLaneCount === 0}
               onClick={handleLaunch}
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <WorkflowIcon className="size-3.5" />
               Launch Swarm (Planning)

@@ -1,0 +1,432 @@
+/*
+ * Summit: the visual system for the custom frontend.
+ *
+ * Active only while html[data-custom-polish="true"], which CustomOuterShell sets for every
+ * sidebar mode except Stock. Three layers, in order:
+ *   1. Palette   - recolours T3 Code's own theme tokens. Skipped when a theme is selected in
+ *                  Settings (html[data-theme-id]), so a chosen theme always wins.
+ *   2. Type      - Figtree as the default interface face. A font picked in Settings is an inline
+ *                  custom property on <html>, so it also wins.
+ *   3. Structure - layout, scenery and stock surfaces the overlay cannot reach with classes.
+ */
+
+@font-face {
+  font-family: "Figtree Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url("./fonts/figtree-latin-ext.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Figtree Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url("./fonts/figtree-latin.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------------------------------------------------------- 1. Palette */
+
+/* Fallbacks for a user-selected theme: derive every Summit role from that theme. */
+html[data-custom-polish="true"] {
+  --summit-accent: var(--primary);
+  --summit-soft: color-mix(in srgb, var(--primary) 13%, transparent);
+  --summit-soft-hover: color-mix(in srgb, var(--primary) 7%, transparent);
+  --summit-field: var(--card);
+  --summit-live: var(--success-foreground);
+  --summit-wait: var(--warning-foreground);
+  --summit-rail-top: color-mix(in srgb, var(--primary) 92%, #fff);
+  --summit-rail-bottom: color-mix(in srgb, var(--primary) 78%, #000);
+  --summit-peak-1: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --summit-peak-2: color-mix(in srgb, var(--primary) 24%, var(--background));
+  --summit-peak-3: color-mix(in srgb, var(--primary) 42%, var(--background));
+  --summit-peak-4: color-mix(in srgb, var(--primary) 62%, var(--background));
+  --summit-peak-5: color-mix(in srgb, var(--primary) 80%, var(--background));
+  --summit-peak-6: color-mix(in srgb, var(--primary) 82%, #000);
+}
+
+html[data-custom-polish="true"]:not([data-theme-id]),
+html[data-custom-polish="true"]:not([data-theme-id]) [data-app-sidebar] {
+  --background: #fff;
+  --foreground: #17223a;
+  --card: #fff;
+  --card-foreground: #17223a;
+  --popover: #fff;
+  --popover-foreground: #17223a;
+  --primary: #1651ed;
+  --primary-foreground: #fff;
+  --secondary: #f3f6fb;
+  --secondary-foreground: #2b3a57;
+  --muted: #f1f5fb;
+  --muted-foreground: #566783;
+  --accent: #edf2fc;
+  --accent-foreground: #17223a;
+  --border: #dfe6f2;
+  --input: #cdd7e8;
+  --message-surface: #e8efff;
+  --code-background: #f8faff;
+  --sidebar: #f6f8fc;
+  --sidebar-foreground: #17223a;
+  --sidebar-muted-foreground: #566783;
+  --sidebar-control-surface: #fff;
+  --sidebar-row-hover: #ecf1fa;
+  --sidebar-row-active: #e6eeff;
+  --sidebar-row-selected: #e6eeff;
+  --sidebar-border: #dfe6f2;
+}
+
+html[data-custom-polish="true"]:not([data-theme-id]) {
+  --summit-accent: #164ed3;
+  --summit-soft: #e6eeff;
+  --summit-soft-hover: #edf2fb;
+  --summit-field: #fff;
+  --summit-live: #08764d;
+  --summit-wait: #97500a;
+  --summit-rail-top: #1c5af1;
+  --summit-rail-bottom: #143fbd;
+  --summit-peak-1: #e5f0ff;
+  --summit-peak-2: #c7ddff;
+  --summit-peak-3: #91b9fa;
+  --summit-peak-4: #568bf5;
+  --summit-peak-5: #255cde;
+  --summit-peak-6: #0b38be;
+}
+
+html.dark[data-custom-polish="true"]:not([data-theme-id]),
+html.dark[data-custom-polish="true"]:not([data-theme-id]) [data-app-sidebar] {
+  --background: #0b0f18;
+  --foreground: #e6ebf5;
+  --card: #111827;
+  --card-foreground: #e6ebf5;
+  --popover: #141c2b;
+  --popover-foreground: #e6ebf5;
+  --primary: #3b6cf6;
+  --primary-foreground: #fff;
+  --secondary: #151e2e;
+  --secondary-foreground: #d3dcec;
+  --muted: #151d2c;
+  --muted-foreground: #94a3bd;
+  --accent: #1a2437;
+  --accent-foreground: #f0f4fb;
+  --border: #212c40;
+  --input: #2d3a53;
+  --message-surface: #182544;
+  --code-background: #0f1623;
+  --sidebar: #0e131e;
+  --sidebar-foreground: #e6ebf5;
+  --sidebar-muted-foreground: #94a3bd;
+  --sidebar-control-surface: #131b2a;
+  --sidebar-row-hover: #151d2c;
+  --sidebar-row-active: #1a2747;
+  --sidebar-row-selected: #1a2747;
+  --sidebar-border: #1e283a;
+  --secondary-label: #94a3bd;
+}
+
+html.dark[data-custom-polish="true"]:not([data-theme-id]) {
+  --summit-accent: #92b0ff;
+  --summit-soft: #1a2747;
+  --summit-soft-hover: #151e30;
+  --summit-field: #111827;
+  --summit-live: #56d3a4;
+  --summit-wait: #f6b866;
+  --summit-rail-top: #1b3f9f;
+  --summit-rail-bottom: #112256;
+  --summit-peak-1: #121a2c;
+  --summit-peak-2: #16233f;
+  --summit-peak-3: #1a3058;
+  --summit-peak-4: #1c3f7c;
+  --summit-peak-5: #17336d;
+  --summit-peak-6: #10234e;
+}
+
+/* On dark ground the fill blue is too deep to read as text, so text gets its own step. */
+html.dark[data-custom-polish="true"] .text-primary {
+  color: var(--summit-accent);
+}
+
+/*
+ * The overlay's status hues were picked on black. On light ground they drop below 3:1, so text
+ * (never fills) steps down to the readable shade of the same hue. Media bars stay black, so they
+ * keep the light hues.
+ */
+html[data-custom-polish="true"]:not(.dark) {
+  :is(
+    .text-emerald-200,
+    .text-emerald-300,
+    .text-emerald-400,
+    .text-emerald-500,
+    .text-emerald-600,
+    .text-emerald-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-emerald-700);
+  }
+
+  :is(
+    .text-amber-200,
+    .text-amber-300,
+    .text-amber-400,
+    .text-amber-500,
+    .text-amber-600,
+    .text-amber-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--summit-wait);
+  }
+
+  :is(
+    .text-sky-200,
+    .text-sky-300,
+    .text-sky-400,
+    .text-sky-500,
+    .text-sky-600,
+    .text-sky-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-sky-700);
+  }
+
+  :is(
+    .text-violet-200,
+    .text-violet-300,
+    .text-violet-400,
+    .text-violet-500,
+    .text-violet-600,
+    .text-violet-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-violet-700);
+  }
+
+  :is(
+    .text-orange-200,
+    .text-orange-300,
+    .text-orange-400,
+    .text-orange-500,
+    .text-orange-600,
+    .text-orange-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-orange-700);
+  }
+
+  :is(
+    .text-rose-200,
+    .text-rose-300,
+    .text-rose-400,
+    .text-rose-500,
+    .text-rose-600,
+    .text-rose-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-rose-700);
+  }
+
+  :is(
+    .text-red-200,
+    .text-red-300,
+    .text-red-400,
+    .text-red-500,
+    .text-red-600,
+    .text-red-200\/95
+  ):not(.absolute.bg-black\/75 *) {
+    color: var(--color-red-700);
+  }
+}
+
+/* ------------------------------------------------------------------- 2. Type */
+
+html[data-custom-polish="true"] {
+  --font-sans: "Figtree Variable", "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html[data-custom-polish="true"] :is(time, .summit-num) {
+  font-variant-numeric: tabular-nums;
+}
+
+.summit-display {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+/* -------------------------------------------------------------- 3. Structure */
+
+html[data-custom-polish="true"]:not(.wco) {
+  --workspace-topbar-height: 48px;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  border-radius: 999px;
+}
+
+html[data-custom-polish="true"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+html[data-custom-polish="true"] [data-slot="sidebar-inset"] {
+  background-color: var(--background);
+}
+
+/* Stock tints the dark composer with a neutral mix that turns muddy on the navy ground. */
+html.dark[data-custom-polish="true"]:not([data-theme-id]) [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: var(--card);
+}
+
+/* Stock paints this toggle white for its artwork header, which the custom sidebar replaces. */
+html[data-custom-polish="true"] [data-sidebar-control] button {
+  color: var(--muted-foreground);
+}
+
+html[data-custom-polish="true"] [data-sidebar-control] button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* Traverse: the toggle sits on the blue rail while the sidebar is open. */
+html[data-custom-polish="true"][data-summit-layout="traverse"]
+  [data-slot="sidebar-wrapper"][data-sidebar-state="expanded"]
+  [data-sidebar-control]
+  button {
+  color: rgb(255 255 255 / 92%);
+}
+
+html[data-custom-polish="true"][data-summit-layout="traverse"]
+  [data-slot="sidebar-wrapper"][data-sidebar-state="expanded"]
+  [data-sidebar-control]
+  button:hover {
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+}
+
+.summit-rail {
+  background: linear-gradient(var(--summit-rail-top), var(--summit-rail-bottom));
+}
+
+/* Drift: the sidebar floats as a card on the page ground. */
+html[data-custom-polish="true"][data-summit-layout="drift"] {
+  [data-app-sidebar],
+  [data-app-sidebar] [data-slot="sidebar-inner"] {
+    border-color: transparent;
+    background: var(--background);
+  }
+}
+
+/* Vista: the sidebar is only its icon rail. The inline width stays for the other layouts. */
+@media (min-width: 768px) {
+  html[data-custom-polish="true"][data-summit-layout="vista"] {
+    [data-slot="sidebar-wrapper"] {
+      --sidebar-width: 3rem !important;
+    }
+
+    [data-sidebar="rail"] {
+      display: none;
+    }
+  }
+
+  /* The macOS window buttons are wider than the rail, so page headers start after them. */
+  html[data-custom-polish="true"][data-summit-layout="vista"]
+    [data-slot="sidebar-wrapper"][data-sidebar-state="expanded"][style*="--workspace-controls-left:"]
+    :is([data-chat-header], .summit-tab-bar) {
+    padding-left: calc(var(--workspace-titlebar-content-left) - 3rem + 0.5rem);
+  }
+}
+
+/*
+ * Views and layout controls inside the stock chat header. The header's title already keeps clear of
+ * the panel toggles, so the controls sit in that space and leave the same room at their right.
+ */
+[data-chat-header] > .summit-header-controls {
+  position: relative;
+  margin-right: 5.75rem;
+  margin-left: -5.25rem;
+}
+
+[data-chat-header]:has([data-thread-panel-toggle]):not(:has([data-right-panel-toggle]))
+  > .summit-header-controls {
+  margin-right: 1.75rem;
+  margin-left: -1.75rem;
+}
+
+/* One focus treatment for every overlay control. */
+html[data-custom-polish="true"]
+  :is(.summit-shell, .summit-surface)
+  :is(button, a, [role="menuitem"]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--summit-accent) 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* Scenery: SummitScenery paints the ridgelines once and publishes them as an image. */
+.summit-scene {
+  background-image: var(--summit-scene, none);
+  background-position: 50% 100%;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+html[data-custom-polish="true"][data-summit-landing="true"] [data-slot="sidebar-inset"] {
+  background-image: var(--summit-scene, none);
+  background-position: 50% 100%;
+  background-repeat: no-repeat;
+  background-size: 100% min(42%, 33vw);
+}
+
+html[data-custom-polish="true"][data-summit-landing="true"] {
+  /* Stock wrappers repeat the page ground at two depths and would cover the scenery. */
+  [data-slot="sidebar-inset"] div.flex-1.bg-background {
+    background-color: transparent;
+  }
+
+  [data-chat-composer-overlay="true"] h1 {
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+
+  /* The recents list only belongs under the centred landing composer. */
+  [data-chat-composer-overlay="true"]:not(.inset-0) .summit-recents {
+    display: none;
+  }
+
+  @media (min-width: 768px) and (min-height: 700px) {
+    [data-chat-composer-overlay="true"].inset-0::before {
+      flex-basis: max(13rem, calc(50% - 11.5rem));
+    }
+
+    [data-chat-composer-overlay="true"] h1,
+    [data-chat-composer-overlay="true"] h1 span {
+      font-size: 2.375rem;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .summit-reveal {
+    animation: summit-reveal 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@keyframes summit-reveal {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}

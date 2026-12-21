@@ -40,6 +40,8 @@ import type {
   FeedPresetTab,
   HomeWindow,
   SavedFilterLens,
+  SummitDensity,
+  SummitLayout,
 } from "./types";
 
 const GROUP_COLORS = ["#0284c7", "#7c3aed", "#059669", "#d97706", "#e11d48", "#0d9488"];
@@ -80,8 +82,21 @@ export interface FavoriteModelPreset {
   effortHint?: string;
 }
 
+const SUMMIT_LAYOUTS: readonly SummitLayout[] = ["ridge", "vista", "traverse", "drift", "horizon"];
+
+function readSummitLayout(value: unknown, fallback: SummitLayout): SummitLayout {
+  return SUMMIT_LAYOUTS.find((layout) => layout === value) ?? fallback;
+}
+
 interface CustomWorkspaceState {
   sidebarMode: CustomSidebarMode;
+  // Appearance belongs to this device, so useWorkspaceSync leaves these fields out.
+  summitLayout: SummitLayout;
+  /** The Home page's design. It follows summitLayout until the two are mixed. */
+  summitHome: SummitLayout;
+  summitDensity: SummitDensity;
+  summitScenery: boolean;
+  moreViewsOpen: boolean;
   demoMode: boolean;
   filtersExpanded: boolean;
   zenMode: boolean;
@@ -133,6 +148,13 @@ interface CustomWorkspaceState {
   demoThreads: CustomThreadItem[];
 
   setSidebarMode: (mode: CustomSidebarMode) => void;
+  /** Picks one design for both the sidebar and Home. */
+  setSummitLayout: (layout: SummitLayout) => void;
+  setSummitSidebar: (layout: SummitLayout) => void;
+  setSummitHome: (layout: SummitLayout) => void;
+  setSummitDensity: (density: SummitDensity) => void;
+  setSummitScenery: (enabled: boolean) => void;
+  setMoreViewsOpen: (open: boolean) => void;
   setDemoMode: (enabled: boolean) => void;
   setFiltersExpanded: (expanded: boolean) => void;
   setZenMode: (enabled: boolean) => void;
@@ -284,6 +306,11 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
   persist(
     (set, get) => ({
       sidebarMode: "groups",
+      summitLayout: "ridge",
+      summitHome: "ridge",
+      summitDensity: "comfortable",
+      summitScenery: true,
+      moreViewsOpen: false,
       demoMode: false,
       filtersExpanded: false,
       zenMode: false,
@@ -335,6 +362,12 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       demoThreads: createInitialDemoThreads(),
 
       setSidebarMode: (sidebarMode) => set({ sidebarMode }),
+      setSummitLayout: (layout) => set({ summitLayout: layout, summitHome: layout }),
+      setSummitSidebar: (summitLayout) => set({ summitLayout }),
+      setSummitHome: (summitHome) => set({ summitHome }),
+      setSummitDensity: (summitDensity) => set({ summitDensity }),
+      setSummitScenery: (summitScenery) => set({ summitScenery }),
+      setMoreViewsOpen: (moreViewsOpen) => set({ moreViewsOpen }),
       setDemoMode: (demoMode) => set({ demoMode }),
       setFiltersExpanded: (filtersExpanded) => set({ filtersExpanded }),
       setZenMode: (zenMode) => set({ zenMode }),
@@ -1273,9 +1306,13 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
                 filters: normalizeFilters(l.filters),
               }))
           : currentState.savedLenses;
+        const summitLayout = readSummitLayout(persisted.summitLayout, currentState.summitLayout);
         return {
           ...currentState,
           ...persisted,
+          summitLayout,
+          summitHome: readSummitLayout(persisted.summitHome, summitLayout),
+          summitDensity: persisted.summitDensity === "compact" ? "compact" : "comfortable",
           filters: normalizeFilters(persisted.filters ?? currentState.filters),
           savedLenses: mergedLenses,
           canvasFilters: normalizeFilters(persisted.canvasFilters ?? currentState.canvasFilters),
@@ -1295,6 +1332,11 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       },
       partialize: (state) => ({
         sidebarMode: state.sidebarMode,
+        summitLayout: state.summitLayout,
+        summitHome: state.summitHome,
+        summitDensity: state.summitDensity,
+        summitScenery: state.summitScenery,
+        moreViewsOpen: state.moreViewsOpen,
         demoMode: state.demoMode,
         customModelPickerEnabled: state.customModelPickerEnabled,
         favoritePresets: state.favoritePresets,

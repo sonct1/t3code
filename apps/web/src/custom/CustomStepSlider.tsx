@@ -217,13 +217,13 @@ export function CustomStepSlider(props: {
                 disabled={props.disabled || choice.disabled}
                 onClick={() => pick(at)}
                 className={cn(
-                  "absolute top-0 max-w-18 cursor-pointer truncate text-[10.5px] leading-4 transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                  "absolute top-0 max-w-18 cursor-pointer truncate text-2xs leading-4 transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                   alignClass,
                   active
                     ? "font-medium text-foreground"
                     : hovered
                       ? "text-foreground/85"
-                      : "text-muted-foreground/75 hover:text-foreground",
+                      : "text-muted-foreground hover:text-foreground",
                 )}
                 style={
                   at > 0 && at < choices.length - 1

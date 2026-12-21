@@ -222,7 +222,7 @@ export function CapyCaptainsTab(props: {
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
         className={cn(
-          "w-full md:w-72 shrink-0 flex-col border-r border-border/60 bg-sidebar/30 p-3",
+          "w-full md:w-72 shrink-0 flex-col border-r border-border bg-sidebar/30 p-3",
           selectedCaptainId ? "hidden md:flex" : "flex",
         )}
       >
@@ -231,7 +231,7 @@ export function CapyCaptainsTab(props: {
           <button
             type="button"
             onClick={() => setNewOpen(true)}
-            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3" /> New
           </button>
@@ -255,12 +255,12 @@ export function CapyCaptainsTab(props: {
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate font-medium">{c.name || c.title || c.id}</span>
                   {c.crewNeedsYou ? (
-                    <span className="rounded bg-amber-500/20 px-1 text-[9.5px] font-semibold text-amber-500">
+                    <span className="rounded bg-amber-500/20 px-1 text-3xs font-semibold text-amber-500">
                       Needs you
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+                <div className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
                   <span>{c.status || "active"}</span>
                   {typeof c.crewCount === "number" ? <span>· {c.crewCount} crew</span> : null}
                   <span>· {formatCapyRelativeTime(c.lastActivityAt || c.updatedAt)}</span>
@@ -296,7 +296,7 @@ export function CapyCaptainsTab(props: {
                   <h3 className="text-sm font-semibold">
                     {activeCaptain.name || activeCaptain.title || activeCaptain.id}
                   </h3>
-                  <div className="font-mono text-[10.5px] text-muted-foreground">
+                  <div className="font-mono text-2xs text-muted-foreground">
                     {activeCaptain.id}
                   </div>
                 </div>
@@ -304,7 +304,7 @@ export function CapyCaptainsTab(props: {
               <button
                 type="button"
                 onClick={() => onOpenThread(activeCaptain.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               >
                 <MessageSquareIcon className="size-3.5" /> Open Captain Chat
               </button>
@@ -320,7 +320,7 @@ export function CapyCaptainsTab(props: {
                     key={t.id}
                     type="button"
                     onClick={() => onOpenThread(t.id)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-background/80 px-2.5 py-0.5 text-[11px] hover:bg-accent"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-background/80 px-2.5 py-0.5 text-xs hover:bg-accent"
                   >
                     <CapyStatusDotGrid status={t.status} />
                     <span className="max-w-[160px] truncate">{t.title || t.id}</span>
@@ -335,9 +335,9 @@ export function CapyCaptainsTab(props: {
               </div>
             ) : (
               <>
-                <div className="rounded-xl border border-border/70 bg-card/60 p-4">
+                <div className="rounded-xl border border-border bg-card/60 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h4 className="text-xs font-medium text-muted-foreground">
                       Crew Threads ({crew.length})
                     </h4>
                     <div className="flex flex-wrap items-center gap-2">
@@ -353,7 +353,7 @@ export function CapyCaptainsTab(props: {
                           </option>
                         ))}
                       </select>
-                      <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground">
+                      <label className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground">
                         <input
                           type="checkbox"
                           checked={confirmAccess}
@@ -374,7 +374,7 @@ export function CapyCaptainsTab(props: {
                             })
                             .catch(onError);
                         }}
-                        className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                        className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
                       >
                         Add
                       </button>
@@ -387,7 +387,7 @@ export function CapyCaptainsTab(props: {
                       {crew.map((t) => (
                         <div
                           key={t.id}
-                          className="flex items-center justify-between rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs"
+                          className="flex items-center justify-between rounded-lg border border-border bg-background/60 px-3 py-2 text-xs"
                         >
                           <button
                             type="button"
@@ -397,7 +397,7 @@ export function CapyCaptainsTab(props: {
                             <CapyStatusDotGrid status={t.status} />
                             <span className="truncate font-medium">{t.title || t.id}</span>
                             {t.needsYou ? (
-                              <span className="rounded bg-amber-500/20 px-1.5 text-[10px] text-amber-500">
+                              <span className="rounded bg-amber-500/20 px-1.5 text-2xs text-amber-500">
                                 Needs you
                               </span>
                             ) : null}
@@ -409,7 +409,7 @@ export function CapyCaptainsTab(props: {
                                 .then(() => listCapyCaptainCrew(apiKey, activeCaptain.id).then(setCrew))
                                 .catch(onError)
                             }
-                            className="ml-2 text-[11px] text-rose-500 hover:underline"
+                            className="ml-2 text-xs text-rose-500 hover:underline"
                           >
                             Remove
                           </button>
@@ -419,8 +419,8 @@ export function CapyCaptainsTab(props: {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <div className="rounded-xl border border-border bg-card/60 p-4">
+                  <h4 className="mb-2 text-xs font-medium text-muted-foreground">
                     Captain Digest
                   </h4>
                   {digest && typeof digest.markdown === "string" && digest.markdown.trim() ? (
@@ -428,7 +428,7 @@ export function CapyCaptainsTab(props: {
                       <ChatMarkdown text={digest.markdown} cwd={undefined} />
                     </div>
                   ) : digest ? (
-                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-3 font-mono text-[11px]">
+                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-3 font-mono text-xs">
                       {JSON.stringify(digest, null, 2)}
                     </pre>
                   ) : (
@@ -501,7 +501,7 @@ export function CapyCaptainsTab(props: {
                     .catch(onError)
                     .finally(() => setCreating(false));
                 }}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
               >
                 Create Captain
               </button>
@@ -561,27 +561,27 @@ export function CapyInfraTab(props: {
             Registered Docks &amp; Compute Pools ({docks.length} docks · {pools.length} pools)
           </h3>
           {docks.length === 0 && pools.length === 0 ? (
-            <div className="rounded-xl border border-border/60 bg-card/40 p-4 text-xs text-muted-foreground">
+            <div className="rounded-xl border border-border bg-card/40 p-4 text-xs text-muted-foreground">
               No registered Docks found. Pair a machine with <code className="font-mono">capy dock</code> or launch on Capy Cloud sandboxes (<code className="font-mono">small</code>–<code className="font-mono">bigguy</code>).
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {docks.map((d) => (
-                <div key={d.id} className="flex flex-col justify-between rounded-xl border border-border/70 bg-card/60 p-3.5">
+                <div key={d.id} className="flex flex-col justify-between rounded-xl border border-border bg-card/60 p-3.5">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs font-semibold">{d.name || d.id}</span>
                       <span
                         className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                          "rounded-full px-2 py-0.5 text-2xs font-medium",
                           d.online ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground",
                         )}
                       >
                         {d.paused ? "Paused" : d.online ? "Online" : "Offline"}
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[10px] text-muted-foreground">{d.id}</div>
-                    <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-muted-foreground">
+                    <div className="mt-1 font-mono text-2xs text-muted-foreground">{d.id}</div>
+                    <div className="mt-2 flex flex-wrap gap-1 text-2xs text-muted-foreground">
                       {d.verified ? <span className="rounded bg-sky-500/15 px-1.5 text-sky-500">verified</span> : null}
                       {d.docker ? <span className="rounded bg-muted px-1.5">docker {d.docker}</span> : null}
                       {typeof d.maxSandboxes === "number" ? (
@@ -592,7 +592,7 @@ export function CapyInfraTab(props: {
                   <button
                     type="button"
                     onClick={() => onLaunchTarget(d.id)}
-                    className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                    className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-1.5 text-xs font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
                   >
                     <PlayIcon className="size-3" /> Launch Thread on Dock
                   </button>
@@ -605,12 +605,12 @@ export function CapyInfraTab(props: {
                       <span className="text-xs font-semibold">Pool: {p.name || p.id}</span>
                       <LayersIcon className="size-3.5 text-violet-500" />
                     </div>
-                    <div className="mt-1 font-mono text-[10px] text-muted-foreground">{p.id}</div>
+                    <div className="mt-1 font-mono text-2xs text-muted-foreground">{p.id}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onLaunchTarget(p.id)}
-                    className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 py-1.5 text-[11px] font-medium text-violet-500 hover:bg-violet-500/20"
+                    className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 py-1.5 text-xs font-medium text-violet-500 hover:bg-violet-500/20"
                   >
                     <PlayIcon className="size-3" /> Launch on Pool
                   </button>
@@ -630,7 +630,7 @@ export function CapyInfraTab(props: {
               const expanded = expandedProj === p.id;
               const repo = resolveCapyProjectRepo(p);
               return (
-                <div key={p.id} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
+                <div key={p.id} className="rounded-xl border border-border bg-card/60 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
@@ -640,7 +640,7 @@ export function CapyInfraTab(props: {
                       {expanded ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
                       <div>
                         <div className="text-xs font-semibold">{p.name || repo || p.id}</div>
-                        <div className="font-mono text-[10.5px] text-muted-foreground">
+                        <div className="font-mono text-2xs text-muted-foreground">
                           {repo || p.repositoryUrl || p.id} {p.defaultBranch ? `· ${p.defaultBranch}` : ""}
                         </div>
                       </div>
@@ -648,14 +648,14 @@ export function CapyInfraTab(props: {
                     <button
                       type="button"
                       onClick={() => onLaunchProject(p.id)}
-                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                      className="rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
                     >
                       + Thread
                     </button>
                   </div>
                   {expanded ? (
-                    <div className="mt-3 border-t border-border/50 pt-3">
-                      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                    <div className="mt-3 border-t border-border pt-3">
+                      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                         <KeyRoundIcon className="size-3" />
                         Environment Variables (write-only secrets)
                       </div>
@@ -666,14 +666,14 @@ export function CapyInfraTab(props: {
                           {envVars.map((v, idx) => (
                             <div
                               key={`${v.name}-${idx}`}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]"
+                              className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5 text-xs"
                             >
                               <div className="flex items-center gap-2">
                                 <span className="font-mono font-semibold">{v.name}</span>
                                 {v.description ? <span className="text-muted-foreground">{v.description}</span> : null}
                               </div>
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-[10px] text-muted-foreground">
+                                <span className="font-mono text-2xs text-muted-foreground">
                                   {v.updatedAt ? formatCapyRelativeTime(v.updatedAt) : "set"}
                                 </span>
                                 <button
@@ -730,7 +730,7 @@ export function CapyInfraTab(props: {
                                   .catch(onError)
                                   .finally(() => setSaving(false));
                               }}
-                              className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
                             >
                               Set
                             </button>
@@ -857,7 +857,7 @@ export function CapyIssuesTab(props: {
                 </option>
               ))}
             </select>
-            <div className="hidden lg:flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 px-2 py-0.5 text-[11px]">
+            <div className="hidden lg:flex items-center gap-1 rounded-lg border border-border bg-muted/30 px-2 py-0.5 text-xs">
               <TagIcon className="size-3 text-muted-foreground" />
               <input
                 type="text"
@@ -883,7 +883,7 @@ export function CapyIssuesTab(props: {
                     })
                     .catch(onError)
                 }
-                className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-medium text-white disabled:opacity-40"
+                className="rounded bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground disabled:opacity-40"
               >
                 +
               </button>
@@ -895,7 +895,7 @@ export function CapyIssuesTab(props: {
               if (!newProj && projects[0]) setNewProj(projects[0].id);
               setNewOpen(true);
             }}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3.5" /> New Issue
           </button>
@@ -926,15 +926,15 @@ export function CapyIssuesTab(props: {
                     "flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs transition-colors",
                     selectedCode === iss.code
                       ? "border-emerald-500/40 bg-emerald-500/10"
-                      : "border-border/60 bg-card/50 hover:bg-accent/50",
+                      : "border-border bg-card/50 hover:bg-accent/50",
                   )}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-emerald-500">{iss.code}</span>
+                      <span className="font-mono text-xs font-semibold text-emerald-500">{iss.code}</span>
                       <span className="truncate font-medium">{iss.title}</span>
                       {iss.priority ? (
-                        <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">
+                        <span className="rounded bg-muted px-1.5 text-2xs text-muted-foreground">
                           P{String(iss.priority)}
                         </span>
                       ) : null}
@@ -949,7 +949,7 @@ export function CapyIssuesTab(props: {
                         .then((u) => setIssues((prev) => prev.map((x) => (x.code === iss.code ? { ...x, ...u } : x))))
                         .catch(onError);
                     }}
-                    className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px]"
+                    className="rounded-md border border-border bg-background px-2 py-0.5 text-xs"
                   >
                     {states.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -964,7 +964,7 @@ export function CapyIssuesTab(props: {
       </div>
 
       {activeIssue ? (
-        <div className="flex w-full md:w-[420px] shrink-0 flex-col border-l border-border/60 bg-sidebar/30 p-4">
+        <div className="flex w-full md:w-[420px] shrink-0 flex-col border-l border-border bg-sidebar/30 p-4">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <button
@@ -986,7 +986,7 @@ export function CapyIssuesTab(props: {
           </div>
           <h4 className="mb-2 text-sm font-semibold">{activeIssue.title}</h4>
           {activeIssue.description ? (
-            <div className="mb-3 max-h-36 overflow-y-auto rounded-lg border border-border/60 bg-background/70 p-2.5 text-xs">
+            <div className="mb-3 max-h-36 overflow-y-auto rounded-lg border border-border bg-background/70 p-2.5 text-xs">
               <ChatMarkdown text={activeIssue.description} cwd={undefined} />
             </div>
           ) : null}
@@ -1014,8 +1014,8 @@ export function CapyIssuesTab(props: {
                         .catch(onError);
                     }}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                      active ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500" : "border-border/60 text-muted-foreground",
+                      "rounded-full border px-2 py-0.5 text-2xs font-medium",
+                      active ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500" : "border-border text-muted-foreground",
                     )}
                   >
                     {l.name}
@@ -1025,7 +1025,7 @@ export function CapyIssuesTab(props: {
             </div>
           ) : null}
 
-          <div className="mb-2 flex gap-1 border-b border-border/60 pb-1.5 text-[11px]">
+          <div className="mb-2 flex gap-1 border-b border-border pb-1.5 text-xs">
             {(["comments", "relations", "timeline"] as const).map((t) => (
               <button
                 key={t}
@@ -1046,8 +1046,8 @@ export function CapyIssuesTab(props: {
             <>
               <div className="flex-1 space-y-2 overflow-y-auto">
                 {comments.map((c) => (
-                  <div key={c.id} className="rounded-lg border border-border/60 bg-background/70 p-2.5 text-xs">
-                    <div className="mb-1 text-[10px] text-muted-foreground">
+                  <div key={c.id} className="rounded-lg border border-border bg-background/70 p-2.5 text-xs">
+                    <div className="mb-1 text-2xs text-muted-foreground">
                       {c.authorName || "Comment"} · {formatCapyRelativeTime(c.createdAt)}
                     </div>
                     <div>{c.body || c.text}</div>
@@ -1083,7 +1083,7 @@ export function CapyIssuesTab(props: {
                       })
                       .catch(onError)
                   }
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
                 >
                   Post
                 </button>
@@ -1095,7 +1095,7 @@ export function CapyIssuesTab(props: {
                 <select
                   value={relType}
                   onChange={(e) => setRelType(e.target.value)}
-                  className="rounded border border-border bg-background px-1.5 py-1 text-[11px]"
+                  className="rounded border border-border bg-background px-1.5 py-1 text-xs"
                 >
                   <option value="relates_to">Relates to</option>
                   <option value="blocks">Blocks</option>
@@ -1107,7 +1107,7 @@ export function CapyIssuesTab(props: {
                   value={relIssueCode}
                   onChange={(e) => setRelIssueCode(e.target.value)}
                   placeholder="ISS-12"
-                  className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px]"
+                  className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-xs"
                 />
                 <button
                   type="button"
@@ -1120,7 +1120,7 @@ export function CapyIssuesTab(props: {
                       })
                       .catch(onError)
                   }
-                  className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white disabled:opacity-50"
+                  className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
                 >
                   Link
                 </button>
@@ -1152,7 +1152,7 @@ export function CapyIssuesTab(props: {
               })}
             </div>
           ) : (
-            <div className="flex-1 space-y-1.5 overflow-y-auto text-[11px]">
+            <div className="flex-1 space-y-1.5 overflow-y-auto text-xs">
               {timeline.map((ev, i) => (
                 <div key={i} className="rounded bg-background/70 px-2.5 py-1.5 text-muted-foreground">
                   <span className="font-medium text-foreground">
@@ -1221,7 +1221,7 @@ export function CapyIssuesTab(props: {
                     .catch(onError)
                     .finally(() => setCreating(false));
                 }}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
               >
                 Create Issue
               </button>
@@ -1280,7 +1280,7 @@ export function CapyReviewsTab(props: {
   return (
     <div className="flex-1 overflow-y-auto p-5">
       <div className="mx-auto max-w-4xl space-y-5">
-        <div className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-2.5">
+        <div className="rounded-xl border border-border bg-card/60 p-4 space-y-2.5">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
             <GitPullRequestIcon className="size-4 text-emerald-500" />
             Start or Inspect PR Review
@@ -1316,7 +1316,7 @@ export function CapyReviewsTab(props: {
                   .catch(onError)
                   .finally(() => setStarting(false));
               }}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {starting ? "Starting…" : "Start Review"}
             </button>
@@ -1357,13 +1357,13 @@ export function CapyReviewsTab(props: {
           </div>
 
           {reviewOut ? (
-            <pre className="max-h-56 overflow-auto rounded-lg bg-muted/40 p-2.5 font-mono text-[11px]">
+            <pre className="max-h-56 overflow-auto rounded-lg bg-muted/40 p-2.5 font-mono text-xs">
               {JSON.stringify(reviewOut, null, 2)}
             </pre>
           ) : null}
         </div>
 
-        <div className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-2.5">
+        <div className="rounded-xl border border-border bg-card/60 p-4 space-y-2.5">
           <h3 className="text-sm font-semibold">Review Rules ({rules.length})</h3>
           <div className="flex gap-2">
             <input
@@ -1384,13 +1384,13 @@ export function CapyReviewsTab(props: {
                   })
                   .catch(onError)
               }
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
             >
               Add Rule
             </button>
           </div>
           {rules.map((r) => (
-            <div key={r.id} className="flex items-start justify-between gap-2 rounded-lg border border-border/60 bg-background/60 p-2.5 text-xs">
+            <div key={r.id} className="flex items-start justify-between gap-2 rounded-lg border border-border bg-background/60 p-2.5 text-xs">
               <div>
                 <div className="font-semibold">{r.name || r.title || r.id}</div>
                 <div className="mt-0.5 text-muted-foreground">
@@ -1412,7 +1412,7 @@ export function CapyReviewsTab(props: {
           ))}
         </div>
 
-        <div className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-2.5">
+        <div className="rounded-xl border border-border bg-card/60 p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Repo Review Settings &amp; Ignore Paths</h3>
             <div className="flex gap-1.5">
@@ -1476,13 +1476,13 @@ export function CapyReviewsTab(props: {
                   })
                   .catch(onError);
               }}
-              className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
             >
               Add Ignore
             </button>
           </div>
           {ignorePaths.map((ip) => (
-            <div key={ip.id} className="flex items-center justify-between rounded bg-muted/40 px-2.5 py-1 text-[11px]">
+            <div key={ip.id} className="flex items-center justify-between rounded bg-muted/40 px-2.5 py-1 text-xs">
               <span className="font-mono">
                 {ip.repo || "*"}: {(ip.patterns || []).join(", ")}
               </span>
@@ -1575,7 +1575,7 @@ export function CapyAutomationsTab(props: {
               if (!newProj && projects[0]) setNewProj(projects[0].id);
               setNewOpen(true);
             }}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3.5" /> New Automation
           </button>
@@ -1584,7 +1584,7 @@ export function CapyAutomationsTab(props: {
         {loading ? (
           <div className="text-xs text-muted-foreground">Loading automations…</div>
         ) : automations.length === 0 ? (
-          <div className="rounded-xl border border-border/60 bg-card/40 p-6 text-center text-xs text-muted-foreground">
+          <div className="rounded-xl border border-border bg-card/40 p-6 text-center text-xs text-muted-foreground">
             No automations configured yet.
           </div>
         ) : (
@@ -1592,7 +1592,7 @@ export function CapyAutomationsTab(props: {
             {automations.map((a) => {
               const expanded = expandedId === a.id;
               return (
-                <div key={a.id} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
+                <div key={a.id} className="rounded-xl border border-border bg-card/60 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <button
                       type="button"
@@ -1602,7 +1602,7 @@ export function CapyAutomationsTab(props: {
                       {expanded ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
                       <span>{a.name || a.title || a.id}</span>
                       {a.deleted ? (
-                        <span className="rounded bg-rose-500/15 px-1.5 text-[10px] text-rose-500">Deleted</span>
+                        <span className="rounded bg-rose-500/15 px-1.5 text-2xs text-rose-500">Deleted</span>
                       ) : null}
                     </button>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1616,7 +1616,7 @@ export function CapyAutomationsTab(props: {
                                 .catch(onError)
                             }
                             className={cn(
-                              "rounded-md px-2 py-0.5 text-[11px] font-medium",
+                              "rounded-md px-2 py-0.5 text-xs font-medium",
                               a.enabled ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground",
                             )}
                           >
@@ -1633,7 +1633,7 @@ export function CapyAutomationsTab(props: {
                                 })
                                 .catch(onError)
                             }
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-500"
+                            className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
                           >
                             <PlayIcon className="size-2.5" /> Trigger
                           </button>
@@ -1644,7 +1644,7 @@ export function CapyAutomationsTab(props: {
                                 .then(() => listCapyAutomations(apiKey).then(setAutomations))
                                 .catch(onError)
                             }
-                            className="rounded-md border border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground hover:bg-accent"
+                            className="rounded-md border border-border px-2 py-0.5 text-2xs text-muted-foreground hover:bg-accent"
                             title="Rotate webhook secret"
                           >
                             Rotate Hook
@@ -1670,7 +1670,7 @@ export function CapyAutomationsTab(props: {
                               .then(() => listCapyAutomations(apiKey).then(setAutomations))
                               .catch(onError)
                           }
-                          className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-500"
+                          className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 text-xs text-sky-500"
                         >
                           <RotateCcwIcon className="size-3" /> Restore
                         </button>
@@ -1679,7 +1679,7 @@ export function CapyAutomationsTab(props: {
                   </div>
 
                   {expanded ? (
-                    <div className="mt-3 space-y-3 border-t border-border/50 pt-3 text-[11px]">
+                    <div className="mt-3 space-y-3 border-t border-border pt-3 text-xs">
                       {loadingDetail ? (
                         <div className="text-muted-foreground">Loading runs &amp; batches…</div>
                       ) : (
@@ -1853,7 +1853,7 @@ export function CapyAutomationsTab(props: {
                     .catch(onError)
                     .finally(() => setCreating(false));
                 }}
-                className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
               >
                 Create
               </button>
@@ -1933,7 +1933,7 @@ export function CapyUsageTab(props: {
         {/* Balance + Totals KPI Cards */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3.5">
-            <div className="text-[11px] text-muted-foreground">Remaining Balance</div>
+            <div className="text-xs text-muted-foreground">Remaining Balance</div>
             <div className="mt-1 font-mono text-lg font-bold text-emerald-500">
               {balance?.unlimited
                 ? "Unlimited"
@@ -1942,45 +1942,45 @@ export function CapyUsageTab(props: {
                   : "—"}
             </div>
             {typeof balance?.usedDollars === "number" && typeof balance?.grantedDollars === "number" ? (
-              <div className="mt-1 text-[10.5px] text-muted-foreground">
+              <div className="mt-1 text-2xs text-muted-foreground">
                 Used ${balance.usedDollars.toFixed(2)} of ${balance.grantedDollars.toFixed(2)}
               </div>
             ) : null}
           </div>
 
-          <div className="rounded-xl border border-border/70 bg-card/60 p-3.5">
-            <div className="text-[11px] text-muted-foreground">Billed ({rangeDays}d)</div>
+          <div className="rounded-xl border border-border bg-card/60 p-3.5">
+            <div className="text-xs text-muted-foreground">Billed ({rangeDays}d)</div>
             <div className="mt-1 font-mono text-lg font-bold">
               ${Number(totals.billedDollars ?? totals.totalDollars ?? 0).toFixed(2)}
             </div>
-            <div className="mt-1 text-[10.5px] text-muted-foreground">
+            <div className="mt-1 text-2xs text-muted-foreground">
               LLM ${Number(totals.llmDollars ?? 0).toFixed(2)} · VM ${Number(totals.vmDollars ?? 0).toFixed(2)}
             </div>
           </div>
 
-          <div className="rounded-xl border border-border/70 bg-card/60 p-3.5">
-            <div className="text-[11px] text-muted-foreground">Tokens ({rangeDays}d)</div>
+          <div className="rounded-xl border border-border bg-card/60 p-3.5">
+            <div className="text-xs text-muted-foreground">Tokens ({rangeDays}d)</div>
             <div className="mt-1 font-mono text-lg font-bold">
               {((Number(tokens.inputTokens ?? 0) + Number(tokens.outputTokens ?? 0)) / 1_000_000).toFixed(2)}M
             </div>
-            <div className="mt-1 text-[10.5px] text-muted-foreground">
+            <div className="mt-1 text-2xs text-muted-foreground">
               Cache read {(Number(tokens.cacheReadTokens ?? 0) / 1_000_000).toFixed(2)}M
             </div>
           </div>
 
-          <div className="rounded-xl border border-border/70 bg-card/60 p-3.5">
-            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <div className="rounded-xl border border-border bg-card/60 p-3.5">
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <CpuIcon className="size-3" /> Active Models
             </div>
             <div className="mt-1 font-mono text-lg font-bold">{modelRows.length}</div>
-            <div className="mt-1 text-[10.5px] text-muted-foreground">
+            <div className="mt-1 text-2xs text-muted-foreground">
               Images ${Number(totals.imageDollars ?? 0).toFixed(2)}
             </div>
           </div>
         </div>
 
         {/* Daily Spend Bar Chart */}
-        <div className="rounded-xl border border-border/70 bg-card/60 p-4">
+        <div className="rounded-xl border border-border bg-card/60 p-4">
           <div className="mb-3 text-xs font-semibold">Daily Billed Spend ({rangeDays}d)</div>
           {loading ? (
             <div className="py-8 text-center text-xs text-muted-foreground">Loading usage series…</div>
@@ -1998,7 +1998,7 @@ export function CapyUsageTab(props: {
                       style={{ height: `${pct}%` }}
                       className="w-full min-w-[6px] rounded-t bg-emerald-500/75 transition-colors group-hover:bg-emerald-400"
                     />
-                    <span className="hidden sm:block text-[9px] font-mono text-muted-foreground">
+                    <span className="hidden sm:block text-3xs font-mono text-muted-foreground">
                       {series.length <= 14 || idx % 4 === 0 ? dayLabel : ""}
                     </span>
                   </div>
@@ -2010,7 +2010,7 @@ export function CapyUsageTab(props: {
 
         {/* Per-Model Breakdown */}
         {modelRows.length > 0 ? (
-          <div className="rounded-xl border border-border/70 bg-card/60 p-4">
+          <div className="rounded-xl border border-border bg-card/60 p-4">
             <div className="mb-2 text-xs font-semibold">Spend by Model</div>
             <div className="space-y-1.5 text-xs">
               {modelRows.map((m, idx) => (
@@ -2018,7 +2018,7 @@ export function CapyUsageTab(props: {
                   <span className="font-medium">
                     {m.label || m.model}
                     {m.unbilled ? (
-                      <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-0.2 text-[10px] text-sky-500">
+                      <span className="ml-2 rounded bg-sky-500/15 px-1.5 py-0.2 text-2xs text-sky-500">
                         subscription/BYOK
                       </span>
                     ) : null}

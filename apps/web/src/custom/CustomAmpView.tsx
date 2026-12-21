@@ -104,6 +104,7 @@ import {
 import { matchesTimeWindow } from "./filterUtils";
 import { MultiSelectDropdown, type MultiSelectOption } from "./MultiSelectDropdown";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { isSummitPopoverOpen } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 type ThreadGroupMode = "tree" | "recent" | "repo";
@@ -176,7 +177,7 @@ function stateBadgeStyle(state: AmpAgentStateKind | undefined): {
       return {
         label: "Idle",
         dot: "bg-muted-foreground/45",
-        pill: "border-border/70 bg-muted/40 text-muted-foreground",
+        pill: "border-border bg-muted/40 text-muted-foreground",
       };
   }
 }
@@ -215,7 +216,7 @@ const ToolCallCard = memo(function ToolCallCard({
         "my-1.5 overflow-hidden rounded-lg border text-xs transition-colors",
         isError
           ? "border-rose-500/35 bg-rose-500/[0.05]"
-          : "border-border/70 bg-muted/25",
+          : "border-border bg-muted/25",
       )}
     >
       <button
@@ -233,11 +234,11 @@ const ToolCallCard = memo(function ToolCallCard({
         ) : (
           <WrenchIcon className="size-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
         )}
-        <span className="shrink-0 font-mono text-[11.5px] font-semibold text-foreground">
+        <span className="shrink-0 font-mono text-xs font-semibold text-foreground">
           {block.name}
         </span>
         {block.summary ? (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
             {block.summary}
           </span>
         ) : (
@@ -245,12 +246,12 @@ const ToolCallCard = memo(function ToolCallCard({
         )}
         <span
           className={cn(
-            "shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[9.5px] font-medium",
+            "shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-3xs font-medium",
             isError
               ? "border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-300"
               : result
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                : "border-border/60 bg-background/60 text-muted-foreground",
+                : "border-border bg-background/60 text-muted-foreground",
           )}
         >
           {statusLabel}
@@ -258,13 +259,13 @@ const ToolCallCard = memo(function ToolCallCard({
       </button>
 
       {expanded ? (
-        <div className="space-y-2 border-t border-border/60 bg-background/60 p-2.5 font-mono text-[11px]">
+        <div className="space-y-2 border-t border-border bg-background/60 p-2.5 font-mono text-xs">
           {block.input !== undefined ? (
             <div>
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 text-2xs font-medium text-muted-foreground">
                 Input
               </div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/50 bg-muted/40 p-2 text-foreground/90">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2 text-foreground/90">
                 {typeof block.input === "string" ? block.input : formatJsonSafe(block.input)}
               </pre>
             </div>
@@ -273,7 +274,7 @@ const ToolCallCard = memo(function ToolCallCard({
             <div>
               <div
                 className={cn(
-                  "mb-1 text-[10px] font-semibold uppercase tracking-wider",
+                  "mb-1 text-2xs font-medium",
                   isError ? "text-rose-500" : "text-muted-foreground",
                 )}
               >
@@ -284,7 +285,7 @@ const ToolCallCard = memo(function ToolCallCard({
                   "max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border p-2",
                   isError
                     ? "border-rose-500/35 bg-rose-500/[0.06] text-rose-700 dark:text-rose-200"
-                    : "border-border/50 bg-muted/40 text-foreground/90",
+                    : "border-border bg-muted/40 text-foreground/90",
                 )}
               >
                 {result.output || "(empty output)"}
@@ -323,18 +324,18 @@ const ThinkingCard = memo(function ThinkingCard({
           {block.redacted ? "Redacted thinking" : "Thinking"}
         </span>
         {!expanded && preview ? (
-          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             {preview}
           </span>
         ) : (
           <span className="flex-1" />
         )}
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+        <span className="shrink-0 font-mono text-2xs text-muted-foreground">
           {charCount > 0 ? `${charCount.toLocaleString()} chars` : ""}
         </span>
       </button>
       {expanded ? (
-        <div className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-violet-500/20 bg-background/50 p-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
+        <div className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-violet-500/20 bg-background/50 p-2.5 text-xs leading-relaxed text-muted-foreground">
           {block.text || "(empty)"}
         </div>
       ) : null}
@@ -354,7 +355,7 @@ const UnpairedToolResultCard = memo(function UnpairedToolResultCard({
         "my-1.5 overflow-hidden rounded-lg border text-xs",
         block.isError
           ? "border-rose-500/35 bg-rose-500/[0.05]"
-          : "border-border/70 bg-muted/25",
+          : "border-border bg-muted/25",
       )}
     >
       <button
@@ -368,15 +369,15 @@ const UnpairedToolResultCard = memo(function UnpairedToolResultCard({
           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
         <Code2Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="font-mono text-[11px] font-medium text-foreground">
+        <span className="font-mono text-xs font-medium text-foreground">
           Tool result{block.toolUseId ? ` (${block.toolUseId.slice(0, 12)})` : ""}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
           {block.output.replace(/\s+/g, " ").slice(0, 100)}
         </span>
       </button>
       {expanded ? (
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border/60 bg-background/60 p-2.5 font-mono text-[11px]">
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-border bg-background/60 p-2.5 font-mono text-xs">
           {block.output || "(empty)"}
         </pre>
       ) : null}
@@ -417,13 +418,13 @@ const MessageBubble = memo(function MessageBubble({
         isUser
           ? message.isHumanUser
             ? "border-amber-500/30 bg-amber-500/[0.06]"
-            : "border-border/70 bg-muted/35"
+            : "border-border bg-muted/35"
           : isAssistant
             ? "border-border/75 bg-card/85"
-            : "border-border/60 bg-muted/20",
+            : "border-border bg-muted/20",
       )}
     >
-      <div className="mb-1.5 flex items-center gap-2 text-[11px]">
+      <div className="mb-1.5 flex items-center gap-2 text-xs">
         <span
           className={cn(
             "inline-flex items-center gap-1.5 font-semibold",
@@ -453,14 +454,14 @@ const MessageBubble = memo(function MessageBubble({
         </span>
 
         {message.model ? (
-          <span className="rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+          <span className="rounded-md border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
             {message.model}
           </span>
         ) : null}
 
         {message.createdAt ? (
           <span
-            className="text-[10.5px] text-muted-foreground"
+            className="text-2xs text-muted-foreground"
             title={new Date(message.createdAt).toLocaleString()}
           >
             {formatAmpRelativeTime(message.createdAt)}
@@ -473,7 +474,7 @@ const MessageBubble = memo(function MessageBubble({
           type="button"
           onClick={() => setShowRaw((v) => !v)}
           className={cn(
-            "rounded px-1.5 py-0.5 font-mono text-[10px] transition-opacity",
+            "rounded px-1.5 py-0.5 font-mono text-2xs transition-opacity",
             showRaw
               ? "bg-foreground/12 text-foreground opacity-100"
               : "text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground group-hover:opacity-100",
@@ -485,11 +486,11 @@ const MessageBubble = memo(function MessageBubble({
       </div>
 
       {showRaw ? (
-        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-muted/40 p-2.5 font-mono text-[11px] text-foreground/90">
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs text-foreground/90">
           {formatJsonSafe(message.raw)}
         </pre>
       ) : (
-        <div className="space-y-2 text-[13px] leading-relaxed">
+        <div className="space-y-2 text-sm leading-relaxed">
           {visibleBlocks.map((block, idx) => {
             if (block.kind === "text") {
               return (
@@ -516,7 +517,7 @@ const MessageBubble = memo(function MessageBubble({
               return (
                 <div
                   key={idx}
-                  className="inline-flex flex-col gap-1 rounded-lg border border-border/70 bg-muted/30 p-2"
+                  className="inline-flex flex-col gap-1 rounded-lg border border-border bg-muted/30 p-2"
                 >
                   {src ? (
                     <img
@@ -530,7 +531,7 @@ const MessageBubble = memo(function MessageBubble({
                       href={block.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                     >
                       <PaperclipIcon className="size-3" />
                       {block.filename ?? block.url}
@@ -542,12 +543,12 @@ const MessageBubble = memo(function MessageBubble({
             return (
               <details
                 key={idx}
-                className="rounded-lg border border-border/60 bg-muted/25 px-2.5 py-1.5 text-[11px]"
+                className="rounded-lg border border-border bg-muted/25 px-2.5 py-1.5 text-xs"
               >
                 <summary className="cursor-pointer font-mono text-muted-foreground">
                   Block: {block.blockType}
                 </summary>
-                <pre className="mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[10.5px]">
+                <pre className="mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs">
                   {formatJsonSafe(block.raw)}
                 </pre>
               </details>
@@ -618,7 +619,7 @@ function ThreadListRow({
           "group flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-2 py-2 text-left transition-colors",
           selected
             ? "border-orange-500/45 bg-orange-500/[0.11] text-foreground shadow-xs"
-            : "border-transparent hover:border-border/70 hover:bg-accent/60 text-foreground/90",
+            : "border-transparent hover:border-border hover:bg-accent/60 text-foreground/90",
         )}
       >
         <div className="flex items-start gap-1.5">
@@ -665,7 +666,7 @@ function ThreadListRow({
                   title={`Agent: ${badge.label}`}
                 />
               ) : null}
-              <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-snug">
+              <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium leading-snug">
                 {thread.title?.trim() || thread.id}
               </span>
               {thread.pinned ? (
@@ -678,22 +679,22 @@ function ThreadListRow({
                 />
               ) : null}
               <span
-                className="shrink-0 font-mono text-[10px] text-muted-foreground"
+                className="shrink-0 font-mono text-2xs text-muted-foreground"
                 title={displayTs ? new Date(displayTs).toLocaleString() : undefined}
               >
                 {formatAmpRelativeTime(displayTs)}
               </span>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">
               {isSubThread && depth === 0 ? (
-                <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/12 px-1 py-0.5 font-mono text-[9.5px] text-violet-600 dark:text-violet-300">
+                <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/12 px-1 py-0.5 font-mono text-3xs text-violet-600 dark:text-violet-300">
                   Sub
                 </span>
               ) : null}
               {acpLink ? (
                 <span
-                  className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-full border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.2 font-medium text-[9.5px] text-sky-700 dark:text-sky-300"
+                  className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-full border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.2 font-medium text-3xs text-sky-700 dark:text-sky-300"
                   title={`Linked to T3 ACP thread in ${acpLink.groupName ? `${acpLink.groupName} · ` : ""}${acpLink.projectName}`}
                 >
                   <LayersIcon className="size-2.5 shrink-0" />
@@ -703,19 +704,19 @@ function ThreadListRow({
                 </span>
               ) : null}
               {primaryRepo ? (
-                <span className="inline-flex max-w-[155px] items-center gap-1 truncate rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px]">
+                <span className="inline-flex max-w-[155px] items-center gap-1 truncate rounded bg-muted/70 px-1.5 py-0.5 font-mono text-2xs">
                   <FolderGit2Icon className="size-2.5 shrink-0" />
                   <span className="truncate">{primaryRepo}</span>
                 </span>
               ) : null}
               {thread.hostname ? (
-                <span className="inline-flex items-center gap-0.5 truncate font-mono text-[10px] opacity-80">
+                <span className="inline-flex items-center gap-0.5 truncate font-mono text-2xs opacity-80">
                   <MonitorIcon className="size-2.5 shrink-0" />
                   {thread.hostname}
                 </span>
               ) : null}
               {typeof thread.stats?.messageCount === "number" ? (
-                <span className="inline-flex items-center gap-0.5 font-mono text-[10px]">
+                <span className="inline-flex items-center gap-0.5 font-mono text-2xs">
                   <MessageSquareIcon className="size-2.5" />
                   {thread.stats.messageCount}
                 </span>
@@ -729,7 +730,7 @@ function ThreadListRow({
                     onToggleExpand?.();
                   }}
                   className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] transition-colors",
+                    "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-3xs transition-colors",
                     expanded
                       ? "bg-violet-500/25 text-violet-700 dark:text-violet-200"
                       : "bg-violet-500/15 text-violet-600 hover:bg-violet-500/25 dark:text-violet-300",
@@ -747,7 +748,7 @@ function ThreadListRow({
                 {thread.labels.slice(0, 4).map((lbl) => (
                   <span
                     key={lbl}
-                    className="rounded-full border border-border/60 bg-background/70 px-1.5 py-0.2 text-[9.5px] text-muted-foreground"
+                    className="rounded-full border border-border bg-background/70 px-1.5 py-0.2 text-3xs text-muted-foreground"
                   >
                     #{lbl}
                   </span>
@@ -822,13 +823,13 @@ function AmpSettingsPanel({
   return (
     <div
       className={cn(
-        "w-full max-w-lg rounded-2xl border border-border/80 bg-card p-5 shadow-xl",
+        "w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl",
         !isModal && "mx-auto my-auto",
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-xl border border-orange-500/35 bg-orange-500/15 text-orange-500">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-orange-500/35 bg-orange-500/15 text-orange-500">
             <ZapIcon className="size-4.5" />
           </div>
           <div>
@@ -853,7 +854,7 @@ function AmpSettingsPanel({
       </div>
 
       <div className="mt-4 space-y-3 text-xs">
-        <div className="rounded-lg border border-border/70 bg-muted/35 p-3 text-[11.5px] leading-relaxed text-muted-foreground">
+        <div className="rounded-lg border border-border bg-muted/35 p-3 text-xs leading-relaxed text-muted-foreground">
           Create a Personal Access Token in{" "}
           <a
             href={`${normalizeAmpBaseUrl(baseUrl)}/settings/access-tokens`}
@@ -873,7 +874,7 @@ function AmpSettingsPanel({
             ].map((sc) => (
               <code
                 key={sc}
-                className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground"
+                className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-2xs text-foreground"
               >
                 {sc}
               </code>
@@ -900,7 +901,7 @@ function AmpSettingsPanel({
               placeholder="amp_pat_... or Bearer token"
               autoComplete="off"
               spellCheck={false}
-              className="w-full rounded-lg border border-border/80 bg-background py-2 pr-9 pl-8 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-orange-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-border bg-background py-2 pr-9 pl-8 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-orange-500/60 focus:outline-none"
             />
             <button
               type="button"
@@ -911,7 +912,7 @@ function AmpSettingsPanel({
               {showToken ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
             </button>
           </div>
-          <p className="mt-1 text-[10.5px] text-muted-foreground">
+          <p className="mt-1 text-2xs text-muted-foreground">
             Stored only in this device&apos;s browser storage — never written to `:3774` workspace sync.
           </p>
         </div>
@@ -925,12 +926,12 @@ function AmpSettingsPanel({
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder={AMP_DEFAULT_BASE_URL}
-            className="w-full rounded-lg border border-border/80 bg-background px-2.5 py-1.5 font-mono text-xs text-foreground focus:border-orange-500/60 focus:outline-none"
+            className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground focus:border-orange-500/60 focus:outline-none"
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-muted/20 p-2.5">
-          <label className="flex items-center gap-2 text-[11.5px] font-medium text-foreground">
+        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-muted/20 p-2.5">
+          <label className="flex items-center gap-2 text-xs font-medium text-foreground">
             <input
               type="checkbox"
               checked={autoPoll}
@@ -939,7 +940,7 @@ function AmpSettingsPanel({
             />
             Auto-poll
           </label>
-          <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+          <label className="flex flex-col gap-0.5 text-2xs text-muted-foreground">
             Working (sec)
             <input
               type="number"
@@ -947,10 +948,10 @@ function AmpSettingsPanel({
               max={60}
               value={pollWorkingSec}
               onChange={(e) => setPollWorkingSec(Number(e.target.value) || 4)}
-              className="rounded border border-border/70 bg-background px-2 py-1 font-mono text-xs text-foreground"
+              className="rounded border border-border bg-background px-2 py-1 font-mono text-xs text-foreground"
             />
           </label>
-          <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
+          <label className="flex flex-col gap-0.5 text-2xs text-muted-foreground">
             Idle list (sec)
             <input
               type="number"
@@ -958,18 +959,18 @@ function AmpSettingsPanel({
               max={300}
               value={pollIdleSec}
               onChange={(e) => setPollIdleSec(Number(e.target.value) || 30)}
-              className="rounded border border-border/70 bg-background px-2 py-1 font-mono text-xs text-foreground"
+              className="rounded border border-border bg-background px-2 py-1 font-mono text-xs text-foreground"
             />
           </label>
         </div>
 
         {verified ? (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.07] p-2.5 text-[11px]">
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.07] p-2.5 text-xs">
             <div className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
               <CheckCircle2Icon className="size-3.5" />
               Verified {verified.type.toUpperCase()} actor · <code className="font-mono">{verified.id}</code>
             </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10.5px]">
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-2xs">
               <span className={caps.canReadMeta ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}>
                 {caps.canReadMeta ? "✓" : "✕"} List/Metadata
               </span>
@@ -984,7 +985,7 @@ function AmpSettingsPanel({
         ) : null}
 
         {error ? (
-          <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2.5 text-[11.5px] text-rose-600 dark:text-rose-300">
+          <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2.5 text-xs text-rose-600 dark:text-rose-300">
             <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
             <span className="break-words">{error}</span>
           </div>
@@ -1014,7 +1015,7 @@ function AmpSettingsPanel({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-border/80 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 Cancel
               </button>
@@ -1023,7 +1024,7 @@ function AmpSettingsPanel({
               type="button"
               disabled={testing}
               onClick={() => void handleTestAndSave()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {testing ? <Loader2Icon className="size-3.5 animate-spin" /> : <ZapIcon className="size-3.5" />}
               {testing ? "Verifying…" : "Test & Connect"}
@@ -1122,7 +1123,7 @@ function NewAmpThreadModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl border border-border/80 bg-card p-5 shadow-2xl"
+        className="w-full max-w-xl rounded-2xl border border-border bg-card p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -1142,7 +1143,7 @@ function NewAmpThreadModal({
         <div className="mt-3 space-y-3 text-xs">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Project (optional — omit for projectless orb)
               </label>
               <input
@@ -1150,11 +1151,11 @@ function NewAmpThreadModal({
                 value={project}
                 onChange={(e) => setProject(e.target.value)}
                 placeholder="@workspace/project or UUID"
-                className="w-full rounded-lg border border-border/80 bg-background px-2.5 py-1.5 font-mono text-xs focus:border-orange-500/60 focus:outline-none"
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs focus:border-orange-500/60 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Title (optional)
               </label>
               <input
@@ -1162,13 +1163,13 @@ function NewAmpThreadModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Fix CI failure on main"
-                className="w-full rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-xs focus:border-orange-500/60 focus:outline-none"
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs focus:border-orange-500/60 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">
               First message
             </label>
             <textarea
@@ -1183,13 +1184,13 @@ function NewAmpThreadModal({
               }}
               placeholder="Describe what you want Amp to investigate or build…"
               autoFocus
-              className="w-full resize-y rounded-lg border border-border/80 bg-background p-2.5 text-xs leading-relaxed text-foreground focus:border-orange-500/60 focus:outline-none"
+              className="w-full resize-y rounded-lg border border-border bg-background p-2.5 text-xs leading-relaxed text-foreground focus:border-orange-500/60 focus:outline-none"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-1 text-[11px] text-foreground hover:bg-accent">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs text-foreground hover:bg-accent">
                 {uploading ? (
                   <Loader2Icon className="size-3 animate-spin" />
                 ) : (
@@ -1210,7 +1211,7 @@ function NewAmpThreadModal({
               <button
                 type="button"
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 {showAdvanced ? (
                   <ChevronDownIcon className="size-3" />
@@ -1220,7 +1221,7 @@ function NewAmpThreadModal({
                 Model / Mode / Options
               </button>
             </div>
-            <span className="text-[10.5px] text-muted-foreground">Ctrl/⌘+Enter to launch</span>
+            <span className="text-2xs text-muted-foreground">Ctrl/⌘+Enter to launch</span>
           </div>
 
           {attachments.length > 0 ? (
@@ -1228,7 +1229,7 @@ function NewAmpThreadModal({
               {attachments.map((att, i) => (
                 <span
                   key={`${att.url}-${i}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[10.5px]"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-2xs"
                 >
                   <PaperclipIcon className="size-2.5" />
                   {att.filename ?? "attachment"}
@@ -1245,33 +1246,33 @@ function NewAmpThreadModal({
           ) : null}
 
           {showAdvanced ? (
-            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border/60 bg-muted/20 p-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-3">
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Model</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Model</label>
                 <input
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="provider/model"
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 font-mono text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Agent Mode</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Agent Mode</label>
                 <input
                   type="text"
                   value={agentMode}
                   onChange={(e) => setAgentMode(e.target.value)}
                   placeholder="smart / rush / deep"
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 font-mono text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Effort</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Effort</label>
                 <select
                   value={reasoningEffort}
                   onChange={(e) => setReasoningEffort(e.target.value as AmpReasoningEffort | "")}
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                 >
                   <option value="">Default</option>
                   <option value="none">none</option>
@@ -1284,11 +1285,11 @@ function NewAmpThreadModal({
                 </select>
               </div>
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Speed</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Speed</label>
                 <select
                   value={speed}
                   onChange={(e) => setSpeed(e.target.value as AmpSpeed | "")}
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                 >
                   <option value="">Default</option>
                   <option value="standard">standard</option>
@@ -1297,11 +1298,11 @@ function NewAmpThreadModal({
                 </select>
               </div>
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Visibility</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Visibility</label>
                 <select
                   value={visibility}
                   onChange={(e) => setVisibility(e.target.value as AmpThreadVisibility | "")}
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                 >
                   <option value="">Default</option>
                   <option value="private">private</option>
@@ -1311,17 +1312,17 @@ function NewAmpThreadModal({
                 </select>
               </div>
               <div>
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">Space ID</label>
+                <label className="mb-0.5 block text-2xs text-muted-foreground">Space ID</label>
                 <input
                   type="text"
                   value={spaceID}
                   onChange={(e) => setSpaceID(e.target.value)}
                   placeholder="optional"
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 font-mono text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
                 />
               </div>
               <div className="col-span-2 sm:col-span-3">
-                <label className="mb-0.5 block text-[10.5px] text-muted-foreground">
+                <label className="mb-0.5 block text-2xs text-muted-foreground">
                   Labels (comma-separated)
                 </label>
                 <input
@@ -1329,14 +1330,14 @@ function NewAmpThreadModal({
                   value={labelsRaw}
                   onChange={(e) => setLabelsRaw(e.target.value)}
                   placeholder="ci-failure, triage"
-                  className="w-full rounded border border-border/70 bg-background px-2 py-1 text-[11px]"
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                 />
               </div>
             </div>
           ) : null}
 
           {error ? (
-            <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-[11.5px] text-rose-600 dark:text-rose-300">
+            <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-xs text-rose-600 dark:text-rose-300">
               <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
               <span className="break-words">{error}</span>
             </div>
@@ -1346,7 +1347,7 @@ function NewAmpThreadModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-border/80 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               Cancel
             </button>
@@ -1354,7 +1355,7 @@ function NewAmpThreadModal({
               type="button"
               disabled={submitting || uploading || !message.trim()}
               onClick={() => void handleSubmit()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2Icon className="size-3.5 animate-spin" />
@@ -1772,7 +1773,7 @@ export function CustomAmpView({
   // Escape key layering owned by CustomAmpView
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isSummitPopoverOpen()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (newThreadOpen) {
@@ -2187,12 +2188,12 @@ export function CustomAmpView({
   // Unconfigured onboarding view
   if (!config.token) {
     return (
-      <div className="flex h-full min-h-0 flex-1 flex-col bg-background">
-        <div className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+        <div className="flex items-center justify-between border-b border-border px-4 py-2.5 max-md:pl-13">
           <div className="flex items-center gap-2">
             <ZapIcon className="size-4 text-orange-500" />
             <span className="text-sm font-semibold">Amp Threads</span>
-            <span className="rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
               External API v2
             </span>
           </div>
@@ -2228,17 +2229,17 @@ export function CustomAmpView({
   const activeBadge = stateBadgeStyle(activeThread?.agentState?.state);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
       {/* Top Bar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-background/95 px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-background/95 px-3 py-2 max-md:pl-13">
         <div className="flex items-center gap-2">
           <span className="flex size-6 items-center justify-center rounded-lg border border-orange-500/35 bg-orange-500/15 text-orange-500">
             <ZapIcon className="size-3.5" />
           </span>
-          <span className="text-[13px] font-semibold tracking-tight">Amp Threads</span>
+          <span className="text-sm font-semibold tracking-tight">Amp Threads</span>
           {actor ? (
             <span
-              className="hidden rounded-full border border-border/70 bg-muted/45 px-2 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-flex"
+              className="hidden rounded-full border border-border bg-muted/45 px-2 py-0.5 font-mono text-2xs text-muted-foreground sm:inline-flex"
               title={`Actor ${actor.id} · Scopes: ${actor.scopes.join(", ")}`}
             >
               {actor.type === "m2m" ? "M2M" : "PAT"} · {actor.scopes.length} scopes
@@ -2247,7 +2248,7 @@ export function CustomAmpView({
         </div>
 
         {/* Live counts */}
-        <div className="hidden items-center gap-1.5 text-[10.5px] md:flex">
+        <div className="hidden items-center gap-1.5 text-2xs md:flex">
           {stats.working > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">
               <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -2274,7 +2275,7 @@ export function CustomAmpView({
             <button
               type="button"
               onClick={() => setNewThreadOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-xs hover:bg-orange-600"
+              className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
               title="Start a new Amp orb thread"
             >
               <PlusIcon className="size-3.5" />
@@ -2289,10 +2290,10 @@ export function CustomAmpView({
               setConfig(next);
             }}
             className={cn(
-              "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors",
               config.autoPoll
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                : "border-border/70 bg-background text-muted-foreground hover:bg-accent",
+                : "border-border bg-background text-muted-foreground hover:bg-accent",
             )}
             title={
               config.autoPoll
@@ -2310,7 +2311,7 @@ export function CustomAmpView({
               void fetchThreadList(config, actor);
               if (selectedThreadId) void loadThreadDetail(selectedThreadId);
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Refresh threads and active transcript"
           >
             <RefreshCwIcon className={cn("size-3.5", (loadingThreads || loadingDetail) && "animate-spin")} />
@@ -2319,7 +2320,7 @@ export function CustomAmpView({
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Amp API connection & polling settings"
           >
             <Settings2Icon className="size-3.5" />
@@ -2345,7 +2346,7 @@ export function CustomAmpView({
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="shrink-0 rounded-md border border-rose-500/40 px-2 py-0.5 text-[11px] font-medium hover:bg-rose-500/15"
+            className="shrink-0 rounded-md border border-rose-500/40 px-2 py-0.5 text-xs font-medium hover:bg-rose-500/15"
           >
             Fix token
           </button>
@@ -2362,7 +2363,7 @@ export function CustomAmpView({
           )}
         >
           {/* Search, Sort, Filters & Saved Lenses */}
-          <div className="space-y-2 border-b border-border/60 p-2.5">
+          <div className="space-y-2 border-b border-border p-2.5">
             <div className={cn("flex items-center gap-1.5", !mainSidebarOpen && "pl-16")}>
               <div className="relative flex flex-1 items-center">
                 <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
@@ -2394,7 +2395,7 @@ export function CustomAmpView({
                 type="button"
                 onClick={() => setFiltersOpen((v) => !v)}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors",
+                  "inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors",
                   filtersOpen || activeFilterCount > 0
                     ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
                     : "border-border/75 bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -2410,7 +2411,7 @@ export function CustomAmpView({
               <button
                 type="button"
                 onClick={() => handleOpenDirectThread(directOpenId)}
-                className="flex w-full items-center justify-between rounded-lg border border-orange-500/40 bg-orange-500/10 px-2.5 py-1.5 text-[11px] font-medium text-orange-700 hover:bg-orange-500/18 dark:text-orange-300"
+                className="flex w-full items-center justify-between rounded-lg border border-orange-500/40 bg-orange-500/10 px-2.5 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-500/18 dark:text-orange-300"
               >
                 <span className="truncate font-mono">Open {directOpenId}</span>
                 <ArrowUpRightIcon className="size-3.5 shrink-0" />
@@ -2434,10 +2435,10 @@ export function CustomAmpView({
                     type="button"
                     onClick={() => toggleFilterItem("statuses", st)}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                      "rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
                       active
                         ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
-                        : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                        : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
                     )}
                   >
                     {label}
@@ -2449,10 +2450,10 @@ export function CustomAmpView({
                 type="button"
                 onClick={() => setFilters((prev) => ({ ...prev, pinnedOnly: !prev.pinnedOnly }))}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  "rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
                   filters.pinnedOnly
                     ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
                 )}
               >
                 Pinned
@@ -2462,10 +2463,10 @@ export function CustomAmpView({
                 type="button"
                 onClick={() => setFilters((prev) => ({ ...prev, unreadOnly: !prev.unreadOnly }))}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  "rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
                   filters.unreadOnly
                     ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
-                    : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
                 )}
               >
                 Unread
@@ -2481,10 +2482,10 @@ export function CustomAmpView({
                     }))
                   }
                   className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                    "inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors",
                     filters.acpScope === "acp_only"
                       ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                      : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                      : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                   title="Show only Amp threads linked to T3 Code ACP sessions"
                 >
@@ -2497,7 +2498,7 @@ export function CustomAmpView({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="inline-flex items-center gap-0.5 rounded-full border border-border/60 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="inline-flex items-center gap-0.5 rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
                   title="Reset all filters"
                 >
                   <RotateCcwIcon className="size-2.5" />
@@ -2512,7 +2513,7 @@ export function CustomAmpView({
                 {savedLenses.map((lens) => (
                   <span
                     key={lens.id}
-                    className="inline-flex items-center rounded-full border border-border/70 bg-background/80 text-[10px]"
+                    className="inline-flex items-center rounded-full border border-border bg-background/80 text-2xs"
                   >
                     <button
                       type="button"
@@ -2537,7 +2538,7 @@ export function CustomAmpView({
 
             {/* Collapsible Canvas/Sidebar-style Filters Drawer */}
             {filtersOpen ? (
-              <div className="space-y-2 rounded-xl border border-border/70 bg-background/85 p-2 text-[11px]">
+              <div className="space-y-2 rounded-xl border border-border bg-background/85 p-2 text-xs">
                 <div className="grid grid-cols-2 gap-1.5">
                   <MultiSelectDropdown
                     placeholder="All repos"
@@ -2577,9 +2578,9 @@ export function CustomAmpView({
 
                 {/* Time Window (Last vs Older than + custom hrs…) */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <div className="flex items-center justify-between text-2xs text-muted-foreground">
                     <span className="font-medium">Activity window</span>
-                    <div className="inline-flex rounded border border-border/70 bg-muted/30 p-0.5">
+                    <div className="inline-flex rounded border border-border bg-muted/30 p-0.5">
                       {(
                         [
                           ["within", "Last"],
@@ -2591,7 +2592,7 @@ export function CustomAmpView({
                           type="button"
                           onClick={() => setFilters((prev) => ({ ...prev, timeDirection: dir }))}
                           className={cn(
-                            "rounded px-1.5 py-0.2 text-[9.5px] font-medium",
+                            "rounded px-1.5 py-0.2 text-3xs font-medium",
                             filters.timeDirection === dir
                               ? "bg-background text-foreground shadow-xs"
                               : "text-muted-foreground",
@@ -2609,10 +2610,10 @@ export function CustomAmpView({
                         type="button"
                         onClick={() => setFilters((prev) => ({ ...prev, timeWindow: tw }))}
                         className={cn(
-                          "rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                          "rounded border px-1.5 py-0.5 text-2xs font-medium",
                           filters.timeWindow === tw
                             ? "border-orange-500/50 bg-orange-500/15 text-orange-700 dark:text-orange-300"
-                            : "border-border/60 bg-background text-muted-foreground hover:text-foreground",
+                            : "border-border bg-background text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {tw === "all" ? "Any" : tw}
@@ -2631,18 +2632,18 @@ export function CustomAmpView({
                       placeholder="hrs…"
                       title="Custom duration: e.g. 3, 30m, 12h, 3d"
                       className={cn(
-                        "w-14 rounded border px-1.5 py-0.5 font-mono text-[10px] focus:outline-none",
+                        "w-14 rounded border px-1.5 py-0.5 font-mono text-2xs focus:outline-none",
                         filters.timeWindow === "custom"
                           ? "border-orange-500/60 bg-orange-500/10 text-foreground"
-                          : "border-border/70 bg-background text-foreground",
+                          : "border-border bg-background text-foreground",
                       )}
                     />
                   </div>
                 </div>
 
                 {/* ACP scope + hierarchy/sort toggles */}
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-1.5 text-[10px]">
-                  <div className="inline-flex rounded border border-border/70 bg-muted/30 p-0.5">
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-1.5 text-2xs">
+                  <div className="inline-flex rounded border border-border bg-muted/30 p-0.5">
                     {(
                       [
                         ["all", "All"],
@@ -2655,7 +2656,7 @@ export function CustomAmpView({
                         type="button"
                         onClick={() => setFilters((prev) => ({ ...prev, acpScope: sc }))}
                         className={cn(
-                          "rounded px-1.5 py-0.2 text-[9.5px] font-medium",
+                          "rounded px-1.5 py-0.2 text-3xs font-medium",
                           filters.acpScope === sc
                             ? "bg-background text-foreground shadow-xs"
                             : "text-muted-foreground",
@@ -2695,7 +2696,7 @@ export function CustomAmpView({
                 </div>
 
                 {/* Save lens row */}
-                <div className="flex items-center justify-between gap-1.5 border-t border-border/50 pt-1.5">
+                <div className="flex items-center justify-between gap-1.5 border-t border-border pt-1.5">
                   {savingLensName !== null ? (
                     <div className="flex flex-1 items-center gap-1">
                       <input
@@ -2710,12 +2711,12 @@ export function CustomAmpView({
                         }}
                         placeholder="Lens name…"
                         autoFocus
-                        className="min-w-0 flex-1 rounded border border-border/80 bg-background px-1.5 py-0.5 text-[10.5px] focus:border-orange-500/60 focus:outline-none"
+                        className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-2xs focus:border-orange-500/60 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleSaveLens}
-                        className="rounded bg-orange-500 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-orange-600"
+                        className="rounded bg-primary px-2 py-0.5 text-2xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                       >
                         Save
                       </button>
@@ -2724,7 +2725,7 @@ export function CustomAmpView({
                     <button
                       type="button"
                       onClick={() => setSavingLensName("")}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground hover:text-foreground"
+                      className="inline-flex items-center gap-1 text-2xs font-medium text-muted-foreground hover:text-foreground"
                     >
                       <BookmarkIcon className="size-3" />
                       Save as lens
@@ -2735,7 +2736,7 @@ export function CustomAmpView({
                     <button
                       type="button"
                       onClick={resetAllFilters}
-                      className="text-[10.5px] text-rose-500 hover:underline"
+                      className="text-2xs text-rose-500 hover:underline"
                     >
                       Clear all
                     </button>
@@ -2745,9 +2746,9 @@ export function CustomAmpView({
             ) : null}
 
             {/* Sort + Grouping + Expand/Collapse toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-2xs text-muted-foreground">
               <div className="flex items-center gap-1">
-                <span className="font-mono text-[10px]">
+                <span className="font-mono text-2xs">
                   {groupMode === "tree" ? `${treeNodes.length} roots` : `${filteredThreads.length} shown`}
                 </span>
                 {groupMode === "tree" && orphanSubThreadCount > 0 ? (
@@ -2760,10 +2761,10 @@ export function CustomAmpView({
                       }))
                     }
                     className={cn(
-                      "rounded-full border px-1.5 py-0.2 font-mono text-[9.5px] transition-colors",
+                      "rounded-full border px-1.5 py-0.2 font-mono text-3xs transition-colors",
                       !filters.hideOrphanSubThreads
                         ? "border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                        : "border-border/60 bg-background/60 text-muted-foreground hover:text-foreground",
+                        : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
                     )}
                     title={
                       filters.hideOrphanSubThreads
@@ -2778,7 +2779,7 @@ export function CustomAmpView({
 
               <div className="flex items-center gap-1">
                 {/* Sort dropdown */}
-                <label className="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-background px-1.5 py-0.5 text-[10px] text-foreground">
+                <label className="inline-flex items-center gap-0.5 rounded-md border border-border bg-background px-1.5 py-0.5 text-2xs text-foreground">
                   <ArrowUpDownIcon className="size-2.5 text-muted-foreground" />
                   <select
                     value={filters.sortBy}
@@ -2786,7 +2787,7 @@ export function CustomAmpView({
                       setFilters((prev) => ({ ...prev, sortBy: e.target.value as AmpSortMode }))
                     }
                     aria-label="Sort Amp threads"
-                    className="bg-transparent text-[10px] font-medium focus:outline-none"
+                    className="bg-transparent text-2xs font-medium focus:outline-none"
                   >
                     {(Object.entries(AMP_SORT_LABELS) as Array<[AmpSortMode, string]>).map(
                       ([k, lbl]) => (
@@ -2812,7 +2813,7 @@ export function CustomAmpView({
                         setExpandedParents(all);
                       }
                     }}
-                    className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="rounded-md border border-border bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                     title={
                       expandableParentIds.some((id) => expandedParents[id])
                         ? "Collapse all child threads"
@@ -2828,7 +2829,7 @@ export function CustomAmpView({
                 ) : null}
 
                 {/* View mode */}
-                <div className="inline-flex rounded-md border border-border/70 bg-background p-0.5">
+                <div className="inline-flex rounded-md border border-border bg-background p-0.5">
                   {(
                     [
                       ["tree", "Tree"],
@@ -2841,7 +2842,7 @@ export function CustomAmpView({
                       type="button"
                       onClick={() => setGroupMode(mode)}
                       className={cn(
-                        "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                        "rounded px-1.5 py-0.5 text-2xs font-medium transition-colors",
                         groupMode === mode
                           ? "bg-foreground/12 text-foreground"
                           : "text-muted-foreground hover:text-foreground",
@@ -2877,7 +2878,7 @@ export function CustomAmpView({
             ) : groupMode === "repo" ? (
               groupedByRepo.map(([repoLabel, items]) => (
                 <div key={repoLabel} className="mb-2">
-                  <div className="sticky top-0 z-10 flex items-center gap-1.5 border-y border-border/50 bg-background/90 px-3 py-1 font-mono text-[10.5px] font-semibold text-muted-foreground backdrop-blur-xs">
+                  <div className="sticky top-0 z-10 flex items-center gap-1.5 border-y border-border bg-background/90 px-3 py-1 font-mono text-2xs font-semibold text-muted-foreground backdrop-blur-xs">
                     <FolderGit2Icon className="size-3" />
                     <span className="truncate">{repoLabel}</span>
                     <span className="ml-auto opacity-70">{items.length}</span>
@@ -2957,7 +2958,7 @@ export function CustomAmpView({
                   <button
                     type="button"
                     onClick={() => setMobilePane("list")}
-                    className="mt-0.5 rounded-md border border-border/70 p-1 text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+                    className="mt-0.5 rounded-md border border-border p-1 text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
                     title="Back to thread list"
                   >
                     <ArrowLeftIcon className="size-3.5" />
@@ -2970,7 +2971,7 @@ export function CustomAmpView({
                       </h2>
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium",
                           activeBadge.pill,
                         )}
                       >
@@ -2984,25 +2985,25 @@ export function CustomAmpView({
                         {activeBadge.label}
                       </span>
                       {typeof threadUsage?.usage === "number" ? (
-                        <span className="rounded-full border border-border/70 bg-muted/45 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        <span className="rounded-full border border-border bg-muted/45 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
                           ${threadUsage.usage.toFixed(3)}
                         </span>
                       ) : null}
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
-                      <code className="font-mono text-[10.5px]">{selectedThreadId}</code>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                      <code className="font-mono text-2xs">{selectedThreadId}</code>
                       {activeThread?.repositories?.map((repo, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[10.5px]"
+                          className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 font-mono text-2xs"
                         >
                           <FolderGit2Icon className="size-3" />
                           {formatAmpRepoLabel(repo)}
                         </span>
                       ))}
                       {activeThread?.hostname ? (
-                        <span className="font-mono text-[10.5px]">{activeThread.hostname}</span>
+                        <span className="font-mono text-2xs">{activeThread.hostname}</span>
                       ) : null}
                       {activeThread?.stats?.messageCount !== undefined ? (
                         <span>{activeThread.stats.messageCount} msgs</span>
@@ -3026,7 +3027,7 @@ export function CustomAmpView({
                       );
                       if (!hasMetaPills) return null;
                       return (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-2xs">
                           {activeAcp ? (
                             <button
                               type="button"
@@ -3060,7 +3061,7 @@ export function CustomAmpView({
                                 key={subId}
                                 type="button"
                                 onClick={() => handleSelectThread(subId)}
-                                className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                                className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-2xs text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
                               >
                                 <GitBranchIcon className="size-2.5" />
                                 Sub: {subObj?.title?.slice(0, 26) ?? `${subId.slice(0, 12)}…`}
@@ -3070,7 +3071,7 @@ export function CustomAmpView({
                           {activeThread?.labels?.map((lbl) => (
                             <span
                               key={lbl}
-                              className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                              className="inline-flex items-center gap-0.5 rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-2xs text-muted-foreground"
                             >
                               <TagIcon className="size-2.5" />
                               {lbl}
@@ -3091,10 +3092,10 @@ export function CustomAmpView({
                         setShowTools(chatOnly);
                       }}
                       className={cn(
-                        "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                        "rounded-md border px-2 py-1 text-2xs font-medium transition-colors",
                         !showThinking && !showTools
                           ? "border-orange-500/45 bg-orange-500/15 text-orange-700 dark:text-orange-300"
-                          : "border-border/70 text-muted-foreground hover:bg-accent",
+                          : "border-border text-muted-foreground hover:bg-accent",
                       )}
                       title="Show only user & assistant conversation messages (hide tool calls & thinking)"
                     >
@@ -3104,10 +3105,10 @@ export function CustomAmpView({
                       type="button"
                       onClick={() => setShowThinking((v) => !v)}
                       className={cn(
-                        "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                        "rounded-md border px-2 py-1 text-2xs font-medium transition-colors",
                         showThinking
                           ? "border-violet-500/35 bg-violet-500/12 text-violet-700 dark:text-violet-300"
-                          : "border-border/70 text-muted-foreground hover:bg-accent",
+                          : "border-border text-muted-foreground hover:bg-accent",
                       )}
                       title="Toggle thinking blocks"
                     >
@@ -3117,10 +3118,10 @@ export function CustomAmpView({
                       type="button"
                       onClick={() => setShowTools((v) => !v)}
                       className={cn(
-                        "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                        "rounded-md border px-2 py-1 text-2xs font-medium transition-colors",
                         showTools
                           ? "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300"
-                          : "border-border/70 text-muted-foreground hover:bg-accent",
+                          : "border-border text-muted-foreground hover:bg-accent",
                       )}
                       title="Toggle tool call cards"
                     >
@@ -3130,10 +3131,10 @@ export function CustomAmpView({
                       type="button"
                       onClick={() => setShowRawThreadJson((v) => !v)}
                       className={cn(
-                        "rounded-md border px-2 py-1 font-mono text-[10.5px] transition-colors",
+                        "rounded-md border px-2 py-1 font-mono text-2xs transition-colors",
                         showRawThreadJson
                           ? "border-foreground/30 bg-foreground/12 text-foreground"
-                          : "border-border/70 text-muted-foreground hover:bg-accent",
+                          : "border-border text-muted-foreground hover:bg-accent",
                       )}
                       title="Inspect raw Amp API JSON"
                     >
@@ -3142,7 +3143,7 @@ export function CustomAmpView({
                     <button
                       type="button"
                       onClick={() => copyWithFeedback("id", selectedThreadId)}
-                      className="rounded-md border border-border/70 p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                       title="Copy Thread ID"
                     >
                       {copiedKey === "id" ? (
@@ -3160,7 +3161,7 @@ export function CustomAmpView({
                           exportAmpThreadAsMarkdown(activeThread, normalizedMessages, config.baseUrl),
                         );
                       }}
-                      className="rounded-md border border-border/70 px-2 py-1 text-[10.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="rounded-md border border-border px-2 py-1 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
                       title="Copy full transcript as Markdown"
                     >
                       {copiedKey === "md" ? "Copied!" : "Copy MD"}
@@ -3169,7 +3170,7 @@ export function CustomAmpView({
                       href={ampThreadWebUrl(config.baseUrl, selectedThreadId)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/10 px-2 py-1 text-[10.5px] font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300"
+                      className="inline-flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/10 px-2 py-1 text-2xs font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300"
                       title="Open thread in Amp web app"
                     >
                       Amp
@@ -3196,7 +3197,7 @@ export function CustomAmpView({
                       <div className="font-medium">Could not load thread contents</div>
                       <div className="mt-0.5 break-words opacity-90">{detailError}</div>
                       {!caps.canReadContents ? (
-                        <div className="mt-1 text-[11px]">
+                        <div className="mt-1 text-xs">
                           Your token is missing <code>amp.api:threads.contents:read</code>.
                         </div>
                       ) : null}
@@ -3205,7 +3206,7 @@ export function CustomAmpView({
                 ) : null}
 
                 {showRawThreadJson ? (
-                  <pre className="mx-auto max-w-4xl overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border/75 bg-muted/35 p-3 font-mono text-[11px]">
+                  <pre className="mx-auto max-w-4xl overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border/75 bg-muted/35 p-3 font-mono text-xs">
                     {formatJsonSafe({ metadata: activeThread, messages: rawMessages })}
                   </pre>
                 ) : loadingDetail && normalizedMessages.length === 0 ? (
@@ -3222,7 +3223,7 @@ export function CustomAmpView({
                 ) : (
                   <div className="mx-auto flex max-w-4xl flex-col gap-3">
                     {hiddenEarlierCount > 0 ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/35 px-3 py-2 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
                         <span>
                           Showing latest{" "}
                           <strong className="font-semibold text-foreground">
@@ -3240,14 +3241,14 @@ export function CustomAmpView({
                             onClick={() =>
                               setVisibleTurnLimit((n) => n + LOAD_EARLIER_STEP)
                             }
-                            className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+                            className="rounded-md border border-border bg-background px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-accent"
                           >
                             +{Math.min(LOAD_EARLIER_STEP, hiddenEarlierCount)} earlier
                           </button>
                           <button
                             type="button"
                             onClick={() => setVisibleTurnLimit(displayableMessages.length)}
-                            className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+                            className="rounded-md border border-border bg-background px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-accent"
                           >
                             Show all
                           </button>
@@ -3265,7 +3266,7 @@ export function CustomAmpView({
                     ))}
 
                     {streamingMessages ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/[0.06] px-3 py-2 text-[11px] text-sky-700 dark:text-sky-300">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/[0.06] px-3 py-2 text-xs text-sky-700 dark:text-sky-300">
                         <span className="flex items-center gap-2">
                           <Loader2Icon className="size-3.5 animate-spin shrink-0" />
                           Loading full transcript… {rawMessages.length.toLocaleString()}
@@ -3281,13 +3282,13 @@ export function CustomAmpView({
                             activeStreamAbortRef.current?.abort();
                             setStreamingMessages(false);
                           }}
-                          className="rounded-md border border-sky-500/40 bg-background/70 px-2 py-0.5 text-[10.5px] font-medium hover:bg-sky-500/15"
+                          className="rounded-md border border-sky-500/40 bg-background/70 px-2 py-0.5 text-2xs font-medium hover:bg-sky-500/15"
                         >
                           Pause
                         </button>
                       </div>
                     ) : messagesNextCursor ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                         <span>
                           Loaded {rawMessages.length.toLocaleString()} messages so far — more pages available.
                         </span>
@@ -3302,7 +3303,7 @@ export function CustomAmpView({
                               signal: ctrl.signal,
                             });
                           }}
-                          className="rounded-md border border-amber-500/50 bg-amber-500/20 px-2.5 py-0.5 text-[10.5px] font-semibold hover:bg-amber-500/30"
+                          className="rounded-md border border-amber-500/50 bg-amber-500/20 px-2.5 py-0.5 text-2xs font-semibold hover:bg-amber-500/30"
                         >
                           Continue loading
                         </button>
@@ -3329,7 +3330,7 @@ export function CustomAmpView({
                           href={ampThreadWebUrl(config.baseUrl, selectedThreadId)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold hover:bg-amber-500/30"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold hover:bg-amber-500/30"
                         >
                           Approve in Amp
                           <ArrowUpRightIcon className="size-3" />
@@ -3350,7 +3351,7 @@ export function CustomAmpView({
                       behavior: "smooth",
                     });
                   }}
-                  className="absolute right-6 bottom-28 z-20 inline-flex items-center gap-1 rounded-full border border-border/80 bg-card/95 px-2.5 py-1 text-[11px] font-medium text-foreground shadow-md hover:bg-accent"
+                  className="absolute right-6 bottom-28 z-20 inline-flex items-center gap-1 rounded-full border border-border bg-card/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-md hover:bg-accent"
                 >
                   <ArrowDownIcon className="size-3" />
                   Latest
@@ -3361,7 +3362,7 @@ export function CustomAmpView({
               <div className="shrink-0 border-t border-border/75 bg-card/70 px-4 py-2.5">
                 <div className="mx-auto max-w-4xl space-y-2">
                   {replyError ? (
-                    <div className="flex items-start justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-300">
+                    <div className="flex items-start justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-700 dark:text-rose-300">
                       <span className="break-words">{replyError}</span>
                       <a
                         href={ampThreadWebUrl(config.baseUrl, selectedThreadId)}
@@ -3379,7 +3380,7 @@ export function CustomAmpView({
                       {replyAttachments.map((att, idx) => (
                         <span
                           key={`${att.url}-${idx}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[10.5px]"
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-2xs"
                         >
                           <PaperclipIcon className="size-2.5" />
                           {att.filename ?? "attachment"}
@@ -3414,7 +3415,7 @@ export function CustomAmpView({
                             ? "Send a queued follow-up (or toggle Steer to interrupt mid-turn)… (Ctrl/⌘+Enter)"
                             : "Send a follow-up message to this Amp orb thread or Space… (Ctrl/⌘+Enter)"
                         }
-                        className="min-h-[46px] flex-1 resize-y rounded-xl border border-border/80 bg-background px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:border-orange-500/60 focus:outline-none"
+                        className="min-h-[46px] flex-1 resize-y rounded-xl border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:border-orange-500/60 focus:outline-none"
                       />
 
                       <div className="flex flex-col items-end gap-1.5">
@@ -3443,7 +3444,7 @@ export function CustomAmpView({
                             type="button"
                             onClick={() => setReplySteer((v) => !v)}
                             className={cn(
-                              "rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                              "rounded-lg border px-2 py-1 text-2xs font-medium transition-colors",
                               replySteer
                                 ? "border-amber-500/50 bg-amber-500/18 text-amber-700 dark:text-amber-300"
                                 : "border-border/75 bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -3457,7 +3458,7 @@ export function CustomAmpView({
                             type="button"
                             disabled={sendingReply || uploadingReplyFile || !replyText.trim()}
                             onClick={() => void handleSendReply()}
-                            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 disabled:opacity-50"
                           >
                             {sendingReply ? (
                               <Loader2Icon className="size-3.5 animate-spin" />
@@ -3470,7 +3471,7 @@ export function CustomAmpView({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                       <span>
                         Read-only token ({actor?.type === "m2m" ? "M2M clients cannot post messages" : "add amp.api:threads:write scope to reply or start threads"}).
                       </span>

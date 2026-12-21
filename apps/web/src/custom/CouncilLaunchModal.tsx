@@ -80,12 +80,12 @@ function SeatConfigRow({
         "rounded-lg border p-2.5 space-y-2",
         seat.role === "chairman"
           ? "border-violet-500/35 bg-violet-500/[0.05]"
-          : "border-border/70 bg-muted/20",
+          : "border-border bg-muted/20",
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-white"
           style={{ backgroundColor: seat.color }}
         >
           {seat.role === "chairman" ? (
@@ -100,10 +100,10 @@ function SeatConfigRow({
           value={seat.name}
           onChange={(e) => onChange({ ...seat, name: e.target.value })}
           placeholder="Seat name"
-          className="w-28 rounded border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground focus:border-primary focus:outline-none"
+          className="w-28 rounded border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
         />
 
-        <div className="flex items-center rounded border border-border/70 bg-background px-1.5 py-1 text-[11px] text-muted-foreground">
+        <div className="flex items-center rounded border border-border bg-background px-1.5 py-1 text-xs text-muted-foreground">
           <span>@</span>
           <input
             type="text"
@@ -112,13 +112,13 @@ function SeatConfigRow({
               onChange({ ...seat, handle: sanitizeSeatHandle(e.target.value, seat.handle) })
             }
             placeholder="handle"
-            className="w-18 bg-transparent text-[11px] text-foreground focus:outline-none"
+            className="w-18 bg-transparent text-xs text-foreground focus:outline-none"
           />
         </div>
 
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[10px] font-medium",
+            "rounded-full px-2 py-0.5 text-2xs font-medium",
             seat.role === "chairman"
               ? "bg-violet-500/20 text-violet-400"
               : "bg-sky-500/15 text-sky-400",
@@ -182,7 +182,7 @@ function SeatConfigRow({
         value={seat.persona ?? ""}
         onChange={(e) => onChange({ ...seat, persona: e.target.value || undefined })}
         placeholder="Optional advisor lens / focus (e.g., Systems & first-principles)"
-        className="w-full rounded border border-border/50 bg-background/70 px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none"
+        className="w-full rounded border border-border bg-background/70 px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none"
       />
     </div>
   );
@@ -541,14 +541,14 @@ export function CouncilLaunchModal() {
     >
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-400">
               <UsersIcon className="size-4" />
             </span>
             <div>
               <h2 className="text-sm font-semibold text-foreground">Launch Advisory Council</h2>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Unified group chat · Autonomous cross-critique (up to {maxCritiqueRounds} rounds) ·{" "}
                 {chairmanEnabled ? "Chairman evidence verdict" : "Advisors only"}
               </p>
@@ -569,7 +569,7 @@ export function CouncilLaunchModal() {
           {/* Machine, Project, Group */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <label className="space-y-1">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground">
+              <span className="flex items-center gap-1 text-2xs font-medium text-muted-foreground">
                 <MonitorIcon className="size-3" /> Machine
               </span>
               <select
@@ -586,7 +586,7 @@ export function CouncilLaunchModal() {
             </label>
 
             <label className="space-y-1">
-              <span className="block text-[10.5px] font-medium text-muted-foreground">Project</span>
+              <span className="block text-2xs font-medium text-muted-foreground">Project</span>
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
@@ -605,7 +605,7 @@ export function CouncilLaunchModal() {
             </label>
 
             <label className="space-y-1">
-              <span className="flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground">
+              <span className="flex items-center gap-1 text-2xs font-medium text-muted-foreground">
                 <LayersIcon className="size-3" /> Group (optional)
               </span>
               <select
@@ -642,17 +642,17 @@ export function CouncilLaunchModal() {
           </div>
 
           {/* Preset & Roster summary */}
-          <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2.5">
+          <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-foreground">Council Preset</span>
+                <span className="text-xs font-semibold text-foreground">Council Preset</span>
                 <select
                   value={selectedPresetId}
                   onChange={(e) => {
                     const found = councilPresets.find((p) => p.id === e.target.value);
                     if (found) applyPreset(found);
                   }}
-                  className="rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground focus:border-primary focus:outline-none"
+                  className="rounded border border-border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
                 >
                   {councilPresets.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -665,7 +665,7 @@ export function CouncilLaunchModal() {
                 type="button"
                 onClick={() => setRosterExpanded((v) => !v)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors",
                   rosterExpanded
                     ? "border-primary/50 bg-primary/15 text-primary"
                     : "border-border bg-background text-foreground hover:bg-accent",
@@ -683,7 +683,7 @@ export function CouncilLaunchModal() {
                 return (
                   <span
                     key={s.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/80 px-2.5 py-0.5 text-[11px]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/80 px-2.5 py-0.5 text-xs"
                   >
                     <span
                       className="size-2 rounded-full"
@@ -704,14 +704,14 @@ export function CouncilLaunchModal() {
 
             {/* Expandable Full Roster & Preset Editor */}
             {rosterExpanded ? (
-              <div className="space-y-2.5 border-t border-border/60 pt-2.5">
-                <div className="flex flex-wrap items-center gap-3 text-[11px]">
+              <div className="space-y-2.5 border-t border-border pt-2.5">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <label className="flex items-center gap-1.5">
                     <span className="text-muted-foreground">Max Critique Rounds:</span>
                     <select
                       value={maxCritiqueRounds}
                       onChange={(e) => setMaxCritiqueRounds(Number(e.target.value))}
-                      className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]"
+                      className="rounded border border-border bg-background px-1.5 py-0.5 text-xs"
                     >
                       <option value={0}>0 (Opening only)</option>
                       <option value={1}>1 round</option>
@@ -760,7 +760,7 @@ export function CouncilLaunchModal() {
                     <button
                       type="button"
                       onClick={handleAddAdvisor}
-                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
+                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-xs font-medium hover:bg-accent"
                     >
                       <PlusIcon className="size-3" /> Add Advisor
                     </button>
@@ -794,7 +794,7 @@ export function CouncilLaunchModal() {
                   <button
                     type="button"
                     onClick={() => setChartersExpanded((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                   >
                     {chartersExpanded ? (
                       <ChevronDownIcon className="size-3.5" />
@@ -806,36 +806,36 @@ export function CouncilLaunchModal() {
                   {chartersExpanded ? (
                     <div className="mt-2 space-y-2">
                       <label className="block space-y-1">
-                        <span className="text-[10.5px] text-muted-foreground">
+                        <span className="text-2xs text-muted-foreground">
                           Preferred Sub-Agents & Cloud Sandboxes (shared with Advisors & Chairman)
                         </span>
                         <input
                           type="text"
                           value={preferredSubagents}
                           onChange={(e) => setPreferredSubagents(e.target.value)}
-                          className="w-full rounded border border-border bg-background px-2 py-1 text-[11px]"
+                          className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                         />
                       </label>
                       <label className="block space-y-1">
-                        <span className="text-[10.5px] text-muted-foreground">
+                        <span className="text-2xs text-muted-foreground">
                           Advisor Delegation Charter
                         </span>
                         <textarea
                           rows={3}
                           value={advisorCharter}
                           onChange={(e) => setAdvisorCharter(e.target.value)}
-                          className="w-full rounded border border-border bg-background px-2 py-1 text-[11px]"
+                          className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                         />
                       </label>
                       <label className="block space-y-1">
-                        <span className="text-[10.5px] text-muted-foreground">
+                        <span className="text-2xs text-muted-foreground">
                           Chairman Delegation & Verdict Charter
                         </span>
                         <textarea
                           rows={3}
                           value={chairmanCharter}
                           onChange={(e) => setChairmanCharter(e.target.value)}
-                          className="w-full rounded border border-border bg-background px-2 py-1 text-[11px]"
+                          className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
                         />
                       </label>
                     </div>
@@ -843,18 +843,18 @@ export function CouncilLaunchModal() {
                 </div>
 
                 {/* Preset save controls */}
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
                   <input
                     type="text"
                     value={presetNameInput}
                     onChange={(e) => setPresetNameInput(e.target.value)}
                     placeholder="Preset name"
-                    className="flex-1 min-w-36 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                    className="flex-1 min-w-36 rounded border border-border bg-background px-2 py-1 text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => handleSavePreset(false)}
-                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-accent"
                   >
                     <SaveIcon className="size-3" />
                     {presetSavedFlash ? "Saved!" : "Update Preset"}
@@ -862,7 +862,7 @@ export function CouncilLaunchModal() {
                   <button
                     type="button"
                     onClick={() => handleSavePreset(true)}
-                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] hover:bg-accent"
+                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-xs hover:bg-accent"
                   >
                     Save as New
                   </button>
@@ -874,7 +874,7 @@ export function CouncilLaunchModal() {
                         const fallback = councilPresets.find((p) => p.id !== selectedPresetId);
                         if (fallback) applyPreset(fallback);
                       }}
-                      className="rounded border border-destructive/30 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/10"
+                      className="rounded border border-destructive/30 px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
                     >
                       Delete
                     </button>
@@ -886,13 +886,13 @@ export function CouncilLaunchModal() {
 
           {/* Group Context Attachment */}
           {selectedGroupId ? (
-            <div className="rounded-lg border border-border/70 bg-muted/15 p-2.5 space-y-2">
+            <div className="rounded-lg border border-border bg-muted/15 p-2.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-foreground">
+                <span className="text-xs font-medium text-foreground">
                   Attach Group Context ({checkedContextKeys.size} threads)
                 </span>
                 {groupNotes[selectedGroupId]?.trim() ? (
-                  <label className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground cursor-pointer">
+                  <label className="inline-flex items-center gap-1 text-2xs text-muted-foreground cursor-pointer">
                     <input
                       type="checkbox"
                       checked={includeGroupNote}
@@ -903,7 +903,7 @@ export function CouncilLaunchModal() {
                 ) : null}
               </div>
               {groupCandidateThreads.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">No active threads in this group.</p>
+                <p className="text-xs text-muted-foreground">No active threads in this group.</p>
               ) : (
                 <div className="max-h-28 space-y-1 overflow-y-auto pr-1">
                   {groupCandidateThreads.map((t) => {
@@ -911,7 +911,7 @@ export function CouncilLaunchModal() {
                     return (
                       <label
                         key={t.key}
-                        className="flex items-center gap-2 rounded px-1.5 py-0.5 hover:bg-accent/50 cursor-pointer text-[11px]"
+                        className="flex items-center gap-2 rounded px-1.5 py-0.5 hover:bg-accent/50 cursor-pointer text-xs"
                       >
                         <input
                           type="checkbox"
@@ -926,7 +926,7 @@ export function CouncilLaunchModal() {
                           }
                         />
                         <span className="truncate flex-1 text-foreground">{t.title}</span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-2xs text-muted-foreground">
                           {t.status}
                         </span>
                       </label>
@@ -964,8 +964,8 @@ export function CouncilLaunchModal() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-border/70 px-4 py-2.5 bg-muted/20">
-          <span className="text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-border px-4 py-2.5 bg-muted/20">
+          <span className="text-xs text-muted-foreground">
             Advisors & Chairman run in <code className="font-mono">full-access</code> with delegation-only charter
           </span>
           <div className="flex items-center gap-2">
@@ -980,7 +980,7 @@ export function CouncilLaunchModal() {
               type="button"
               disabled={!canLaunch}
               onClick={handleLaunch}
-              className="inline-flex items-center gap-1.5 rounded-md bg-violet-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-45"
             >
               <SparklesIcon className="size-3.5" />
               Convene Council ({activeSeats.length})

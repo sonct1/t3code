@@ -22,9 +22,10 @@ import { expandGroupFilterIds } from "./filterUtils";
 import type { CustomGroup, CustomThreadItem } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+import { routeSegments } from "./threadRoute";
 
 function parseComposerTarget(pathname: string): ScopedThreadRef | DraftId | null {
-  const parts = pathname.split("/").filter(Boolean);
+  const parts = routeSegments(pathname);
   if (parts.length === 2 && parts[0] === "draft" && parts[1]) {
     return parts[1] as DraftId;
   }
@@ -212,8 +213,8 @@ export function GroupContextPickerModal() {
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <LayersIcon className="size-4 text-primary" />
-            <h2 className="text-[13.5px] font-semibold">Attach Group Context</h2>
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <h2 className="text-sm font-semibold">Attach Group Context</h2>
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
               Alt+G
             </kbd>
           </div>
@@ -228,7 +229,7 @@ export function GroupContextPickerModal() {
         </div>
 
         {/* Group pills */}
-        <div className="flex flex-wrap gap-1.5 border-b border-border/70 px-4 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2.5">
           {groups.length === 0 ? (
             <span className="text-xs text-muted-foreground">No groups created yet.</span>
           ) : (
@@ -240,7 +241,7 @@ export function GroupContextPickerModal() {
                   type="button"
                   onClick={() => setSelectedGroupId(g.id)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                     active
                       ? "border-primary/60 bg-primary/15 text-foreground"
                       : "border-border bg-secondary/50 text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -258,7 +259,7 @@ export function GroupContextPickerModal() {
         </div>
 
         {/* Options */}
-        <div className="flex flex-wrap items-center gap-4 border-b border-border/60 bg-secondary/30 px-4 py-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-4 border-b border-border bg-secondary/30 px-4 py-2 text-xs text-muted-foreground">
           <label className="inline-flex cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
@@ -301,7 +302,7 @@ export function GroupContextPickerModal() {
                 <label
                   key={t.key}
                   className={cn(
-                    "flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors",
+                    "flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[0.8125rem] transition-colors",
                     checked
                       ? "border-border bg-secondary/60 text-foreground"
                       : "border-transparent bg-transparent text-muted-foreground hover:bg-secondary/30",
@@ -316,12 +317,12 @@ export function GroupContextPickerModal() {
                     />
                     <span className="truncate font-medium">{t.title}</span>
                   </span>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
                     <span className="inline-flex items-center gap-0.5">
                       <MonitorIcon className="size-2.5 opacity-70" />
                       {t.environmentLabel}
                     </span>
-                    <span className="rounded bg-muted px-1 py-0.5 text-[9.5px]">{t.status}</span>
+                    <span className="rounded bg-muted px-1 py-0.5 text-3xs">{t.status}</span>
                   </span>
                 </label>
               );
@@ -335,7 +336,7 @@ export function GroupContextPickerModal() {
             type="button"
             disabled={!selectedGroup}
             onClick={() => void copyGroupRef()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[11.5px] font-medium text-foreground hover:bg-accent disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
             title="Copy group ID, notes, and thread references as Markdown"
           >
             {copied ? (
@@ -368,7 +369,7 @@ export function GroupContextPickerModal() {
                   groupNote: includeNote ? (groupNotes[selectedGroup.id] ?? null) : null,
                 });
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11.5px] font-medium text-sky-400 hover:bg-sky-500/25 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-xs font-medium text-sky-400 hover:bg-sky-500/25 disabled:opacity-50"
               title="Launch an Agent Swarm with this group and selected threads pre-attached"
             >
               <WorkflowIcon className="size-3.5" />
@@ -390,7 +391,7 @@ export function GroupContextPickerModal() {
                   groupNote: includeNote ? (groupNotes[selectedGroup.id] ?? null) : null,
                 });
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/15 px-2.5 py-1.5 text-[11.5px] font-medium text-violet-400 hover:bg-violet-500/25 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/15 px-2.5 py-1.5 text-xs font-medium text-violet-400 hover:bg-violet-500/25 disabled:opacity-50"
               title="Convene an Advisory Council with this group and selected threads pre-attached"
             >
               <UsersIcon className="size-3.5" />
@@ -401,7 +402,7 @@ export function GroupContextPickerModal() {
                 type="button"
                 disabled={selectedThreads.length === 0}
                 onClick={attachToComposer}
-                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
                 Attach {selectedThreads.length}{" "}
                 {selectedThreads.length === 1 ? "thread" : "threads"} to composer
@@ -411,7 +412,7 @@ export function GroupContextPickerModal() {
                 type="button"
                 disabled={!selectedGroup}
                 onClick={startNewThreadWithGroupContext}
-                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
                 <PlusIcon className="size-3.5" />
                 New thread in {selectedGroup?.name ?? "Group"} ({selectedThreads.length} ctx)

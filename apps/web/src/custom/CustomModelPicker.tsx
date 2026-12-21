@@ -167,7 +167,7 @@ const SESSION_MODE_ICONS: Partial<Record<string, LucideIcon>> = {
 
 const FOOTER_GROUP = "flex shrink-0 rounded-lg bg-foreground/[0.06] p-0.5";
 const FOOTER_SEGMENT =
-  "flex h-6 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-muted-foreground text-[11px] font-medium outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:bg-(--tone)/15 data-checked:text-foreground [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:-rotate-6 hover:[&_svg]:scale-110 data-checked:[&_svg]:text-(--tone)";
+  "flex h-6 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-muted-foreground text-xs font-medium outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:bg-(--tone)/15 data-checked:text-foreground [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:-rotate-6 hover:[&_svg]:scale-110 data-checked:[&_svg]:text-(--tone)";
 
 export function splitCustomControls(descriptors: ReadonlyArray<ProviderOptionDescriptor>) {
   const selects = descriptors.filter((d): d is SelectDescriptor => d.type === "select");
@@ -314,7 +314,7 @@ function ModelRowEffortBars(props: {
     >
       <span
         className={cn(
-          "whitespace-nowrap text-[10px] leading-4 transition-colors",
+          "whitespace-nowrap text-2xs leading-4 transition-colors",
           previewIndex === null ? "text-muted-foreground" : "font-medium text-foreground",
         )}
       >
@@ -418,7 +418,7 @@ function FooterAnchoredPopover(props: {
               data-custom-model-picker-subpopover="true"
               style={{ left: pos.left, bottom: pos.bottom }}
               className={cn(
-                "fixed z-[10020] rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-xl backdrop-blur-md",
+                "fixed z-[10020] rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-xl backdrop-blur-md",
                 props.widthClass ?? "w-64",
               )}
             >
@@ -480,7 +480,7 @@ function FooterOptionMenu(props: {
         </div>
       )}
     >
-      <div className="mb-1 px-1.5 text-[10.5px] font-medium text-muted-foreground">
+      <div className="mb-1 px-1.5 text-2xs font-medium text-muted-foreground">
         {descriptor.label}
       </div>
       <div className="flex flex-col gap-0.5">
@@ -504,13 +504,13 @@ function FooterOptionMenu(props: {
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{choice.label}</span>
                 {choice.description ? (
-                  <span className="line-clamp-2 block text-[10.5px] text-muted-foreground">
+                  <span className="line-clamp-2 block text-2xs text-muted-foreground">
                     {choice.description}
                   </span>
                 ) : null}
               </span>
               {choice.isDefault ? (
-                <span className="text-[10px] text-muted-foreground/70">Default</span>
+                <span className="text-2xs text-muted-foreground">Default</span>
               ) : null}
               {active ? <CheckIcon className="size-3.5 shrink-0 text-primary" /> : null}
             </button>
@@ -538,7 +538,7 @@ export function CustomPermissionsSliderSection(props: {
 
   return (
     <div className="grid gap-1.5 px-1 py-0.5" data-custom-permissions-slider="true">
-      <div className="text-[11px] font-medium text-muted-foreground">Permissions</div>
+      <div className="text-xs font-medium text-muted-foreground">Permissions</div>
       <CustomStepSlider
         label="Permissions"
         choices={choices}
@@ -558,7 +558,7 @@ export function CustomPermissionsSliderSection(props: {
               >
                 {choice.label}
               </span>
-              <span className="min-h-8 text-[11px] leading-4 text-muted-foreground">
+              <span className="min-h-8 text-xs leading-4 text-muted-foreground">
                 {opt?.disabledReason ?? opt?.description}
               </span>
             </div>
@@ -973,12 +973,12 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
     <div
       data-custom-model-picker-panel="true"
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-2xl backdrop-blur-md",
+        "flex max-h-[calc(100dvh-16px)] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl backdrop-blur-md",
         props.compact ? "h-[24rem] w-[24rem] max-w-[calc(100vw-16px)]" : "h-[28.5rem] w-[27rem] max-w-[calc(100vw-16px)]",
       )}
     >
       {/* Top Horizontal Provider Strip */}
-      <div className="flex shrink-0 items-center gap-0.5 border-b border-border/60 bg-muted/35 px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-0.5 border-b border-border bg-muted/35 px-2 py-1.5">
         <div
           onWheel={(e) => {
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -1066,8 +1066,8 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
       </div>
 
       {/* Search Row */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/50 bg-muted/20 px-3 py-1.5">
-        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground/75" />
+      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/20 px-3 py-1.5">
+        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={searchInputRef}
           type="text"
@@ -1094,7 +1094,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
 
       {/* Favorites Subagent Action Strip */}
       {selectedTab === "favorites" && query.length === 0 && displayedModels.length > 0 ? (
-        <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/50 bg-amber-500/[0.06] px-2.5 py-1 text-[10.5px]">
+        <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border bg-amber-500/[0.06] px-2.5 py-1 text-2xs">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             {checkedFavKeys.size > 0 ? (
               <>
@@ -1197,7 +1197,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
           groupedSections.map((section, sectionIdx) => (
             <div key={section.label ?? `sec-${sectionIdx}`} className={cn(sectionIdx > 0 && "mt-2")}>
               {section.label ? (
-                <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75">
+                <div className="px-2 pb-1 text-2xs font-medium text-muted-foreground">
                   {section.label}
                 </div>
               ) : null}
@@ -1283,7 +1283,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                               "flex size-3.5 shrink-0 items-center justify-center rounded border transition-colors",
                               isFavChecked
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border/80 bg-background/60 hover:border-primary/70",
+                                : "border-border bg-background/60 hover:border-primary/70",
                             )}
                           >
                             {isFavChecked ? <CheckIcon className="size-2.5" /> : null}
@@ -1294,7 +1294,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                               "flex size-3.5 shrink-0 items-center justify-center rounded border",
                               isSelected
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border/80 bg-background/60",
+                                : "border-border bg-background/60",
                             )}
                           >
                             {isSelected ? <CheckIcon className="size-2.5" /> : null}
@@ -1306,7 +1306,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                         )}
 
                         {selectedTab === "favorites" && favIndex ? (
-                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/80">
+                          <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                             #{favIndex}
                           </span>
                         ) : null}
@@ -1348,13 +1348,13 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                               setEditingAliasKey(null);
                             }}
                             placeholder="alias (e.g. coral-fast)"
-                            className="h-5 min-w-0 flex-1 rounded border border-primary/60 bg-background px-1.5 text-[11px] text-foreground focus:outline-none"
+                            className="h-5 min-w-0 flex-1 rounded border border-primary/60 bg-background px-1.5 text-xs text-foreground focus:outline-none"
                           />
                         ) : (
                           <>
                             <span className="min-w-0 truncate">{item.displayName}</span>
                             {favAlias ? (
-                              <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.25 font-mono text-[9.5px] text-amber-500">
+                              <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.25 font-mono text-3xs text-amber-500">
                                 @{favAlias}
                               </span>
                             ) : null}
@@ -1362,7 +1362,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                         )}
 
                         {item.model.badge === "new" ? (
-                          <span className="shrink-0 rounded bg-primary/15 px-1 py-0.25 text-[9.5px] font-semibold uppercase tracking-wide text-primary">
+                          <span className="shrink-0 rounded bg-primary/15 px-1 py-0.25 text-3xs font-medium text-primary">
                             New
                           </span>
                         ) : null}
@@ -1388,7 +1388,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                               setAliasDraft(favAlias ?? "");
                             }}
                             title={favAlias ? `Edit alias (@${favAlias})` : "Set short @alias"}
-                            className="flex size-5 items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 group-data-[highlighted=true]/row:opacity-100"
+                            className="flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 group-data-[highlighted=true]/row:opacity-100"
                           >
                             <TagIcon className="size-3" />
                           </button>
@@ -1407,7 +1407,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                               "flex size-5 items-center justify-center rounded transition-opacity",
                               isFav
                                 ? "text-amber-400 opacity-100"
-                                : "text-muted-foreground/60 opacity-0 hover:text-foreground group-hover/row:opacity-100 group-data-[highlighted=true]/row:opacity-100",
+                                : "text-muted-foreground opacity-0 hover:text-foreground group-hover/row:opacity-100 group-data-[highlighted=true]/row:opacity-100",
                             )}
                           >
                             <StarIcon className={cn("size-3", isFav && "fill-current")} />
@@ -1424,7 +1424,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
       </div>
 
       {/* Stacked Bottom Effort Slider Section */}
-      <div className="shrink-0 border-t border-border/70 bg-muted/35 px-3 pt-2.5 pb-3">
+      <div className="shrink-0 border-t border-border bg-muted/35 px-3 pt-2.5 pb-3">
         <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="flex min-w-0 items-center gap-1.5">
             {activeEntry ? (
@@ -1443,14 +1443,14 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
             </span>
           </div>
           {activeEffortLevels ? (
-            <span className="shrink-0 text-[10.5px] text-muted-foreground">
+            <span className="shrink-0 text-2xs text-muted-foreground">
               {activeEffortLevels.label}
             </span>
           ) : null}
         </div>
 
         {props.ultrathinkLocked ? (
-          <div className="mb-1.5 text-[11px] text-muted-foreground/85">
+          <div className="mb-1.5 text-xs text-muted-foreground/85">
             Effort is locked by <code className="font-mono">Ultrathink</code> in your prompt.
           </div>
         ) : null}
@@ -1475,13 +1475,13 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
             }}
           />
         ) : (
-          <div className="px-0.5 text-[11px] text-muted-foreground">No effort levels</div>
+          <div className="px-0.5 text-xs text-muted-foreground">No effort levels</div>
         )}
       </div>
 
       {/* Compact Wrapping Footer: Speed / Ultracode / All Extra Provider Options (Cloud Machine, Dock, Project, Captain, etc.) / Permissions */}
       {hasFooter ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-border/70 bg-muted/45 px-2.5 py-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-border bg-muted/45 px-2.5 py-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {/* Fast boolean toggle */}
             {activeControls.fastToggle ? (
@@ -1649,7 +1649,7 @@ export function CustomModelPickerPanel(props: CustomModelPickerPanelProps) {
                 type="button"
                 onClick={props.onSwitchToStock}
                 title="Switch back to stock T3 model picker (re-enable anytime via Alt+M)"
-                className="rounded-md px-1.5 py-1 text-[10px] text-muted-foreground/75 transition-colors hover:bg-foreground/10 hover:text-foreground"
+                className="rounded-md px-1.5 py-1 text-2xs text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
               >
                 Stock
               </button>
@@ -1769,7 +1769,10 @@ export function CustomModelPickerButton(props: {
     } else {
       setPopupStyle({
         left,
-        bottom: Math.max(8, window.innerHeight - rect.top + 6),
+        bottom: Math.max(
+          8,
+          Math.min(window.innerHeight - rect.top + 6, window.innerHeight - panelH - 8),
+        ),
       });
     }
   }, [open]);
@@ -1832,7 +1835,7 @@ export function CustomModelPickerButton(props: {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-background px-2 py-1 text-left text-[11px] text-foreground transition-colors hover:border-border hover:bg-accent/50 focus:border-primary focus:outline-none",
+          "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-background px-2 py-1 text-left text-xs text-foreground transition-colors hover:border-border hover:bg-accent/50 focus:border-primary focus:outline-none",
           open && "border-primary/60 bg-accent/60",
           props.className,
         )}
@@ -1856,7 +1859,7 @@ export function CustomModelPickerButton(props: {
               : props.model || props.placeholder || "Select model"}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
           {glyph && !glyph.special ? (
             <EffortGlyph count={glyph.count} filled={glyph.filled} size="xs" />
           ) : null}
@@ -2001,21 +2004,21 @@ export function AddFromFavoritesMenu(props: {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/[0.08] px-2 py-0.5 text-[11px] font-medium text-amber-500 transition-colors hover:bg-amber-500/15"
+        className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/[0.08] px-2 py-0.5 text-xs font-medium text-amber-500 transition-colors hover:bg-amber-500/15"
         title="Add from your starred T3 Code favorites"
       >
         <StarIcon className="size-3 fill-current" />
         <span>{props.buttonLabel ?? "From Favorites"}</span>
-        <span className="font-mono text-[10px] opacity-80">({resolvedFavorites.length})</span>
+        <span className="font-mono text-2xs opacity-80">({resolvedFavorites.length})</span>
       </button>
       {open && pos
         ? createPortal(
             <div
               ref={popupRef}
               style={pos}
-              className="fixed z-[220] w-80 max-h-80 overflow-y-auto rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-2xl backdrop-blur-md"
+              className="fixed z-[220] w-80 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-2xl backdrop-blur-md"
             >
-              <div className="mb-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                 Add from Favorites ({resolvedFavorites.length})
               </div>
               <div className="flex flex-col gap-0.5">
@@ -2037,7 +2040,7 @@ export function AddFromFavoritesMenu(props: {
                     }}
                     className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                   >
-                    <span className="w-5 shrink-0 font-mono text-[10px] text-muted-foreground">
+                    <span className="w-5 shrink-0 font-mono text-2xs text-muted-foreground">
                       #{fav.index}
                     </span>
                     {fav.entry ? (
@@ -2055,12 +2058,12 @@ export function AddFromFavoritesMenu(props: {
                       {fav.displayName}
                     </span>
                     {fav.alias ? (
-                      <span className="shrink-0 rounded bg-amber-500/15 px-1 font-mono text-[9.5px] text-amber-500">
+                      <span className="shrink-0 rounded bg-amber-500/15 px-1 font-mono text-3xs text-amber-500">
                         @{fav.alias}
                       </span>
                     ) : null}
                     {fav.effortHint ? (
-                      <span className="shrink-0 rounded bg-muted px-1 text-[9.5px] text-muted-foreground">
+                      <span className="shrink-0 rounded bg-muted px-1 text-3xs text-muted-foreground">
                         {fav.effortHint}
                       </span>
                     ) : null}

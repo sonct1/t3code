@@ -401,7 +401,7 @@ function severityPillClasses(severity: QuotaSeverity): string {
     case "overPace":
       return "border-amber-400/40 bg-amber-400/10 text-amber-400";
     default:
-      return "border-border/50 bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground";
+      return "border-border bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground";
   }
 }
 
@@ -427,7 +427,7 @@ export function CompactSubscriptionQuotas({
 }) {
   if (providers.length === 0) {
     return (
-      <div className="py-5 text-center text-[11px] text-muted-foreground">
+      <div className="py-5 text-center text-xs text-muted-foreground">
         No subscription quota windows reported yet.
       </div>
     );
@@ -438,7 +438,7 @@ export function CompactSubscriptionQuotas({
       {providers.map((provider) => (
         <div
           key={provider.id}
-          className="rounded-lg border border-border/55 bg-background/55 px-2.5 py-2"
+          className="rounded-lg border border-border bg-background/55 px-2.5 py-2"
         >
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -446,22 +446,22 @@ export function CompactSubscriptionQuotas({
                 className="size-2 shrink-0 rounded-full"
                 style={{ backgroundColor: provider.color }}
               />
-              <span className="truncate text-[11px] font-semibold text-foreground">
+              <span className="truncate text-xs font-semibold text-foreground">
                 {provider.label}
               </span>
             </div>
             {provider.severity === "locked" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-rose-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-1.5 py-0.5 text-3xs font-semibold text-rose-400">
                 <LockKeyholeIcon className="size-2.5" />
                 Locked
               </span>
             ) : provider.severity === "low" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-3xs font-semibold text-amber-400">
                 <AlertTriangleIcon className="size-2.5" />
                 Low
               </span>
             ) : provider.severity === "overPace" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 px-1.5 py-0.5 text-3xs font-semibold text-amber-400">
                 <TrendingUpIcon className="size-2.5" />
                 Over pace
               </span>
@@ -472,10 +472,10 @@ export function CompactSubscriptionQuotas({
             {provider.accounts.map((account) => (
               <div key={account.id} className="space-y-1">
                 {provider.accounts.length > 1 || account.machineLabel ? (
-                  <div className="flex items-center justify-between gap-2 text-[9.5px] text-muted-foreground">
+                  <div className="flex items-center justify-between gap-2 text-3xs text-muted-foreground">
                     <span className="truncate font-medium text-foreground/80">{account.label}</span>
                     {account.machineLabel ? (
-                      <span className="shrink-0 truncate font-mono opacity-75">
+                      <span className="shrink-0 truncate font-mono">
                         {account.machineLabel}
                       </span>
                     ) : null}
@@ -493,7 +493,7 @@ export function CompactSubscriptionQuotas({
 
                   return (
                     <div key={win.id} className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <div className="flex items-center justify-between gap-2 text-2xs">
                         <span className="truncate text-muted-foreground">{win.label}</span>
                         <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                           <span
@@ -509,7 +509,7 @@ export function CompactSubscriptionQuotas({
                             {Math.round(displayPct)}% {showUsed ? "used" : "left"}
                           </span>
                           {win.resetLabel ? (
-                            <span className="text-[9.5px] text-muted-foreground/80">
+                            <span className="text-3xs text-muted-foreground">
                               · {win.resetLabel}
                             </span>
                           ) : null}
@@ -606,7 +606,7 @@ export function BottomBarSubscriptionQuotas() {
               type="button"
               onClick={() => setOpen((v) => !v)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-medium transition-colors",
                 open ? "border-primary/60 bg-primary/15 text-foreground" : severityPillClasses(p.severity),
               )}
               title={`${p.label}: ${displayPct}% ${showUsed ? "used" : "left"}${p.tightestResetLabel ? ` · ${p.tightestResetLabel}` : ""} — click for subscription limits`}
@@ -645,7 +645,7 @@ export function BottomBarSubscriptionQuotas() {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="rounded-full border border-border/50 bg-background/50 px-1.5 py-0.5 text-[9.5px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="rounded-full border border-border bg-background/50 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Show all subscription limits"
           >
             +{overflowCount}
@@ -661,7 +661,7 @@ export function BottomBarSubscriptionQuotas() {
               style={{ left: popLeft, bottom: popBottom }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <GaugeIcon className="size-3.5 text-primary" />
                   <span>Subscription Quotas</span>
                 </div>
@@ -721,14 +721,14 @@ export function CanvasQuotasTileCard({
   return (
     <div
       data-canvas-interactive
-      className="absolute flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover/95 shadow-xl backdrop-blur"
+      className="absolute flex flex-col overflow-hidden rounded-2xl border border-border bg-popover/95 shadow-xl backdrop-blur"
       style={{ left: x, top: y, width: w, height: h }}
     >
       <div
         onPointerDown={onDragStart}
-        className="flex shrink-0 cursor-grab items-center justify-between gap-2 border-b border-border/60 bg-background/70 px-3 py-2 active:cursor-grabbing"
+        className="flex shrink-0 cursor-grab items-center justify-between gap-2 border-b border-border bg-background/70 px-3 py-2 active:cursor-grabbing"
       >
-        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground">
           <GaugeIcon className="size-3.5 shrink-0 text-primary" />
           <span className="truncate">Subscription Quotas</span>
         </div>
@@ -769,7 +769,7 @@ export function CanvasQuotasTileCard({
         className="absolute right-0 bottom-0 size-4 cursor-nwse-resize"
         title="Drag to resize quotas tile"
       >
-        <svg viewBox="0 0 12 12" className="size-3 text-muted-foreground/55">
+        <svg viewBox="0 0 12 12" className="size-3 text-muted-foreground">
           <path
             d="M3 11L11 3M7 11L11 7"
             stroke="currentColor"

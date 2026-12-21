@@ -295,7 +295,7 @@ export function HopliteSandboxTerminal({
           <span>{termTitle}</span>
           <span
             className={cn(
-              "rounded-full border px-1.5 py-0.5 text-[10px]",
+              "rounded-full border px-1.5 py-0.5 text-2xs",
               connState === "connected"
                 ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                 : connState === "connecting"
@@ -316,7 +316,7 @@ export function HopliteSandboxTerminal({
                 disconnectWs();
                 setConnState("idle");
               }}
-              className="rounded border border-border px-2 py-1 text-[11px] hover:bg-accent"
+              className="rounded border border-border px-2 py-1 text-xs hover:bg-accent"
             >
               Disconnect
             </button>
@@ -325,7 +325,7 @@ export function HopliteSandboxTerminal({
               type="button"
               onClick={() => setConnectSeq((n) => n + 1)}
               disabled={!canUseCliTerminal}
-              className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
             >
               <PlayIcon className="size-3" />
               Connect shell
@@ -335,7 +335,7 @@ export function HopliteSandboxTerminal({
             href={hopliteThreadWebUrl(threadId, "terminal")}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Web <ExternalLinkIcon className="size-3" />
           </a>
@@ -343,7 +343,7 @@ export function HopliteSandboxTerminal({
       </div>
 
       {!canUseCliTerminal && (
-        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200">
           Interactive sandbox terminal &amp; <code>sandbox/exec</code> require a member CLI key
           minted via <code>hoplite login</code> on this machine. Run <code>hoplite login</code> in a
           terminal, then reload.
@@ -351,13 +351,13 @@ export function HopliteSandboxTerminal({
       )}
 
       {termError && (
-        <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-[11px] text-rose-700 dark:text-rose-300">
+        <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-xs text-rose-700 dark:text-rose-300">
           <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
           <span className="break-words">{termError}</span>
         </div>
       )}
 
-      <div className="relative min-h-[240px] flex-1 overflow-hidden rounded-lg border border-border/70 bg-[#0d1014]">
+      <div className="relative min-h-[240px] flex-1 overflow-hidden rounded-lg border border-border bg-[#0d1014]">
         {connectSeq === 0 && (
           <div className="flex h-full items-center justify-center p-4 text-center text-muted-foreground">
             Click <strong className="mx-1 text-foreground">Connect shell</strong> to open an
@@ -368,10 +368,10 @@ export function HopliteSandboxTerminal({
       </div>
 
       {/* One-off _hoplite/sandbox/exec */}
-      <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-2.5">
-        <div className="flex items-center justify-between text-[11px] font-medium text-foreground">
+      <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
+        <div className="flex items-center justify-between text-xs font-medium text-foreground">
           <span>One-off Sandbox Exec</span>
-          <span className="font-mono text-[10px] text-muted-foreground">_hoplite/sandbox/exec</span>
+          <span className="font-mono text-2xs text-muted-foreground">_hoplite/sandbox/exec</span>
         </div>
         <div className="flex gap-1.5">
           <input
@@ -382,29 +382,29 @@ export function HopliteSandboxTerminal({
               if (e.key === "Enter" && !execRunning) void handleSandboxExec();
             }}
             placeholder="Command (e.g. git status --short)"
-            className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] outline-none focus:border-sky-500"
+            className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-xs outline-none focus:border-sky-500"
           />
           <input
             type="text"
             value={execCwd}
             onChange={(e) => setExecCwd(e.target.value)}
             placeholder="cwd (optional)"
-            className="w-28 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] outline-none focus:border-sky-500"
+            className="w-28 rounded border border-border bg-background px-2 py-1 font-mono text-xs outline-none focus:border-sky-500"
           />
           <button
             type="button"
             disabled={execRunning || !canUseCliTerminal || !projectId}
             onClick={() => void handleSandboxExec()}
-            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
           >
             {execRunning ? <Loader2Icon className="size-3 animate-spin" /> : <PlayIcon className="size-3" />}
             Run
           </button>
         </div>
-        {execError && <div className="text-[11px] text-rose-400">{execError}</div>}
+        {execError && <div className="text-xs text-rose-400">{execError}</div>}
         {execResult && (
-          <div className="space-y-1 rounded border border-border/60 bg-background/80 p-2 font-mono text-[11px]">
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+          <div className="space-y-1 rounded border border-border bg-background/80 p-2 font-mono text-xs">
+            <div className="flex items-center justify-between text-2xs text-muted-foreground">
               <span>
                 exit{" "}
                 <strong className={execResult.exitCode === 0 ? "text-emerald-400" : "text-rose-400"}>
@@ -605,8 +605,8 @@ export function HopliteSwarmsTab({
 
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
-      <div className="flex w-72 shrink-0 flex-col border-r border-border/70 bg-muted/10">
-        <div className="flex items-center justify-between border-b border-border/70 px-3 py-2">
+      <div className="flex w-72 shrink-0 flex-col border-r border-border bg-muted/10">
+        <div className="flex items-center justify-between border-b border-border px-3 py-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
             <UsersIcon className="size-3.5 text-amber-400" />
             <span>Hoplite Swarms ({swarms.length})</span>
@@ -616,14 +616,14 @@ export function HopliteSwarmsTab({
               type="button"
               onClick={() => setShowPromote((v) => !v)}
               title="Promote threads to swarm"
-              className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-accent"
+              className="rounded border border-border px-1.5 py-0.5 text-2xs hover:bg-accent"
             >
               Promote
             </button>
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
-              className="inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground"
+              className="inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground"
             >
               <PlusIcon className="size-3" /> New
             </button>
@@ -631,7 +631,7 @@ export function HopliteSwarmsTab({
         </div>
 
         {showCreate && (
-          <div className="space-y-1.5 border-b border-border/70 bg-background/70 p-2.5 text-xs">
+          <div className="space-y-1.5 border-b border-border bg-background/70 p-2.5 text-xs">
             <div className="flex gap-1.5">
               <input
                 value={emoji}
@@ -675,7 +675,7 @@ export function HopliteSwarmsTab({
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-1.5 text-[11px]">
+            <label className="flex items-center gap-1.5 text-xs">
               <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
               Shared with workspace
             </label>
@@ -691,11 +691,11 @@ export function HopliteSwarmsTab({
         )}
 
         {showPromote && (
-          <div className="space-y-1.5 border-b border-border/70 bg-background/70 p-2.5 text-xs">
+          <div className="space-y-1.5 border-b border-border bg-background/70 p-2.5 text-xs">
             <div className="font-medium">Select threads to promote</div>
             <div className="max-h-32 space-y-1 overflow-auto">
               {threads.slice(0, 25).map((t) => (
-                <label key={t.id} className="flex items-center gap-1.5 text-[11px]">
+                <label key={t.id} className="flex items-center gap-1.5 text-xs">
                   <input
                     type="checkbox"
                     checked={promoteIds.includes(t.id)}
@@ -742,12 +742,12 @@ export function HopliteSwarmsTab({
                 <span className="truncate font-medium">
                   {renderSwarmEmoji(s.emoji)} {s.name || s.id}
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {formatHopliteRelativeTime(s.updatedAt)}
                 </span>
               </div>
               {s.purpose && (
-                <span className="line-clamp-1 text-[11px] text-muted-foreground">{s.purpose}</span>
+                <span className="line-clamp-1 text-xs text-muted-foreground">{s.purpose}</span>
               )}
             </button>
           ))}
@@ -766,20 +766,20 @@ export function HopliteSwarmsTab({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-border/70 px-4 py-2 text-xs">
+            <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs">
               <div className="min-w-0">
                 <div className="truncate font-semibold">
                   {renderSwarmEmoji(swarmMeta?.emoji)} {String(swarmMeta?.name ?? selectedId)}
                 </div>
                 {typeof swarmMeta?.purpose === "string" && swarmMeta.purpose && (
-                  <div className="truncate text-[10.5px] text-muted-foreground">
+                  <div className="truncate text-2xs text-muted-foreground">
                     {swarmMeta.purpose}
                   </div>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {totalCostMicros !== undefined && (
-                  <span className="rounded border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                  <span className="rounded border border-border px-2 py-0.5 font-mono text-xs text-muted-foreground">
                     {formatMicrosUsd(totalCostMicros)}
                   </span>
                 )}
@@ -790,7 +790,7 @@ export function HopliteSwarmsTab({
                       .then(() => loadSelected(selectedId))
                       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
                   }
-                  className="inline-flex items-center gap-1 rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
+                  className="inline-flex items-center gap-1 rounded border border-rose-500/40 px-2 py-0.5 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-500/10"
                 >
                   <SquareIcon className="size-3" /> Stop
                 </button>
@@ -801,7 +801,7 @@ export function HopliteSwarmsTab({
                       .then(() => loadSwarms())
                       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
                   }
-                  className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                  className="rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
                 >
                   Restore threads
                 </button>
@@ -817,9 +817,9 @@ export function HopliteSwarmsTab({
                     messages.map((m, i) => (
                       <div
                         key={String(m.id ?? i)}
-                        className="rounded-lg border border-border/70 bg-muted/20 p-2.5"
+                        className="rounded-lg border border-border bg-muted/20 p-2.5"
                       >
-                        <div className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                        <div className="mb-1 text-2xs font-medium text-muted-foreground">
                           {String(m.role ?? "message")}
                         </div>
                         <ChatMarkdown
@@ -831,7 +831,7 @@ export function HopliteSwarmsTab({
                     ))
                   )}
                 </div>
-                <div className="flex gap-2 border-t border-border/70 p-2.5">
+                <div className="flex gap-2 border-t border-border p-2.5">
                   <input
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
@@ -852,7 +852,7 @@ export function HopliteSwarmsTab({
                 </div>
               </div>
 
-              <div className="w-72 shrink-0 space-y-3 overflow-auto border-l border-border/70 bg-muted/10 p-2.5 text-xs">
+              <div className="w-72 shrink-0 space-y-3 overflow-auto border-l border-border bg-muted/10 p-2.5 text-xs">
                 {planItems.length > 0 && (
                   <div>
                     <div className="mb-1.5 font-semibold text-foreground">
@@ -862,11 +862,11 @@ export function HopliteSwarmsTab({
                       {planItems.map((it, idx) => (
                         <div
                           key={String(it.id ?? idx)}
-                          className="rounded border border-border/60 bg-background/60 p-2"
+                          className="rounded border border-border bg-background/60 p-2"
                         >
                           <div className="font-medium">{String(it.title ?? "Task")}</div>
                           {typeof it.status === "string" && (
-                            <div className="text-[10px] text-muted-foreground">{it.status}</div>
+                            <div className="text-2xs text-muted-foreground">{it.status}</div>
                           )}
                         </div>
                       ))}
@@ -883,10 +883,10 @@ export function HopliteSwarmsTab({
                         key={c.id}
                         type="button"
                         onClick={() => onOpenThread(c.id)}
-                        className="flex w-full flex-col rounded border border-border/60 bg-background/60 p-2 text-left hover:bg-accent"
+                        className="flex w-full flex-col rounded border border-border bg-background/60 p-2 text-left hover:bg-accent"
                       >
                         <span className="truncate font-medium">{c.title || c.id}</span>
-                        <span className="text-[10px] text-muted-foreground">{c.status ?? "idle"}</span>
+                        <span className="text-2xs text-muted-foreground">{c.status ?? "idle"}</span>
                       </button>
                     ))}
                   </div>
@@ -975,7 +975,7 @@ export function HopliteAutomationsTab({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden p-4 text-xs">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-4 text-xs">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ClockIcon className="size-4 text-sky-400" />
@@ -1068,7 +1068,7 @@ export function HopliteAutomationsTab({
                 "cursor-pointer rounded-lg border p-3 transition-colors",
                 selectedAutoId === a.id
                   ? "border-primary/50 bg-accent/50"
-                  : "border-border/70 bg-muted/15 hover:bg-accent/30",
+                  : "border-border bg-muted/15 hover:bg-accent/30",
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -1080,7 +1080,7 @@ export function HopliteAutomationsTab({
                       e.stopPropagation();
                       void runHopliteAutomationNow(auth, projectId, a.id).then(() => load());
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-400"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400"
                   >
                     <PlayIcon className="size-3" /> Run
                   </button>
@@ -1092,7 +1092,7 @@ export function HopliteAutomationsTab({
                         enabled: !a.enabled,
                       }).then(() => load());
                     }}
-                    className="rounded border border-border px-2 py-0.5 text-[11px]"
+                    className="rounded border border-border px-2 py-0.5 text-xs"
                   >
                     {a.enabled ? "Pause" : "Enable"}
                   </button>
@@ -1108,7 +1108,7 @@ export function HopliteAutomationsTab({
                   </button>
                 </div>
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                 <span>{a.triggerKind ?? "trigger"}</span>
                 {a.schedule && (
                   <code className="font-mono">
@@ -1123,7 +1123,7 @@ export function HopliteAutomationsTab({
           ))}
         </div>
 
-        <div className="overflow-auto rounded-lg border border-border/70 bg-muted/10 p-3">
+        <div className="overflow-auto rounded-lg border border-border bg-muted/10 p-3">
           <div className="mb-2 font-semibold">Recent Executions</div>
           {!selectedAutoId ? (
             <div className="text-muted-foreground">Select an automation to inspect runs.</div>
@@ -1134,11 +1134,11 @@ export function HopliteAutomationsTab({
               {executions.map((ex, idx) => (
                 <div
                   key={String(ex.id ?? idx)}
-                  className="flex items-center justify-between rounded border border-border/60 bg-background/70 px-2.5 py-1.5"
+                  className="flex items-center justify-between rounded border border-border bg-background/70 px-2.5 py-1.5"
                 >
                   <div>
                     <div className="font-medium">{String(ex.status ?? "unknown")}</div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-2xs text-muted-foreground">
                       {formatHopliteRelativeTime(String(ex.createdAt ?? ""))}
                     </div>
                   </div>
@@ -1146,7 +1146,7 @@ export function HopliteAutomationsTab({
                     <button
                       type="button"
                       onClick={() => onOpenThread(ex.threadId as string)}
-                      className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                      className="rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
                     >
                       Open thread
                     </button>
@@ -1237,7 +1237,7 @@ export function HopliteProjectsConfigTab({
       )}
 
       {/* Projects & Env Vars */}
-      <div className="space-y-3 rounded-lg border border-border/70 bg-muted/10 p-3">
+      <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 font-semibold">
             <FolderGit2Icon className="size-3.5 text-sky-400" />
@@ -1248,7 +1248,7 @@ export function HopliteProjectsConfigTab({
               value={newProjName}
               onChange={(e) => setNewProjName(e.target.value)}
               placeholder="New project name"
-              className="w-36 rounded border border-border bg-background px-2 py-0.5 text-[11px]"
+              className="w-36 rounded border border-border bg-background px-2 py-0.5 text-xs"
             />
             <button
               type="button"
@@ -1261,7 +1261,7 @@ export function HopliteProjectsConfigTab({
                   })
                   .catch((err) => setError(err instanceof Error ? err.message : String(err)));
               }}
-              className="rounded bg-primary px-2 py-0.5 text-[11px] text-primary-foreground"
+              className="rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground"
             >
               Add
             </button>
@@ -1321,7 +1321,7 @@ export function HopliteProjectsConfigTab({
               return (
                 <div
                   key={k}
-                  className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1 font-mono text-[11px]"
+                  className="flex items-center justify-between rounded border border-border bg-background/60 px-2 py-1 font-mono text-xs"
                 >
                   <span>{k}</span>
                   <button
@@ -1349,7 +1349,7 @@ export function HopliteProjectsConfigTab({
             {repos.slice(0, 30).map((r, i) => (
               <div
                 key={String(r.id ?? i)}
-                className="truncate rounded border border-border/50 bg-background/50 px-2 py-1 font-mono text-[11px]"
+                className="truncate rounded border border-border bg-background/50 px-2 py-1 font-mono text-xs"
               >
                 {String(r.fullName ?? r.repoFullName ?? r.name ?? r.id)}
               </div>
@@ -1359,7 +1359,7 @@ export function HopliteProjectsConfigTab({
       </div>
 
       {/* MCP Servers & Org Skills */}
-      <div className="space-y-3 rounded-lg border border-border/70 bg-muted/10 p-3">
+      <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
         <div className="flex items-center gap-1.5 font-semibold">
           <ServerIcon className="size-3.5 text-violet-400" />
           <span>MCP Servers ({mcpServers.length})</span>
@@ -1407,9 +1407,9 @@ export function HopliteProjectsConfigTab({
             return (
               <div
                 key={String(s.id ?? i)}
-                className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1"
+                className="flex items-center justify-between rounded border border-border bg-background/60 px-2 py-1"
               >
-                <span className="truncate font-mono text-[11px]">
+                <span className="truncate font-mono text-xs">
                   {String(s.name ?? s.id)}
                   {endpointLabel ? ` · ${endpointLabel}` : ""}
                 </span>
@@ -1488,9 +1488,9 @@ export function HopliteProjectsConfigTab({
             {orgSkills.map((sk, i) => (
               <div
                 key={String(sk.id ?? i)}
-                className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1"
+                className="flex items-center justify-between rounded border border-border bg-background/60 px-2 py-1"
               >
-                <span className="truncate font-mono text-[11px]">{String(sk.name ?? sk.id)}</span>
+                <span className="truncate font-mono text-xs">{String(sk.name ?? sk.id)}</span>
                 {typeof sk.id === "string" && (
                   <button
                     type="button"
@@ -1508,7 +1508,7 @@ export function HopliteProjectsConfigTab({
 
       {/* Webhooks + Linear & PR Review Settings */}
       <div className="col-span-full grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2 rounded-lg border border-border/70 bg-muted/10 p-3">
+        <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
           <div className="flex items-center gap-1.5 font-semibold">
             <WebhookIcon className="size-3.5 text-emerald-400" />
             <span>Webhooks ({webhooks.length})</span>
@@ -1544,7 +1544,7 @@ export function HopliteProjectsConfigTab({
             {webhooks.map((w, i) => (
               <div
                 key={String(w.id ?? i)}
-                className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2 py-1 font-mono text-[11px]"
+                className="flex items-center justify-between rounded border border-border bg-background/60 px-2 py-1 font-mono text-xs"
               >
                 <span className="truncate">{String(w.url ?? w.id)}</span>
                 {typeof w.id === "string" && (
@@ -1561,21 +1561,21 @@ export function HopliteProjectsConfigTab({
           </div>
         </div>
 
-        <div className="space-y-2 rounded-lg border border-border/70 bg-muted/10 p-3">
+        <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
           <div className="flex items-center gap-1.5 font-semibold">
             <WrenchIcon className="size-3.5 text-sky-400" />
             <span>Linear &amp; PR Auto-Fix Org Policy</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <div className="rounded border border-border/60 bg-background/60 p-2">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded border border-border bg-background/60 p-2">
               <div className="mb-1 font-medium text-muted-foreground">Linear Status</div>
-              <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[10px]">
+              <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-2xs">
                 {linearStatus ? JSON.stringify(linearStatus, null, 2) : "Not configured"}
               </pre>
             </div>
-            <div className="rounded border border-border/60 bg-background/60 p-2">
+            <div className="rounded border border-border bg-background/60 p-2">
               <div className="mb-1 font-medium text-muted-foreground">Auto-Fix Triggers</div>
-              <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-[10px]">
+              <pre className="max-h-24 overflow-auto whitespace-pre-wrap font-mono text-2xs">
                 {autofixTriggers ? JSON.stringify(autofixTriggers, null, 2) : "Unavailable"}
               </pre>
             </div>
@@ -1632,7 +1632,7 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
     typeof usage?.totalCostMicros === "number" ? usage.totalCostMicros : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 text-xs">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-4 text-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 font-semibold">
           <BarChart3Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
@@ -1654,47 +1654,47 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
       )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Active Plan</div>
+        <div className="rounded-lg border border-border bg-muted/15 p-3">
+          <div className="text-xs text-muted-foreground">Active Plan</div>
           <div className="mt-1 text-lg font-bold capitalize">
             {String(plan?.plan ?? plan?.tier ?? plan?.name ?? "—")}
             {typeof plan?.billingInterval === "string" ? ` · ${plan.billingInterval}` : ""}
           </div>
           {typeof plan?.sandboxIdleMinutes === "number" && (
-            <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+            <div className="mt-0.5 text-2xs text-muted-foreground">
               Sandbox idle: {plan.sandboxIdleMinutes}m · Seats: {String(plan?.seatCount ?? 1)}
             </div>
           )}
         </div>
-        <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Remaining Credits</div>
+        <div className="rounded-lg border border-border bg-muted/15 p-3">
+          <div className="text-xs text-muted-foreground">Remaining Credits</div>
           <div className="mt-1 font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
             {remainingCredits !== undefined ? `$${remainingCredits.toFixed(2)}` : "—"}
           </div>
           {grantedCredits !== undefined && (
-            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+            <div className="mt-0.5 font-mono text-2xs text-muted-foreground">
               of ${grantedCredits.toFixed(2)} granted
             </div>
           )}
         </div>
-        <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Used / Held This Cycle</div>
+        <div className="rounded-lg border border-border bg-muted/15 p-3">
+          <div className="text-xs text-muted-foreground">Used / Held This Cycle</div>
           <div className="mt-1 font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
             {usedCredits !== undefined ? `$${usedCredits.toFixed(2)}` : "—"}
           </div>
           {heldCredits !== undefined && (
-            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+            <div className="mt-0.5 font-mono text-2xs text-muted-foreground">
               Held: ${heldCredits.toFixed(2)}
             </div>
           )}
         </div>
-        <div className="rounded-lg border border-border/70 bg-muted/15 p-3">
-          <div className="text-[11px] text-muted-foreground">Total Org Spend</div>
+        <div className="rounded-lg border border-border bg-muted/15 p-3">
+          <div className="text-xs text-muted-foreground">Total Org Spend</div>
           <div className="mt-1 font-mono text-lg font-bold text-sky-700 dark:text-sky-400">
             {orgTotalMicros !== undefined ? formatMicrosUsd(orgTotalMicros) : "—"}
           </div>
           {typeof usage?.events === "number" && (
-            <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+            <div className="mt-0.5 font-mono text-2xs text-muted-foreground">
               {usage.events.toLocaleString()} events
             </div>
           )}
@@ -1702,19 +1702,19 @@ export function HopliteUsageBillingTab({ auth }: { auth: HopliteRequestAuth }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-border/70 bg-muted/10 p-3">
+        <div className="rounded-lg border border-border bg-muted/10 p-3">
           <div className="mb-2 flex items-center gap-1.5 font-semibold">
             <ActivityIcon className="size-3.5 text-sky-400" /> Plan &amp; Runtime Limits
           </div>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-xs">
             {plan ? JSON.stringify(plan, null, 2) : "No plan data available."}
           </pre>
         </div>
-        <div className="rounded-lg border border-border/70 bg-muted/10 p-3">
+        <div className="rounded-lg border border-border bg-muted/10 p-3">
           <div className="mb-2 flex items-center gap-1.5 font-semibold">
             <BarChart3Icon className="size-3.5 text-emerald-400" /> Usage Breakdown
           </div>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-[11px]">
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-xs">
             {usage ? JSON.stringify(usage, null, 2) : "No usage data available."}
           </pre>
         </div>

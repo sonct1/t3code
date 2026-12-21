@@ -136,7 +136,7 @@ function MachineMetricsRow({
         "flex w-full flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors",
         isFiltered
           ? "border-primary/60 bg-primary/10"
-          : "border-border/50 bg-background/40 hover:bg-accent/70",
+          : "border-border bg-background/40 hover:bg-accent/70",
       )}
     >
       <button
@@ -183,7 +183,7 @@ function MachineMetricsRow({
           {workingCount} working · {totalCount} threads
         </span>
         {storage ? (
-          <span className="inline-flex items-center gap-0.5 font-mono text-[9.5px] opacity-80">
+          <span className="inline-flex items-center gap-0.5 font-mono text-[9.5px]">
             <HardDriveIcon className="size-2.5" />
             {formatBytes(storage.primary.freeBytes)} free
           </span>
@@ -239,12 +239,12 @@ function MachineMetricsRow({
           </div>
         </div>
       ) : env.connected && !env.isDemo ? (
-        <div className="text-[9.5px] text-muted-foreground/70">Sampling CPU / RAM…</div>
+        <div className="text-[9.5px] text-muted-foreground">Sampling CPU / RAM…</div>
       ) : null}
       </button>
 
       {env.connected && !env.isDemo ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-1 text-[9.5px]">
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-1 text-[9.5px]">
           <div className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
             <span>GPU:</span>
             {monitorGpu ? (
@@ -371,19 +371,19 @@ function CanvasUsageActivityTab({ days }: { days: 1 | 7 | 30 }) {
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-3 gap-1.5">
-        <div className="rounded-lg border border-border/60 bg-background/50 px-2 py-1.5">
+        <div className="rounded-lg border border-border bg-background/50 px-2 py-1.5">
           <div className="text-[9.5px] text-muted-foreground">Est. cost</div>
           <div className="font-mono text-[12.5px] font-semibold text-foreground">
             {formatUsd(data.costUsd)}
           </div>
         </div>
-        <div className="rounded-lg border border-border/60 bg-background/50 px-2 py-1.5">
+        <div className="rounded-lg border border-border bg-background/50 px-2 py-1.5">
           <div className="text-[9.5px] text-muted-foreground">Tokens</div>
           <div className="font-mono text-[12.5px] font-semibold text-foreground">
             {formatTokens(data.totalTokens)}
           </div>
         </div>
-        <div className="rounded-lg border border-border/60 bg-background/50 px-2 py-1.5">
+        <div className="rounded-lg border border-border bg-background/50 px-2 py-1.5">
           <div className="text-[9.5px] text-muted-foreground">Sessions</div>
           <div className="font-mono text-[12.5px] font-semibold text-foreground">
             {data.sessions}
@@ -423,7 +423,7 @@ function CanvasUsageActivityTab({ days }: { days: 1 | 7 | 30 }) {
         </div>
       )}
       {isPartial ? (
-        <div className="text-[9.5px] text-muted-foreground/80">
+        <div className="text-[9.5px] text-muted-foreground">
           Updating from connected machines…
         </div>
       ) : null}
@@ -468,7 +468,7 @@ export function CanvasUsagePopover({
           <span>{asSheet ? "View" : "Usage & Quotas"}</span>
         </div>
         <div className="flex items-center gap-1">
-          <div className="inline-flex rounded-full border border-border/60 bg-background/60 p-0.5 text-[10px]">
+          <div className="inline-flex rounded-full border border-border bg-background/60 p-0.5 text-[10px]">
             <button
               type="button"
               onClick={() => setTab("limits")}
@@ -554,7 +554,7 @@ export function CanvasUsagePopover({
                   "rounded-full border px-2 py-0.5 font-medium transition-colors",
                   activityDays === d
                     ? "border-primary/60 bg-primary/15 text-foreground"
-                    : "border-border/50 text-muted-foreground hover:text-foreground",
+                    : "border-border text-muted-foreground hover:text-foreground",
                 )}
               >
                 {d === 1 ? "24h" : `${d}d`}
@@ -565,7 +565,7 @@ export function CanvasUsagePopover({
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2">
         {onTogglePinQuotas ? (
           <button
             type="button"
@@ -574,7 +574,7 @@ export function CanvasUsagePopover({
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-medium transition-colors",
               quotasPinned
                 ? "border-primary/50 bg-primary/12 text-primary hover:bg-primary/20"
-                : "border-border/70 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             {quotasPinned ? <PinIcon className="size-3" /> : <PinOffIcon className="size-3" />}
@@ -703,7 +703,7 @@ export function CanvasCardInlineApproval({
               type="button"
               disabled={!canRespond || busy || approval.responseCapability !== "live"}
               onClick={() => void submitApproval(approval.requestId, "decline")}
-              className="inline-flex items-center justify-center gap-0.5 rounded-md border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-destructive/15 hover:text-destructive disabled:opacity-45"
+              className="inline-flex items-center justify-center gap-0.5 rounded-md border border-border bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-destructive/15 hover:text-destructive disabled:opacity-45"
             >
               Decline
             </button>
@@ -838,7 +838,7 @@ export function CanvasShelfChipPreview({
         />
       </div>
 
-      <div className="mt-2 rounded-lg border border-border/50 bg-background/60 px-2 py-1.5 text-[10.5px] leading-relaxed text-foreground/85">
+      <div className="mt-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-[10.5px] leading-relaxed text-foreground/85">
         {snippet ? (
           <p className="line-clamp-3">
             <span className="mr-1 font-mono text-[9px] uppercase text-muted-foreground">
@@ -857,7 +857,7 @@ export function CanvasShelfChipPreview({
         <button
           type="button"
           onClick={onPinToCanvas}
-          className="inline-flex items-center gap-1 rounded-md border border-border/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <PinIcon className="size-2.5" />
           Pin to canvas
@@ -933,7 +933,7 @@ export function CanvasGitDiffPopover({
       className="fixed z-40 flex w-[340px] max-w-[92vw] flex-col rounded-xl border border-border bg-popover/98 p-3 text-[11px] shadow-2xl backdrop-blur"
       style={{ left, top }}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2">
+      <div className="flex items-start justify-between gap-2 border-b border-border pb-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 font-semibold text-foreground">
             <FileDiffIcon className="size-3.5 shrink-0 text-sky-400" />
@@ -1023,7 +1023,7 @@ export function CanvasGitDiffPopover({
               href={status.pr.url}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2 py-1.5 text-[10.5px] hover:bg-accent"
+              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-2 py-1.5 text-[10.5px] hover:bg-accent"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <GitPullRequestIcon
@@ -1045,13 +1045,13 @@ export function CanvasGitDiffPopover({
 
           {/* Changed files list */}
           {status.workingTree.files.length === 0 ? (
-            <div className="rounded-lg border border-border/50 bg-background/40 px-2.5 py-2 text-center text-[10.5px] text-muted-foreground">
+            <div className="rounded-lg border border-border bg-background/40 px-2.5 py-2 text-center text-[10.5px] text-muted-foreground">
               {status.hasWorkingTreeChanges
                 ? `${status.workingTree.fileCount ?? "Some"} working tree changes`
                 : "Working tree clean"}
             </div>
           ) : (
-            <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border/60 bg-background/50 p-1 [scrollbar-width:thin]">
+            <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border bg-background/50 p-1 [scrollbar-width:thin]">
               {status.workingTree.files.map((file) => (
                 <div
                   key={file.path}
@@ -1075,7 +1075,7 @@ export function CanvasGitDiffPopover({
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-end border-t border-border/60 pt-2">
+      <div className="mt-2.5 flex items-center justify-end border-t border-border pt-2">
         <button
           type="button"
           onClick={onOpenQuickView}
@@ -1252,8 +1252,8 @@ export function CanvasMinimap({
       )}
       style={asSheet ? undefined : { width: MAP_W + 2 }}
     >
-      <div className="flex items-center justify-between gap-1 border-b border-border/50 px-2 py-1 text-[9.5px]">
-        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5">
+      <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 text-[9.5px]">
+        <div className="inline-flex items-center rounded-full border border-border bg-background/60 p-0.5">
           <button
             type="button"
             onClick={() => onToggleMapSpread?.("compact")}
@@ -1332,7 +1332,7 @@ export function CanvasMinimap({
         }}
         className={cn(
           "relative touch-none cursor-crosshair bg-background/35",
-          asSheet ? "mx-auto my-1.5 rounded-lg border border-border/40" : "",
+          asSheet ? "mx-auto my-1.5 rounded-lg border border-border" : "",
         )}
         style={{ width: MAP_W, height: MAP_H }}
         title="District Atlas — click or drag anywhere to pan (m to hide)"
@@ -1470,9 +1470,9 @@ export function CanvasMinimap({
       </div>
 
       {districtsExpanded && layout.frames.length > 0 ? (
-        <div className="border-t border-border/50">
+        <div className="border-t border-border">
           {modeLabel ? (
-            <div className="flex items-center justify-between px-2 pt-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            <div className="flex items-center justify-between px-2 pt-1 text-[9px] font-medium text-muted-foreground">
               <span>
                 {modeLabel} ({layout.frames.length})
               </span>
@@ -1523,7 +1523,7 @@ export function CanvasMinimap({
                   )}
                   <span className="truncate">{frame.title}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[9px] opacity-75">
+                <span className="shrink-0 font-mono text-[9px]">
                   {frame.kind === "subscriptions" ? (
                     frame.subtitle ?? "Quotas"
                   ) : (

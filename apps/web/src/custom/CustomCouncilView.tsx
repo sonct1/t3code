@@ -573,14 +573,14 @@ function SeatStatusPill({
       type="button"
       onClick={() => onOpenSeatThread(seat)}
       className={cn(
-        "group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+        "group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
         needsInput
           ? "border-amber-500/50 bg-amber-500/10 text-amber-400"
           : isWorking
             ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
             : seat.role === "chairman"
               ? "border-violet-500/35 bg-violet-500/[0.07] text-foreground hover:bg-violet-500/15"
-              : "border-border/70 bg-background/80 text-foreground hover:bg-accent",
+              : "border-border bg-background/80 text-foreground hover:bg-accent",
       )}
       title={`Open ${seat.name}'s backing T3 thread (${seat.providerInstanceId}/${seat.model})`}
     >
@@ -597,16 +597,16 @@ function SeatStatusPill({
       ) : null}
       <span className="font-semibold">{seat.name}</span>
       {seat.role === "chairman" ? <CrownIcon className="size-3 text-violet-400" /> : null}
-      <span className="hidden md:inline text-[10px] text-muted-foreground">
+      <span className="hidden md:inline text-2xs text-muted-foreground">
         {seat.model}
         {seat.effortHint ? ` · ${seat.effortHint}` : ""}
       </span>
       {needsInput ? (
-        <span className="rounded-full bg-amber-500/25 px-1.5 text-[9.5px] font-semibold text-amber-400">
+        <span className="rounded-full bg-amber-500/25 px-1.5 text-3xs font-semibold text-amber-400">
           Needs you
         </span>
       ) : isWorking ? (
-        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+        <span className="inline-flex items-center gap-1 text-2xs text-emerald-400">
           <Loader2Icon className="size-3 animate-spin" />
           {runningSubagents > 0 ? `${runningSubagents} sub` : "thinking"}
         </span>
@@ -666,7 +666,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
         "rounded-xl border transition-colors",
         isChairman
           ? "border-violet-500/45 bg-gradient-to-b from-violet-500/[0.08] to-card shadow-sm"
-          : "border-border/70 bg-card/85",
+          : "border-border bg-card/85",
       )}
       style={{
         borderLeftWidth: "3px",
@@ -674,10 +674,10 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
       }}
     >
       {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+            className="flex size-5 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-white"
             style={{ backgroundColor: seat.color }}
           >
             {isChairman ? <CrownIcon className="size-3" /> : seat.name.slice(0, 1).toUpperCase()}
@@ -693,20 +693,20 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
             />
           ) : null}
           <span className="text-xs font-semibold text-foreground">{seat.name}</span>
-          <span className="text-[10.5px] text-muted-foreground">@{seat.handle}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+          <span className="text-2xs text-muted-foreground">@{seat.handle}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
             {seat.model}
             {seat.effortHint ? ` · ${seat.effortHint}` : ""}
           </span>
           {isChairman ? (
-            <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-400">
+            <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-2xs font-semibold text-violet-700 dark:text-violet-400">
               Evidence-Backed Verdict
             </span>
           ) : null}
           {(phase === "critique_1" || phase === "critique_2") && convergence ? (
             <span
               className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                "rounded-full px-2 py-0.5 text-2xs font-semibold",
                 convergence === "consensus"
                   ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                   : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -722,7 +722,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
             <button
               type="button"
               onClick={() => setSubagentsExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2 py-0.5 text-2xs font-medium text-muted-foreground hover:text-foreground"
             >
               <BotIcon className="size-3" />
               <span>
@@ -738,7 +738,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
           ) : null}
 
           {isStreaming ? (
-            <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-2xs text-emerald-400">
               <Loader2Icon className="size-3 animate-spin" />
               {runningSubCount > 0 ? "Delegating…" : "Streaming…"}
             </span>
@@ -747,7 +747,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
           <button
             type="button"
             onClick={() => onOpenSeatThread(seat)}
-            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
             title="Inspect full backing thread"
           >
             Thread
@@ -758,7 +758,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
 
       {/* Collapsible Sub-Agents Strip */}
       {subagents.length > 0 && (subagentsExpanded || runningSubCount > 0) ? (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border/40 bg-muted/25 px-3.5 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/25 px-3.5 py-1.5">
           {subagents.map((sub) => {
             const subRunning = sub.status === "pending" || sub.status === "running";
             return (
@@ -772,10 +772,10 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
                   }
                 }}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-2xs transition-colors",
                   subRunning
                     ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                    : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground",
+                    : "border-border bg-background/70 text-muted-foreground hover:text-foreground",
                 )}
                 title={sub.prompt}
               >
@@ -787,7 +787,7 @@ const LiveSeatResponseCard = memo(function LiveSeatResponseCard({
                 <span className="max-w-44 truncate font-medium text-foreground">
                   {sub.title || sub.model || String(sub.providerInstanceId)}
                 </span>
-                <span className="font-mono text-[9.5px] opacity-75">
+                <span className="font-mono text-3xs opacity-75">
                   {sub.executedModel || sub.model || String(sub.providerInstanceId)}
                 </span>
               </button>
@@ -1007,10 +1007,9 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
     : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-background">
-      {/* Top Council Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-card/50 px-3 sm:px-4 py-2">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="summit-surface flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5 max-md:pl-10">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-400">
             <UsersIcon className="size-4" />
           </span>
@@ -1036,7 +1035,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
           {activeRoom && activeCycle ? (
             <span
               className={cn(
-                "shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+                "shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium",
                 isDeliberating
                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                   : activeCycle.phase === "error"
@@ -1052,7 +1051,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
 
           {activeGroup ? (
             <span
-              className="hidden sm:inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2 py-0.5 text-[10.5px] text-muted-foreground"
+              className="hidden sm:inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2 py-0.5 text-2xs text-muted-foreground"
             >
               <span
                 className="size-2 rounded-full"
@@ -1069,7 +1068,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
               <button
                 type="button"
                 onClick={handlePauseToggle}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-accent"
                 title={activeCycle.phase === "paused" ? "Resume autonomous deliberation" : "Pause autonomous advancement"}
               >
                 {activeCycle.phase === "paused" ? (
@@ -1088,7 +1087,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                 <button
                   type="button"
                   onClick={handleSkipToChairman}
-                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[11px] font-medium text-violet-400 hover:bg-violet-500/20"
+                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-xs font-medium text-violet-400 hover:bg-violet-500/20"
                   title="Send current advisor takes directly to Chairman for final verdict"
                 >
                   <FastForwardIcon className="size-3" />
@@ -1099,7 +1098,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                 <button
                   type="button"
                   onClick={() => void handleStopAllSeats()}
-                  className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/20"
+                  className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
                   title="Interrupt all running council seat turns"
                 >
                   <SquareIcon className="size-3" />
@@ -1110,7 +1109,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
           ) : null}
 
           {activeRoom ? (
-            <div className="hidden lg:inline-flex items-center rounded-md border border-border bg-background p-0.5 text-[10.5px]">
+            <div className="hidden lg:inline-flex items-center rounded-md border border-border bg-background p-0.5 text-2xs">
               <button
                 type="button"
                 onClick={() => setLayoutMode("grid")}
@@ -1145,7 +1144,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
           <button
             type="button"
             onClick={() => openCouncilLaunchModal({ groupId: activeRoom?.groupId ?? null })}
-            className="inline-flex items-center gap-1 rounded-md bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-500"
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3.5" />
             New Council
@@ -1156,7 +1155,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
               <button
                 type="button"
                 onClick={() => archiveCouncilRoom(activeRoom.id, !activeRoom.archived)}
-                className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="rounded-md border border-border bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                 title={activeRoom.archived ? "Unarchive council" : "Archive council"}
               >
                 <ArchiveIcon className="size-3.5" />
@@ -1164,7 +1163,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
               <button
                 type="button"
                 onClick={() => deleteCouncilRoom(activeRoom.id)}
-                className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                className="rounded-md border border-border bg-background p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                 title="Remove council view (backing threads remain in T3)"
               >
                 <Trash2Icon className="size-3.5" />
@@ -1177,7 +1176,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
       {/* Empty State */}
       {!activeRoom ? (
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-md space-y-4 rounded-2xl border border-border/70 bg-card/60 p-6 shadow-sm">
+          <div className="max-w-md space-y-4 rounded-2xl border border-border bg-card/60 p-6 shadow-sm">
             <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-400">
               <UsersIcon className="size-6" />
             </span>
@@ -1195,7 +1194,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
             <button
               type="button"
               onClick={() => openCouncilLaunchModal()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
               <SparklesIcon className="size-4" />
               Launch First Council
@@ -1205,7 +1204,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
       ) : (
         <>
           {/* Seat Roster Strip */}
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-muted/20 px-3 sm:px-4 py-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/20 px-3 sm:px-4 py-1.5">
             {activeRoom.seats.map((seat) => (
               <SeatStatusPill
                 key={seat.seatId}
@@ -1215,7 +1214,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
               />
             ))}
             {activeRoom.attachedContextRefs.length > 0 ? (
-              <span className="ml-auto inline-flex items-center gap-1 text-[10.5px] text-muted-foreground">
+              <span className="ml-auto inline-flex items-center gap-1 text-2xs text-muted-foreground">
                 <LayersIcon className="size-3" />
                 {activeRoom.attachedContextRefs.length} context thread
                 {activeRoom.attachedContextRefs.length === 1 ? "" : "s"}
@@ -1292,17 +1291,17 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                     {/* User Message Bubble */}
                     <div className="flex justify-end">
                       <div className="max-w-[85%] rounded-2xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-sm text-foreground shadow-xs">
-                        <div className="mb-1 flex items-center gap-2 text-[10.5px] font-medium text-muted-foreground">
+                        <div className="mb-1 flex items-center gap-2 text-2xs font-medium text-muted-foreground">
                           <span>You</span>
                           <span>·</span>
                           <span>Cycle #{cycleIdx + 1}</span>
                           {cycle.directOnly ? (
-                            <span className="rounded-full bg-primary/20 px-1.5 py-0 text-[9.5px] text-primary">
+                            <span className="rounded-full bg-primary/20 px-1.5 py-0 text-3xs text-primary">
                               Direct
                             </span>
                           ) : null}
                         </div>
-                        <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
+                        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                           {cycle.userPrompt}
                         </div>
                       </div>
@@ -1314,7 +1313,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                         <button
                           type="button"
                           onClick={handlePauseToggle}
-                          className="rounded border border-destructive/40 px-2 py-0.5 text-[11px] font-medium hover:bg-destructive/15"
+                          className="rounded border border-destructive/40 px-2 py-0.5 text-xs font-medium hover:bg-destructive/15"
                         >
                           Retry Phase
                         </button>
@@ -1330,10 +1329,10 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                             <div className="h-px flex-1 bg-border/60" />
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide",
+                                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-2xs font-medium",
                                 p.key === "chairman"
                                   ? "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-400"
-                                  : "border-border/70 bg-muted/40 text-muted-foreground",
+                                  : "border-border bg-muted/40 text-muted-foreground",
                               )}
                             >
                               {p.key === "chairman" ? <CrownIcon className="size-3" /> : null}
@@ -1377,10 +1376,10 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
           </div>
 
           {/* Unified Composer Footer */}
-          <div className="border-t border-border/70 bg-card/60 px-3 sm:px-6 py-2.5">
+          <div className="border-t border-border bg-card/60 px-3 sm:px-6 py-2.5">
             <div className="mx-auto max-w-4xl space-y-2">
               {/* Target selector chips */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-muted-foreground">Address:</span>
                 <button
                   type="button"
@@ -1389,7 +1388,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                     "rounded-full border px-2 py-0.5 font-medium transition-colors",
                     selectedTargetHandle === "all"
                       ? "border-violet-500/50 bg-violet-500/15 text-violet-400"
-                      : "border-border/60 bg-background text-muted-foreground hover:text-foreground",
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
                   )}
                 >
                   @all (Full Council Debate)
@@ -1403,7 +1402,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                       "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
                       selectedTargetHandle === seat.handle
                         ? "border-primary/50 bg-primary/15 text-foreground"
-                        : "border-border/60 bg-background text-muted-foreground hover:text-foreground",
+                        : "border-border bg-background text-muted-foreground hover:text-foreground",
                     )}
                   >
                     <span
@@ -1428,7 +1427,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                   }}
                   placeholder={
                     selectedTargetHandle === "all"
-                      ? "Follow up with the full Council (Enter to send, Shift+Enter for newline, or type @handle for direct reply)…"
+                      ? "Follow up with the full Council, or type @handle to ask one advisor…"
                       : `Message @${selectedTargetHandle} directly…`
                   }
                   className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
@@ -1437,7 +1436,7 @@ export function CustomCouncilView({ councilId }: { councilId: string | null }) {
                   type="button"
                   disabled={!composerText.trim()}
                   onClick={handleSendFollowUp}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-45"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-45"
                 >
                   <SendIcon className="size-3.5" />
                   Send

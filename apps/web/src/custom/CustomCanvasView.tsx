@@ -147,7 +147,9 @@ import {
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import type { CustomThreadItem, CustomThreadStatus, TimeWindowFilter } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { isSummitPopoverOpen } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+import { routeSegments } from "./threadRoute";
 
 const TIME_PRESETS: Array<{ value: Exclude<TimeWindowFilter, "custom">; label: string }> = [
   { value: "all", label: "Any" },
@@ -168,7 +170,7 @@ function formatRelativeShort(ms: number): string {
 }
 
 function parseLiveThreadKey(pathname: string): string | null {
-  const parts = pathname.split("/").filter(Boolean);
+  const parts = routeSegments(pathname);
   if (
     parts.length === 2 &&
     parts[0] &&
@@ -2534,7 +2536,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Let T3's native Command Palette / Add Project modal handle its own keys (including Escape)
-      if (isCommandPaletteOpen()) return;
+      if (isCommandPaletteOpen() || isSummitPopoverOpen()) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("[role='dialog']")) return;
       const isTyping =
@@ -3086,10 +3088,10 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               : "Canvas";
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground select-none">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground select-none">
       {/* Top Floating Toolbar (Mobile 2-row compact chrome vs Desktop full bar) */}
       {isMobile ? (
-        <header className="relative z-30 flex flex-col border-b border-border/50 bg-sidebar/95 backdrop-blur">
+        <header className="relative z-30 flex flex-col border-b border-border bg-sidebar/95 backdrop-blur">
           {/* Mobile Row 1: Aligned clear of T3's global top-left SidebarTrigger */}
           {mobileSearchOpen ? (
             <div className="flex h-[var(--workspace-topbar-height,52px)] items-center gap-2 pl-[calc(var(--workspace-controls-left,0.75rem)+2.5rem)] pr-2.5">
@@ -3114,7 +3116,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   }}
                   placeholder="Find thread, project, machine…"
                   autoFocus
-                  className="h-8 w-full rounded-full border border-border/70 bg-background/90 pl-8 pr-8 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
+                  className="h-8 w-full rounded-full border border-border bg-background/90 pl-8 pr-8 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
                 />
                 {activeFilters.query ? (
                   <button
@@ -3142,7 +3144,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             <div className="flex h-[var(--workspace-topbar-height,52px)] items-center justify-between gap-1.5 pl-[calc(var(--workspace-controls-left,0.75rem)+2.5rem)] pr-2.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 {/* Mobile Map vs List Outline segmented toggle */}
-                <div className="inline-flex items-center rounded-full border border-border/60 bg-background/70 p-0.5 text-[11px]">
+                <div className="inline-flex items-center rounded-full border border-border bg-background/70 p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => {
@@ -3188,7 +3190,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     "relative inline-flex size-8 items-center justify-center rounded-full border transition-colors",
                     activeFilters.query
                       ? "border-primary/60 bg-primary/15 text-primary"
-                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                      : "border-border bg-background/70 text-muted-foreground active:bg-accent",
                   )}
                   aria-label="Search canvas"
                 >
@@ -3209,7 +3211,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     "relative inline-flex h-8 items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition-colors",
                     filtersOpen || activeFilterCount > 0
                       ? "border-primary/60 bg-primary/15 text-foreground"
-                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                      : "border-border bg-background/70 text-muted-foreground active:bg-accent",
                   )}
                   aria-label="Open filters"
                 >
@@ -3252,7 +3254,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     "relative inline-flex size-8 items-center justify-center rounded-full border transition-colors",
                     mobileSheet === "more"
                       ? "border-primary/60 bg-primary/15 text-foreground"
-                      : "border-border/60 bg-background/70 text-muted-foreground active:bg-accent",
+                      : "border-border bg-background/70 text-muted-foreground active:bg-accent",
                   )}
                   aria-label="Canvas tools and settings"
                 >
@@ -3276,7 +3278,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           {/* Mobile Row 2: Single-line horizontally scrollable quick chip rail */}
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto px-2.5 pb-2 pt-0.5 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {/* Live / Time quick presets */}
-            <div className="inline-flex shrink-0 items-center rounded-full border border-border/60 bg-background/60 p-0.5">
+            <div className="inline-flex shrink-0 items-center rounded-full border border-border bg-background/60 p-0.5">
               <button
                 type="button"
                 onClick={() => setLiveOnly((v) => !v)}
@@ -3346,7 +3348,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 arrangeOpen
                   ? "border-primary/60 bg-primary/15 text-foreground"
-                  : "border-border/60 bg-background/60 text-muted-foreground",
+                  : "border-border bg-background/60 text-muted-foreground",
               )}
             >
               <SlidersHorizontalIcon className="size-3" />
@@ -3368,7 +3370,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 persisted.mapSpread === "islands"
                   ? "border-primary/55 bg-primary/15 text-primary"
-                  : "border-border/60 bg-background/60 text-muted-foreground",
+                  : "border-border bg-background/60 text-muted-foreground",
               )}
             >
               {persisted.mapSpread === "islands" ? "Islands" : "Compact"}
@@ -3389,22 +3391,22 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             ) : null}
 
             {timeChipLabel ? (
-              <span className="inline-flex shrink-0 items-center rounded-full border border-border/60 bg-background/60 px-2 py-1 font-mono text-[10px] text-muted-foreground">
+              <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-background/60 px-2 py-1 font-mono text-[10px] text-muted-foreground">
                 {timeChipLabel}
               </span>
             ) : null}
 
-            <span className="shrink-0 pl-0.5 text-[10.5px] text-muted-foreground/80">
+            <span className="shrink-0 pl-0.5 text-[10.5px] text-muted-foreground">
               {layout.nodes.length} cards
             </span>
           </div>
         </header>
       ) : (
-        <header className="relative z-30 flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-sidebar/90 px-3 py-2 backdrop-blur">
+        <header className="relative z-30 flex flex-wrap items-center gap-1.5 border-b border-border bg-sidebar/90 px-3 py-2 backdrop-blur">
         <button
           type="button"
           onClick={closeSurface}
-          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 hover:bg-accent"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 hover:bg-accent"
           title="Back to Chat (Esc)"
         >
           <ArrowLeftIcon className="size-3.5" />
@@ -3412,7 +3414,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         </button>
 
         {/* Live vs Time presets */}
-        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
+        <div className="inline-flex items-center rounded-full border border-border bg-background/60 p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setLiveOnly((v) => !v)}
@@ -3454,7 +3456,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         </div>
 
         {/* Layout mode selector + Dynamic Arrange dropdown */}
-        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
+        <div className="inline-flex items-center rounded-full border border-border bg-background/60 p-0.5 text-[11px]">
           {(
             [
               ["groups", "Groups"],
@@ -3519,7 +3521,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
                     arrangeOpen || customActive
                       ? "border-primary/60 bg-primary/15 text-foreground"
-                      : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                      : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                   title="Choose dynamic canvas grouping, arrangement, and sort order"
                 >
@@ -3545,7 +3547,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
                     {/* Group by */}
                     <div className="mb-2.5">
-                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                         Group frames by
                       </div>
                       <div className="grid grid-cols-3 gap-1">
@@ -3575,7 +3577,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                               "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
                               persisted.mode === id
                                 ? "border-primary/60 bg-primary/15 text-foreground"
-                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
                             )}
                           >
                             {label}
@@ -3586,7 +3588,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
                     {/* Arrangement style */}
                     <div className="mb-2.5">
-                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                         Thread arrangement
                       </div>
                       <div className="space-y-1">
@@ -3616,7 +3618,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                               "flex w-full flex-col rounded-lg border px-2.5 py-1.5 text-left transition-colors",
                               persisted.arrangement === id
                                 ? "border-primary/60 bg-primary/12 text-foreground"
-                                : "border-border/50 text-foreground/90 hover:bg-accent",
+                                : "border-border text-foreground/90 hover:bg-accent",
                             )}
                           >
                             <span className="text-[11px] font-medium">{title}</span>
@@ -3628,7 +3630,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
                     {/* Sort order */}
                     <div className="mb-2.5">
-                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                         Sort inside frames
                       </div>
                       <div className="grid grid-cols-3 gap-1">
@@ -3654,7 +3656,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                               "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors",
                               persisted.sortOrder === id
                                 ? "border-primary/60 bg-primary/15 text-foreground"
-                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
                             )}
                           >
                             {label}
@@ -3665,7 +3667,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
                     {/* Map spread (Compact vs GTA-style Islands) */}
                     <div>
-                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                         Map spread
                       </div>
                       <div className="grid grid-cols-2 gap-1">
@@ -3695,7 +3697,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                               "flex flex-col rounded-md border px-2 py-1 text-left transition-colors",
                               persisted.mapSpread === id
                                 ? "border-primary/60 bg-primary/15 text-foreground"
-                                : "border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
                             )}
                           >
                             <span className="text-[10.5px] font-medium">{title}</span>
@@ -3712,7 +3714,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         </div>
 
         {/* Pan vs Marquee Select tool toggle (Figma / Keynote style) */}
-        <div className="inline-flex items-center rounded-full border border-border/60 bg-background/60 p-0.5 text-[11px]">
+        <div className="inline-flex items-center rounded-full border border-border bg-background/60 p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setPointerTool("pan")}
@@ -3750,14 +3752,14 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
             filtersOpen || activeFilterCount > 0
               ? "border-primary/60 bg-primary/15 text-foreground"
-              : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+              : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
           title="Open full filter bar (machines, projects, groups, labels, statuses, custom time, lenses)"
         >
           <FilterIcon className="size-3" />
           <span>Filters</span>
           {activeFilterCount > 0 ? (
-            <span className="rounded-full bg-primary/25 px-1.5 py-0 text-[9.5px] font-semibold text-primary">
+            <span className="rounded-full bg-primary px-1.5 py-0 text-[9.5px] font-semibold text-primary-foreground">
               {activeFilterCount}
             </span>
           ) : null}
@@ -3776,7 +3778,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors",
             canvasSyncSidebarFilters
               ? "border-sky-400/60 bg-sky-500/15 text-sky-400"
-              : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+              : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
           title="Mirror your current Sidebar filters onto the Canvas live"
         >
@@ -3851,7 +3853,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 ) : (
                   filteredProjectsByEnv.map((env) => (
                     <div key={env.environmentId}>
-                      <div className="mb-1 flex items-center gap-1.5 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <div className="mb-1 flex items-center gap-1.5 px-1.5 text-[10px] font-medium text-muted-foreground">
                         <span
                           className={cn(
                             "size-1.5 rounded-full",
@@ -3888,7 +3890,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   ))
                 )}
               </div>
-              <div className="mt-2 space-y-1 border-t border-border/60 pt-1.5">
+              <div className="mt-2 space-y-1 border-t border-border pt-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -3937,7 +3939,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             setUsageOpen(false);
             openAssembleGroupModal([]);
           }}
-          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Create a new group on canvas"
         >
           <LayersIcon className="size-3" />
@@ -3953,7 +3955,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             setUsageOpen(false);
             openCommandPalette({ open: "add-project" });
           }}
-          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Add a new project / repository…"
         >
           <FolderPlusIcon className="size-3" />
@@ -3963,7 +3965,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => addStickyNote()}
-          className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Add sticky note to canvas"
         >
           <StickyNoteIcon className="size-3" />
@@ -3980,7 +3982,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               setNewThreadMenuOpen(false);
             }}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
               machinesOpen
                 ? "bg-foreground/12 text-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -3988,7 +3990,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             title="Machines & live CPU / RAM headroom"
           >
             <MonitorIcon className="size-3" />
-            <span className="text-[10px] opacity-80">
+            <span className="text-[10px]">
               {onlineCount}/{environments.length}
             </span>
           </button>
@@ -4024,7 +4026,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   ? "border-rose-400/55 bg-rose-500/12 text-rose-300 hover:bg-rose-500/20"
                   : quotaBottleneck?.severity === "low" || quotaBottleneck?.severity === "overPace"
                     ? "border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-                    : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
             title={
               quotaBottleneck
@@ -4070,7 +4072,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           type="button"
           onClick={() => setHintMode((v) => !v)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
+            "inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2 py-1 text-[11px] font-medium transition-colors",
             hintMode
               ? "border-primary/60 bg-primary/15 text-primary"
               : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -4102,7 +4104,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               }
             }}
             placeholder="Find thread… (/)"
-            className="h-7 w-36 sm:w-48 rounded-full border border-border/60 bg-background/70 pl-7 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
+            className="h-7 w-36 sm:w-48 rounded-full border border-border bg-background/70 pl-7 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-ring"
           />
           {activeFilters.query ? (
             <button
@@ -4369,7 +4371,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium",
                       canvasSyncSidebarFilters
                         ? "border-sky-400/60 bg-sky-500/15 text-sky-400"
-                        : "border-border/60 bg-background/60 text-muted-foreground",
+                        : "border-border bg-background/60 text-muted-foreground",
                     )}
                   >
                     <Link2Icon className="size-3" />
@@ -4640,7 +4642,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     <div
                       className="inline-flex min-w-0 select-none items-center gap-1.5 text-left font-semibold"
                       style={{
-                        color: frame.color,
+                        // The raw hue fails on light ground, so it is mixed towards the text colour.
+                        color: `color-mix(in oklab, ${frame.color} 48%, var(--foreground))`,
                         fontSize: mobileClusterZoom
                           ? `${Math.round(Math.min(20, Math.max(13, 9.5 / Math.max(0.35, camera.zoom))))}px`
                           : "12px",
@@ -4723,7 +4726,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-semibold transition-colors",
                           (frame.foldedQuietCount ?? 0) > 0
                             ? "border-primary/60 bg-primary/20 text-primary"
-                            : "border-border/60 bg-background/80 text-muted-foreground hover:text-foreground",
+                            : "border-border bg-background/80 text-muted-foreground hover:text-foreground",
                         )}
                         style={
                           mobileClusterZoom
@@ -4764,7 +4767,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         type="button"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => openEditGroupModal(frame.groupId!)}
-                        className="rounded-full p-1 text-muted-foreground/75 hover:bg-background/80 hover:text-foreground"
+                        className="rounded-full p-1 text-muted-foreground hover:bg-background/80 hover:text-foreground"
                         title={`Customize ${frame.title} (icon, color, name)`}
                       >
                         <PaletteIcon className="size-3" />
@@ -4774,7 +4777,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => launchFromFrame(frame)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/75 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background/75 px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
                       title={`New thread in ${frame.title}`}
                     >
                       <PlusIcon className="size-3" />
@@ -4788,7 +4791,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                           e.stopPropagation();
                           openActionSheetAtCenter("frame", { frameId: frame.id });
                         }}
-                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/75 text-muted-foreground active:bg-accent active:text-foreground"
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background/75 text-muted-foreground active:bg-accent active:text-foreground"
                         aria-label={`District actions for ${frame.title}`}
                       >
                         <MoreHorizontalIcon className="size-3.5" />
@@ -4803,7 +4806,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     data-canvas-scroll
                     className="h-[calc(100%-44px)] overflow-y-auto overscroll-contain px-3 pb-3 pt-0.5 [scrollbar-width:thin]"
                   >
-                    <div className="rounded-xl border border-border/60 bg-popover/90 p-2.5 shadow-xs">
+                    <div className="rounded-xl border border-border bg-popover/90 p-2.5 shadow-xs">
                       <CompactSubscriptionQuotas
                         providers={quotaProviders}
                         showUsed={quotaShowUsed}
@@ -4814,7 +4817,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 ) : !frame.collapsed && frame.threadKeys.length === 0 ? (
                   <div className="flex h-[calc(100%-44px)] items-center justify-center px-4 pb-3">
                     <div
-                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-3 text-center text-[11px] text-muted-foreground/80"
+                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-3 text-center text-[11px] text-muted-foreground"
                       style={{
                         borderColor: `color-mix(in srgb, ${frame.color} 35%, transparent)`,
                       }}
@@ -4893,7 +4896,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       >
                         <div
                           className="flex items-center gap-2.5 font-bold leading-tight"
-                          style={{ color: frame.color, fontSize: `${titlePx}px` }}
+                          style={{ color: `color-mix(in oklab, ${frame.color} 48%, var(--foreground))`, fontSize: `${titlePx}px` }}
                         >
                           {frame.kind === "subscriptions" ? (
                             <span
@@ -5264,7 +5267,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       ? "border-primary ring-2 ring-primary/30 shadow-lg"
                       : thread.hasPendingApproval
                         ? "border-amber-400/65 hover:border-amber-400"
-                        : "border-border/80 hover:border-foreground/30",
+                        : "border-border hover:border-foreground/30",
                   thread.hasPendingApproval && "z-10",
                   isBeingDragged && "z-30 opacity-92 shadow-2xl",
                   isConnectSource && "border-violet-400 ring-2 ring-violet-400/40",
@@ -5553,7 +5556,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       </span>
                     ) : null}
                     {thread.branch ? <GitBranchIcon className="size-2.5 opacity-60" /> : null}
-                    <span className="font-mono text-[9.5px] opacity-75">
+                    <span className="font-mono text-[9.5px]">
                       {formatRelativeShort(thread.updatedAtMs)}
                     </span>
                   </div>
@@ -5608,7 +5611,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     };
                     stageRef.current?.setPointerCapture(ev.pointerId);
                   }}
-                  className="absolute bottom-0 right-0 z-10 flex size-3.5 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground/45 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                  className="absolute bottom-0 right-0 z-10 flex size-3.5 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
                   title="Drag to resize card"
                 >
                   <svg viewBox="0 0 10 10" className="size-2">
@@ -6196,7 +6199,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           className="absolute bottom-3 left-3 z-20 flex max-w-[68%] flex-col items-start gap-2"
         >
           {shelfThreads.length > 0 ? (
-            <div className="flex max-w-full flex-col rounded-xl border border-border/70 bg-popover/92 shadow-lg backdrop-blur">
+            <div className="flex max-w-full flex-col rounded-xl border border-border bg-popover/92 shadow-lg backdrop-blur">
               <button
                 type="button"
                 onClick={() => setShelfCollapsed((v) => !v)}
@@ -6225,7 +6228,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                         scheduleShelfHover(t.key, rect.left + rect.width / 2);
                       }}
                       onMouseLeave={scheduleShelfLeave}
-                      className="inline-flex shrink-0 cursor-grab items-center gap-1 rounded-lg border border-border/70 bg-card px-2 py-1 text-[11px] hover:border-foreground/30 active:cursor-grabbing"
+                      className="inline-flex shrink-0 cursor-grab items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px] hover:border-foreground/30 active:cursor-grabbing"
                       title="Drag onto canvas or click for Quick View"
                     >
                       <button
@@ -6264,7 +6267,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-full border border-border/70 bg-popover/90 px-3 py-1 text-[11px] text-muted-foreground shadow-md backdrop-blur">
+          <div className="flex flex-wrap items-center gap-2 rounded-full border border-border bg-popover/90 px-3 py-1 text-[11px] text-muted-foreground shadow-md backdrop-blur">
             <span className="inline-flex items-center gap-1 font-medium text-foreground">
               <span
                 className={cn(
@@ -6366,7 +6369,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 />
               ) : null}
 
-              <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover/92 p-1 text-[11px] shadow-md backdrop-blur">
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-popover/92 p-1 text-[11px] shadow-md backdrop-blur">
                 <button
                   type="button"
                   onClick={() =>
@@ -6583,7 +6586,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         const spokeItems = (
           <>
             {!isMobile ? (
-              <div className="truncate px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="truncate px-2 py-1 text-[10px] font-medium text-muted-foreground">
                 From “{plusThread.title}”
               </div>
             ) : null}
@@ -6629,7 +6632,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </button>
 
             <div className="my-1.5 h-px bg-border/60 sm:my-1" />
-            <div className="px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="px-2 py-0.5 text-[9.5px] font-medium text-muted-foreground">
               Attach live panel (tethered)
             </div>
             {plusThread.cwd && !plusThread.isDemo ? (
@@ -6762,7 +6765,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
           >
             {isMultiSelectionMenu ? (
               <>
-                <div className="border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-sky-400">
+                <div className="border-b border-border px-2 py-1 text-[10.5px] font-semibold text-sky-400">
                   {selectedKeys.length} threads selected
                 </div>
                 <div className="py-1">
@@ -6783,8 +6786,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     Interlink (hub &amp; spoke)
                   </button>
                 </div>
-                <div className="border-t border-border/60 px-2 py-1.5">
-                  <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="border-t border-border px-2 py-1.5">
+                  <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                     Move {selectedKeys.length} threads to group
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -6811,7 +6814,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     </button>
                   </div>
                 </div>
-                <div className="border-t border-border/60 py-1">
+                <div className="border-t border-border py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -6876,7 +6879,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </>
             ) : contextMenu.kind === "card" && ct ? (
               <>
-                <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+                <div className="truncate border-b border-border px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
                   {ct.title}
                 </div>
 
@@ -7018,7 +7021,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </div>
 
                 {/* Section 2: Window & Triage (full sidebar parity) */}
-                <div className="border-t border-border/60 py-1">
+                <div className="border-t border-border py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -7105,9 +7108,9 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </div>
 
                 {/* Section 3: Move to Group & Labels */}
-                <div className="border-t border-border/60 py-1">
+                <div className="border-t border-border py-1">
                   <div className="px-2 pt-1 pb-1">
-                    <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                       Move to group
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -7150,7 +7153,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
 
                   {labels.length > 0 ? (
                     <div className="px-2 pt-1 pb-1">
-                      <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <div className="mb-1 text-[9.5px] font-medium text-muted-foreground">
                         Labels
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -7179,7 +7182,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </div>
 
                 {/* Section 4: Thread Management */}
-                <div className="border-t border-border/60 py-1">
+                <div className="border-t border-border py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -7303,7 +7306,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </div>
 
                 {/* Section 5: Archive & Delete */}
-                <div className="border-t border-border/60 py-1">
+                <div className="border-t border-border py-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -7333,7 +7336,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </>
             ) : contextMenu.kind === "frame" && contextFrame ? (
               <>
-                <div className="truncate border-b border-border/60 px-2 py-1 text-[10px] font-semibold text-muted-foreground">
+                <div className="truncate border-b border-border px-2 py-1 text-[10px] font-semibold text-muted-foreground">
                   {contextFrame.title}
                 </div>
                 <div className="py-1">
@@ -7463,8 +7466,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </button>
 
                 {/* Cascading Terminal -> Machine -> Project / System root */}
-                <div className="mt-0.5 rounded-lg border border-border/50 bg-muted/25 p-1">
-                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                <div className="mt-0.5 rounded-lg border border-border bg-muted/25 p-1">
+                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
                     <span className="inline-flex items-center gap-1">
                       <TerminalIcon className="size-3" />
                       Terminal here
@@ -7538,7 +7541,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                                 worldPt: contextMenu.worldPoint,
                               })
                             }
-                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border/50 px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
                             <MonitorIcon className="size-3 shrink-0" />
                             <span>System root (/)</span>
@@ -7600,7 +7603,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               </>
             ) : (
               <>
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground">
                   New thread here
                 </div>
                 <input
@@ -7684,8 +7687,8 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 </button>
 
                 {/* Cascading Terminal -> Machine -> Project / System root (t3-grid parity!) */}
-                <div className="mt-0.5 rounded-lg border border-border/50 bg-muted/25 p-1">
-                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                <div className="mt-0.5 rounded-lg border border-border bg-muted/25 p-1">
+                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
                     <span className="inline-flex items-center gap-1">
                       <TerminalIcon className="size-3" />
                       Terminal here
@@ -7759,7 +7762,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                                 worldPt: contextMenu.worldPoint,
                               })
                             }
-                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border/50 px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="flex w-full items-center gap-1.5 rounded-md border-t border-border px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
                             <MonitorIcon className="size-3 shrink-0" />
                             <span>System root (/)</span>
@@ -7846,7 +7849,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
         >
           <div className="space-y-4 text-[12px]">
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1.5 text-[10px] font-medium text-muted-foreground">
                 Group frames by
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -7876,7 +7879,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "rounded-lg border px-2.5 py-2 text-[12px] font-medium transition-colors",
                       persisted.mode === id
                         ? "border-primary/60 bg-primary/15 text-foreground"
-                        : "border-border/60 text-muted-foreground active:bg-accent",
+                        : "border-border text-muted-foreground active:bg-accent",
                     )}
                   >
                     {label}
@@ -7886,7 +7889,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </div>
 
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1.5 text-[10px] font-medium text-muted-foreground">
                 Thread arrangement
               </div>
               <div className="space-y-1.5">
@@ -7916,7 +7919,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "flex w-full flex-col rounded-xl border px-3 py-2 text-left transition-colors",
                       persisted.arrangement === id
                         ? "border-primary/60 bg-primary/12 text-foreground"
-                        : "border-border/60 text-foreground/90 active:bg-accent",
+                        : "border-border text-foreground/90 active:bg-accent",
                     )}
                   >
                     <span className="text-[12.5px] font-medium">{title}</span>
@@ -7927,7 +7930,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </div>
 
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1.5 text-[10px] font-medium text-muted-foreground">
                 Sort inside frames
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -7953,7 +7956,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "rounded-lg border px-2.5 py-2 text-[12px] font-medium transition-colors",
                       persisted.sortOrder === id
                         ? "border-primary/60 bg-primary/15 text-foreground"
-                        : "border-border/60 text-muted-foreground active:bg-accent",
+                        : "border-border text-muted-foreground active:bg-accent",
                     )}
                   >
                     {label}
@@ -7963,7 +7966,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             </div>
 
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1.5 text-[10px] font-medium text-muted-foreground">
                 Map spread
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -7986,7 +7989,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "flex flex-col rounded-xl border px-3 py-2 text-left transition-colors",
                       persisted.mapSpread === id
                         ? "border-primary/60 bg-primary/15 text-foreground"
-                        : "border-border/60 text-muted-foreground active:bg-accent",
+                        : "border-border text-muted-foreground active:bg-accent",
                     )}
                   >
                     <span className="text-[12.5px] font-medium">{title}</span>
@@ -8036,7 +8039,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
               ) : (
                 filteredProjectsByEnv.map((env) => (
                   <div key={env.environmentId}>
-                    <div className="mb-1 flex items-center gap-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <div className="mb-1 flex items-center gap-1.5 px-1 text-[10.5px] font-medium text-muted-foreground">
                       <span
                         className={cn(
                           "size-1.5 rounded-full",
@@ -8059,7 +8062,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                               groupId: newThreadGroupId || null,
                             })
                           }
-                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/60 px-3 py-2.5 text-left text-[12.5px] active:bg-accent"
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-card/60 px-3 py-2.5 text-left text-[12.5px] active:bg-accent"
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -8073,7 +8076,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 ))
               )}
             </div>
-            <div className="border-t border-border/60 pt-2">
+            <div className="border-t border-border pt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -8157,7 +8160,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 openAssembleGroupModal([]);
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
             >
               <LayersIcon className="size-4 text-sky-400" />
               <span>New group / district…</span>
@@ -8168,7 +8171,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 openCommandPalette({ open: "add-project" });
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
             >
               <FolderPlusIcon className="size-4 text-primary" />
               <span>Add project / repository…</span>
@@ -8180,7 +8183,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 addStickyNote();
                 if (mobileView === "list") setMobileView("map");
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
             >
               <StickyNoteIcon className="size-4 text-amber-400" />
               <span>Sticky note (checklist / image)</span>
@@ -8192,7 +8195,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 addWebPreview();
                 if (mobileView === "list") setMobileView("map");
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
             >
               <GlobeIcon className="size-4 text-sky-400" />
               <span>Web preview (localhost / URL)</span>
@@ -8203,7 +8206,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 openActionSheetAtCenter("canvas");
               }}
-              className="flex w-full items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left font-medium active:bg-accent"
             >
               <TerminalIcon className="size-4 text-emerald-400" />
               <span>Terminal here (choose machine)…</span>
@@ -8225,7 +8228,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 setArrangeOpen(true);
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
             >
               <span className="flex items-center gap-2.5 font-medium">
                 <SlidersHorizontalIcon className="size-4 text-primary" />
@@ -8242,7 +8245,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 setMachinesOpen(true);
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
             >
               <span className="flex items-center gap-2.5 font-medium">
                 <MonitorIcon className="size-4 text-emerald-400" />
@@ -8259,7 +8262,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 setUsageOpen(true);
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
             >
               <span className="flex items-center gap-2.5 font-medium">
                 <GaugeIcon className="size-4 text-primary" />
@@ -8288,7 +8291,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setCanvasSyncSidebarFilters(!canvasSyncSidebarFilters)}
-              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
             >
               <span className="flex items-center gap-2.5 font-medium">
                 <Link2Icon className="size-4 text-sky-400" />
@@ -8320,7 +8323,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 });
                 setMobileSheet(null);
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-card/70 px-3.5 py-2.5 text-left active:bg-accent"
             >
               <span className="flex items-center gap-2.5 font-medium">
                 <MoveIcon className="size-4 text-violet-400" />
@@ -8346,7 +8349,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   setMobileView("map");
                   window.requestAnimationFrame(() => fitView());
                 }}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
               >
                 <Maximize2Icon className="size-3.5" />
                 Fit canvas
@@ -8358,7 +8361,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                   setMobileView("map");
                   tidyCanvasLayout();
                 }}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card/70 px-3 py-2.5 text-[12px] font-medium active:bg-accent"
               >
                 <LayoutGridIcon className="size-3.5" />
                 Tidy layout
@@ -8379,7 +8382,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 setMobileSheet(null);
                 tidyCanvasLayout();
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground active:bg-accent"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground active:bg-accent"
             >
               <LayoutGridIcon className="size-3" />
               Tidy
@@ -8436,7 +8439,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             {shelfThreads.slice(0, 30).map((t) => (
               <div
                 key={t.key}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-card/80 px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card/80 px-3 py-2.5"
               >
                 <button
                   type="button"
@@ -8466,7 +8469,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     pinShelfThreadToCanvas(t.key, pt);
                     setMobileSheet(null);
                   }}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background px-2.5 text-[11px] font-medium text-foreground active:bg-accent"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[11px] font-medium text-foreground active:bg-accent"
                 >
                   <PinIcon className="size-3" />
                   Pin
@@ -8610,7 +8613,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       "flex h-8 items-center justify-center rounded-lg border transition-colors",
                       active
                         ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                        : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                     )}
                     title={label}
                   >
@@ -8736,13 +8739,13 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
             className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-background shadow-2xl sm:h-[88vh] sm:w-[min(1120px,92vw)] sm:rounded-2xl sm:border sm:border-border"
           >
             {/* Quick View Top Bar (z-[60] clears SidebarTrigger; safe-area aware on mobile PWA) */}
-            <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-sidebar px-2.5 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:flex-wrap sm:px-3.5 sm:py-2">
+            <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-2.5 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:flex-wrap sm:px-3.5 sm:py-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 {isMobile ? (
                   <button
                     type="button"
                     onClick={() => setQuickView(null)}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/85 px-2.5 text-[11.5px] font-semibold text-foreground active:bg-accent"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-border bg-background/85 px-2.5 text-[11.5px] font-semibold text-foreground active:bg-accent"
                     aria-label="Return to Canvas"
                   >
                     <ArrowLeftIcon className="size-3.5" />
@@ -8783,7 +8786,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                       assignThreadToGroup(quickView.threadKey, nextGid);
                     }
                   }}
-                  className="h-8 max-w-[100px] rounded-full border border-border/70 bg-background px-2 text-[11px] text-foreground outline-none hover:border-border sm:h-7 sm:max-w-none sm:px-2.5"
+                  className="h-8 max-w-[100px] rounded-full border border-border bg-background px-2 text-[11px] text-foreground outline-none hover:border-border sm:h-7 sm:max-w-none sm:px-2.5"
                   title="Assign thread to Group"
                 >
                   <option value="">{isMobile ? "Group" : "Group: None"}</option>
@@ -8801,7 +8804,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                     setReturnToCanvasAvailable(true);
                     closeSurface();
                   }}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent sm:h-7 sm:px-2.5"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent sm:h-7 sm:px-2.5"
                   title="Keep open as full-screen thread"
                 >
                   <ArrowUpRightIcon className="size-3.5" />
@@ -8810,7 +8813,7 @@ export function CustomCanvasView({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => setQuickView(null)}
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-border/70 bg-background text-foreground hover:bg-accent active:bg-accent sm:size-7 sm:border-transparent sm:bg-transparent sm:text-muted-foreground sm:hover:text-foreground"
+                  className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-background text-foreground hover:bg-accent active:bg-accent sm:size-7 sm:border-transparent sm:bg-transparent sm:text-muted-foreground sm:hover:text-foreground"
                   aria-label="Close thread and return to Canvas"
                   title="Close Quick View and return to Canvas (Esc)"
                 >

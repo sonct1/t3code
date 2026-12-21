@@ -87,10 +87,10 @@ export function MultiSelectDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "inline-flex items-center justify-between gap-1 rounded border px-1.5 py-1 text-left text-[10.5px] transition-colors",
+          "inline-flex items-center justify-between gap-1 rounded border px-1.5 py-1 text-left text-2xs transition-colors",
           selectedIds.length > 0
             ? "border-primary/60 bg-primary/12 text-primary font-medium"
-            : "border-border/70 bg-background text-foreground hover:bg-accent/60",
+            : "border-border bg-background text-foreground hover:bg-accent/60",
           className,
         )}
       >
@@ -103,7 +103,7 @@ export function MultiSelectDropdown({
             <div
               ref={menuRef}
               style={{ top: pos.top, left: pos.left, minWidth: pos.width }}
-              className="fixed z-[9999] max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-[11px] text-popover-foreground shadow-2xl [-webkit-app-region:no-drag]"
+              className="fixed z-[9999] max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-2xl [-webkit-app-region:no-drag]"
             >
               <button
                 type="button"
@@ -123,7 +123,7 @@ export function MultiSelectDropdown({
               </button>
 
               {options.length > 0 ? (
-                <div className="my-1 border-t border-border/50" />
+                <div className="my-1 border-t border-border" />
               ) : null}
 
               {options.map((opt) => {

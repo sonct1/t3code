@@ -757,7 +757,7 @@ export function CanvasWebPreviewCard(props: {
     >
       <div
         onPointerDown={onStartDrag}
-        className="flex h-8 shrink-0 cursor-grab items-center gap-1.5 border-b border-border/60 bg-muted/45 px-2 text-[10.5px] active:cursor-grabbing"
+        className="flex h-8 shrink-0 cursor-grab items-center gap-1.5 border-b border-border bg-muted/45 px-2 text-[10.5px] active:cursor-grabbing"
       >
         <GlobeIcon className="size-3 shrink-0 text-sky-400" />
         {ownerTitle ? (
@@ -778,7 +778,7 @@ export function CanvasWebPreviewCard(props: {
           }}
           onBlur={commitUrl}
           placeholder="localhost:5173"
-          className="h-5 min-w-0 flex-1 rounded border border-border/60 bg-background px-1.5 font-mono text-[10px] outline-none focus:border-sky-400"
+          className="h-5 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-[10px] outline-none focus:border-sky-400"
         />
         <button
           type="button"
@@ -1014,7 +1014,7 @@ function CanvasThreadBrowserBody({ thread }: { thread: CustomThreadItem }) {
   return (
     <div className="flex h-full flex-col">
       {tabs.length > 1 ? (
-        <div className="flex items-center gap-1.5 border-b border-border/50 bg-muted/30 px-2 py-1 text-[10px]">
+        <div className="flex items-center gap-1.5 border-b border-border bg-muted/30 px-2 py-1 text-[10px]">
           <select
             value={activeTab.tabId}
             onChange={(e) => setSelectedTabId(e.target.value)}
@@ -1090,7 +1090,7 @@ function CanvasThreadDeviceBody({ thread }: { thread: CustomThreadItem }) {
   return (
     <div className="flex h-full flex-col">
       {sessions.length > 1 ? (
-        <div className="flex items-center gap-1.5 border-b border-border/50 bg-muted/30 px-2 py-1 text-[10px]">
+        <div className="flex items-center gap-1.5 border-b border-border bg-muted/30 px-2 py-1 text-[10px]">
           <select
             value={current.key}
             onChange={(e) => setSelectedKey(e.target.value)}
@@ -1169,7 +1169,7 @@ export function CanvasPinnedPanelCard(props: {
       <div
         onPointerDown={expanded ? undefined : onStartDrag}
         className={cn(
-          "flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/35 px-2.5 text-[11px]",
+          "flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/35 px-2.5 text-[11px]",
           !expanded && "cursor-grab active:cursor-grabbing",
         )}
       >
@@ -1220,7 +1220,7 @@ export function CanvasPinnedPanelCard(props: {
       {!expanded ? (
         <div
           onPointerDown={onStartResize}
-          className="absolute bottom-0 right-0 z-20 flex size-4 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground/70 hover:text-foreground"
+          className="absolute bottom-0 right-0 z-20 flex size-4 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground hover:text-foreground"
           title="Drag to resize panel"
         >
           <svg viewBox="0 0 10 10" className="size-2.5">

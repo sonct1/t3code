@@ -1,5 +1,9 @@
 export type CustomThreadStatus = "working" | "idle" | "settled" | "archived";
 export type CustomSidebarMode = "groups" | "projects" | "environments" | "stock";
+/** The five Summit designs. Each one shapes the sidebar and, separately, the Home page. */
+export type SummitLayout = "ridge" | "vista" | "traverse" | "drift" | "horizon";
+/** Two-line thread rows, or one line each for long lists. */
+export type SummitDensity = "comfortable" | "compact";
 export type TimeWindowFilter = "all" | "1h" | "6h" | "24h" | "7d" | "custom";
 export type TimeDirection = "within" | "older";
 export type HomeWindow = "6h" | "24h" | "3d" | "all";

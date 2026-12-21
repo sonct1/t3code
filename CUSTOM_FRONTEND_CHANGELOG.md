@@ -2,6 +2,55 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-22
+
+### Added
+
+- **Views and Layout in the top-right corner** of every screen: the chat, pinned tabs, custom views, and the pull request, issue, workflow and usage pages. They drop their labels when space is short and stay clear of the stock panel buttons. On phones both are in the bottom bar.
+- **Views directory**: one searchable list of custom views, launch actions, group spaces, development pages and settings. It replaces the bottom bar's Views menu.
+- **Vista and Horizon layouts**, which complete the set of five with Ridge, Traverse and Drift. Vista is a slim icon rail with a pop-over thread list and repository shortcuts. Horizon has a repository switcher, short sections with **Show more**, and a quota meter.
+- **A Home page for each layout**: composer beside activity, task shortcuts, project cards, or a panorama. **Mix and match** pairs any sidebar with any Home.
+- **Theme** (light, dark or system) in the layout menu.
+
+### Changed
+
+- The sidebar footer's **Layout and density** is now **Layout and appearance** and opens the same menu as the top-right pill.
+
+### Fixed
+
+- **New thread** did nothing visible while Home, Canvas or Feed was open. It now always leaves the open view, falls back to the first live project, and puts the caret in the composer.
+- `Esc` left an open menu on screen in Amp, Capy, Hoplite and Fleet Canvas.
+- With the sidebar collapsed, its toggle covered the first pinned tab.
+- On phones, the model picker ran off the top of the screen and hid its provider tabs and search, the Traverse rail began below an empty band, and the Council composer cut off its hint.
+- Agent Feed cards showed raw Markdown such as `**bold**` and `##`. They now render it, in the preview and in the full thread.
+- With demo data on, **New thread** on a phone closed the drawer that held its form.
+
+## 2026-12-21
+
+### Added
+
+- **Summit visual system** (`summit.css`, `summitScenery.ts`): a light and a dark palette on T3 Code's own theme tokens, Figtree as the default interface font, and generated ridgeline scenery on Home and new threads. A theme or font picked in Settings still wins, and Stock mode removes all of it. Replaces the Glasshouse styles.
+- **Layouts and density**: choose **Ridge**, **Traverse** or **Drift**, with two-line or one-line thread rows, from the sidebar footer. The choice stays on this device.
+- **Home launcher**: describe a task, pick a project and optional group, and continue in the stock composer with the text and group context already in place.
+- **Recent work on the new-thread screen**, with tabs for threads that need you and pinned threads.
+- **Search box** always visible in the sidebar, and **Pin tab** in the bottom bar while no tabs are open.
+
+### Changed
+
+- **Sidebar**: views are named rows, launch actions live in one menu beside **New thread**, saved lenses are tabs, and rows show the provider, state and location in two lines. The machine name shows only when more than one machine is linked. Hover actions float over the row, so titles get its full width.
+- **Home**: Moving now, Ready for review and Recent are tabs over one table. Needs you moved above them.
+- **Views menu, sidebar and Traverse rail** read one list of views (`customViews.tsx`).
+- **Tab bar** hides in the chat while no tabs are open, instead of adding an empty second header.
+- Section labels use sentence case, 9 to 10px text moved up a step outside the Canvas, and main actions share one color across Swarm, Council, Amp and Capy.
+
+### Fixed
+
+- At the default sidebar width, the Filter, Add project, Select, Collapse and Stock buttons ran under the main pane and could not be clicked.
+- Threads started from the CLI or by another agent were not highlighted in the sidebar, never became the active tab, and were not found as the target for group context or the model picker, because their ids are encoded in the URL (`threadRoute.ts`).
+- The sidebar toggle was invisible in the light theme.
+- Status, label and Canvas district text was too faint in the light theme and now meets 4.5:1.
+- On phones, the sidebar toggle covered the titles of Feed, Home, Amp, Capy and Hoplite, the Council composer ran off screen, and Hoplite squeezed its thread pane beside the list.
+
 ## 2026-12-19
 
 ### Documentation

@@ -15,6 +15,7 @@ import { useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+import { routeSegments } from "./threadRoute";
 
 interface NormalizedTokenStats {
   threadTitle: string;
@@ -56,7 +57,7 @@ function fmtDuration(ms: number | null | undefined): string {
 }
 
 function parseRouteThreadRef(pathname: string) {
-  const parts = pathname.split("/").filter(Boolean);
+  const parts = routeSegments(pathname);
   if (parts.length === 2 && parts[0] && parts[1] && parts[0] !== "draft" && parts[0] !== "settings") {
     return scopeThreadRef(parts[0] as EnvironmentId, parts[1] as ThreadId);
   }
@@ -265,7 +266,7 @@ export function ThreadTokenInspector() {
         type="button"
         onClick={() => setOpen(!open)}
         className={cn(
-          "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium transition-colors",
+          "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors",
           open
             ? "bg-primary/20 text-primary"
             : "text-foreground/85 hover:bg-accent hover:text-foreground",
@@ -279,21 +280,21 @@ export function ThreadTokenInspector() {
             : "Tokens"}
         </span>
         {stats.cacheHitPct != null ? (
-          <span className="hidden text-[9.5px] text-emerald-400 md:inline">
+          <span className="hidden text-3xs text-emerald-400 md:inline">
             · {stats.cacheHitPct}% cached
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="fixed right-3 bottom-9 z-50 w-80 rounded-xl border border-border bg-popover p-3 text-[11px] text-popover-foreground shadow-2xl">
-          <div className="mb-2 flex items-start justify-between gap-2 border-b border-border/60 pb-2">
+        <div className="fixed right-3 bottom-9 z-50 w-80 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-2xl">
+          <div className="mb-2 flex items-start justify-between gap-2 border-b border-border pb-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
                 <ActivityIcon className="size-3.5 text-sky-400" />
                 <span className="truncate">Thread Token Telemetry</span>
               </div>
-              <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+              <div className="mt-0.5 truncate text-2xs text-muted-foreground">
                 {stats.threadTitle} · {stats.environmentLabel}
                 {stats.branch ? ` (${stats.branch})` : ""}
               </div>
@@ -309,7 +310,7 @@ export function ThreadTokenInspector() {
 
           {/* Context window bar */}
           <div className="mb-2.5">
-            <div className="mb-1 flex items-center justify-between text-[10.5px]">
+            <div className="mb-1 flex items-center justify-between text-2xs">
               <span className="text-muted-foreground">Context Window</span>
               <span className="font-medium tabular-nums">
                 {fmtTokens(stats.usedTokens)}
@@ -328,7 +329,7 @@ export function ThreadTokenInspector() {
               />
             </div>
             {stats.autoCompactThreshold ? (
-              <div className="mt-1 text-[9.5px] text-muted-foreground/75">
+              <div className="mt-1 text-3xs text-muted-foreground">
                 Auto-compact threshold: {fmtTokens(stats.autoCompactThreshold)}
               </div>
             ) : null}
@@ -341,8 +342,8 @@ export function ThreadTokenInspector() {
           stats.lastInputTokens != null ||
           stats.lastOutputTokens != null ? (
             <>
-              <div className="mb-2.5 rounded-lg border border-border/50 bg-muted/25 p-2">
-                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-2.5 rounded-lg border border-border bg-muted/25 p-2">
+                <div className="mb-1.5 flex items-center justify-between text-2xs font-medium text-muted-foreground">
                   <span>Thread Totals</span>
                   {stats.costLabel ? (
                     <span className="font-mono text-emerald-500">{stats.costLabel}</span>
@@ -382,13 +383,13 @@ export function ThreadTokenInspector() {
                 </div>
               </div>
 
-              <div className="rounded-lg border border-border/50 bg-muted/25 p-2">
-                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="rounded-lg border border-border bg-muted/25 p-2">
+                <div className="mb-1.5 flex items-center justify-between text-2xs font-medium text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <CpuIcon className="size-3" />
                     Last Turn
                   </span>
-                  <span className="font-normal normal-case text-muted-foreground/80">
+                  <span className="font-normal normal-case text-muted-foreground">
                     {stats.toolUses != null ? `${stats.toolUses} tools` : ""}
                     {stats.toolUses != null && stats.durationMs != null ? " · " : ""}
                     {stats.durationMs != null ? fmtDuration(stats.durationMs) : ""}
@@ -419,13 +420,13 @@ export function ThreadTokenInspector() {
               </div>
             </>
           ) : (
-            <div className="rounded-lg border border-border/50 bg-muted/25 px-2.5 py-2 text-[10.5px] text-muted-foreground">
+            <div className="rounded-lg border border-border bg-muted/25 px-2.5 py-2 text-2xs text-muted-foreground">
               Detailed input/output/cache breakdown is not reported by this provider (context window only).
             </div>
           )}
 
           {stats.isDemo ? (
-            <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+            <div className="mt-2 flex items-center justify-between text-2xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <SparklesIcon className="size-3 text-amber-400" />
                 {previewSample ? "Sample preview" : "Demo telemetry"}
@@ -451,7 +452,7 @@ export function ThreadTokenInspector() {
               </div>
             </div>
           ) : stats.usedTokens === 0 ? (
-            <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+            <div className="mt-2 flex items-center justify-between text-2xs text-muted-foreground">
               <span>No token data (Replay / new thread)</span>
               <button
                 type="button"

@@ -20,7 +20,6 @@ import {
   ArrowRightIcon,
   CheckCircle2Icon,
   HelpCircleIcon,
-  MonitorIcon,
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -83,14 +82,14 @@ function InlineApprovalSection({
 
   return (
     <div className="space-y-2">
-      <div className="rounded-md border border-border/70 bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] text-foreground/90 max-h-24 overflow-auto">
+      <div className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5 font-mono text-xs text-foreground/90 max-h-24 overflow-auto">
         <ApprovalText text={approval.detail || approval.requestKind} />
       </div>
       {approval.reason ? (
-        <p className="text-[11px] text-muted-foreground">{approval.reason}</p>
+        <p className="text-xs text-muted-foreground">{approval.reason}</p>
       ) : null}
       {receipt ? (
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-500">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
           <CheckCircle2Icon className="size-3.5" />
           {receipt}
         </p>
@@ -108,7 +107,7 @@ function InlineApprovalSection({
         </div>
       )}
       {error ? (
-        <p role="alert" className="text-[11px] text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}
@@ -180,17 +179,17 @@ function InlineUserInputSection({
 
   return (
     <div className="space-y-2">
-      <p className="text-[11.5px] leading-snug text-foreground/90">
+      <p className="text-xs leading-snug text-foreground/90">
         {firstQuestion.question}
       </p>
       {!isSingleQuestion ? (
-        <p className="text-[10.5px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           +{userInput.questions.length - 1} more question
           {userInput.questions.length - 1 === 1 ? "" : "s"} — open chat to answer all
         </p>
       ) : null}
       {receipt ? (
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-500">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
           <CheckCircle2Icon className="size-3.5" />
           {receipt}
         </p>
@@ -203,7 +202,7 @@ function InlineUserInputSection({
                 type="button"
                 disabled={!canRespond || responding || !isLive}
                 onClick={() => void submitAnswer(firstQuestion.id, opt.label)}
-                className="rounded-md border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                className="rounded-md border border-border bg-secondary/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
                 title={opt.description}
               >
                 {opt.label}
@@ -214,7 +213,7 @@ function InlineUserInputSection({
                 type="button"
                 disabled={!canRespond || responding || !isLive}
                 onClick={() => setShowCustom((v) => !v)}
-                className="rounded-md border border-border/70 px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
               >
                 Other…
               </button>
@@ -224,7 +223,7 @@ function InlineUserInputSection({
                 type="button"
                 disabled={!canRespond || responding}
                 onClick={() => void handleDismiss()}
-                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                 title="Dismiss question"
               >
                 <XIcon className="size-3" />
@@ -244,12 +243,12 @@ function InlineUserInputSection({
                 value={customText}
                 onChange={(e) => setCustomText(e.target.value)}
                 placeholder="Type your answer…"
-                className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-[11.5px] text-foreground outline-none focus:border-ring"
+                className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-ring"
               />
               <button
                 type="submit"
                 disabled={!customText.trim() || responding}
-                className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                className="h-7 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
                 Send
               </button>
@@ -258,7 +257,7 @@ function InlineUserInputSection({
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-[11px] text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}
@@ -279,21 +278,20 @@ export function NeedsYouCard({
   const isQuestion = Boolean(userInput && !approval);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border/55 bg-card/90 shadow-xs transition-colors hover:border-border">
-      {/* Subtle Glasshouse-style tinted card header band */}
-      <div className="flex items-start justify-between gap-2.5 border-b border-border/45 bg-secondary/25 px-3.5 py-2.5">
+    <div className="overflow-hidden rounded-xl border border-border bg-card/90 shadow-xs transition-colors hover:border-border">
+      <div className="flex items-start justify-between gap-2.5 border-b border-border bg-muted/60 px-3.5 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {isQuestion ? (
-              <HelpCircleIcon className="size-3.5 shrink-0 text-sky-400/90" />
+              <HelpCircleIcon className="size-3.5 shrink-0 text-sky-500" />
             ) : (
-              <AlertCircleIcon className="size-3.5 shrink-0 text-amber-400/90" />
+              <AlertCircleIcon className="size-3.5 shrink-0 text-amber-500" />
             )}
-            <span className="truncate text-[12.5px] font-medium tracking-[-0.01em] text-foreground">
+            <span className="truncate text-[0.8125rem] font-medium tracking-[-0.01em] text-foreground">
               {thread.title}
             </span>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
             {groupName ? (
               <span className="inline-flex items-center gap-1 text-foreground/75">
                 <span
@@ -304,16 +302,13 @@ export function NeedsYouCard({
               </span>
             ) : null}
             <span>{thread.projectName}</span>
-            <span className="inline-flex items-center gap-0.5 rounded-full border border-border/50 bg-background/60 px-1.5 py-0 font-mono text-[9.5px] tabular-nums">
-              <MonitorIcon className="size-2.5 opacity-60" />
-              {thread.environmentLabel}
-            </span>
+            <span>{thread.environmentLabel}</span>
           </div>
         </div>
         <button
           type="button"
           onClick={() => onOpenChat(thread)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-foreground/85 transition-colors hover:border-border hover:bg-accent hover:text-foreground"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1 text-xs font-medium text-foreground/85 transition-colors hover:border-border hover:bg-accent hover:text-foreground"
         >
           Open chat
           <ArrowRightIcon className="size-3 opacity-70" />
@@ -326,7 +321,7 @@ export function NeedsYouCard({
         ) : userInput ? (
           <InlineUserInputSection thread={thread} userInput={userInput} />
         ) : (
-          <p className="text-[11.5px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Waiting for your approval or input — open chat to review.
           </p>
         )}

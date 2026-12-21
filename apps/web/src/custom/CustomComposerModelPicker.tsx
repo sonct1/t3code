@@ -52,9 +52,10 @@ import {
 } from "./CustomModelPicker";
 import { providerModelKey } from "../modelOrdering";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+import { routeSegments } from "./threadRoute";
 
 function parseComposerRouteTarget(pathname: string): ComposerThreadTarget | null {
-  const parts = pathname.split("/").filter(Boolean);
+  const parts = routeSegments(pathname);
   if (parts.length === 2 && parts[0] === "draft" && parts[1]) {
     return parts[1] as DraftId;
   }
@@ -76,6 +77,9 @@ type OpenOverlayState =
   | { readonly kind: "model"; readonly anchorRect: DOMRect | null }
   | { readonly kind: "permissions"; readonly anchorRect: DOMRect | null };
 
+/** The multi-model chip floats above the panel's top edge. */
+const MULTI_MODEL_CHIP_ROOM = 44;
+
 function computeAnchoredStyle(
   anchorRect: DOMRect | null,
   width: number,
@@ -92,7 +96,14 @@ function computeAnchoredStyle(
   if (spaceAbove >= height || spaceAbove >= window.innerHeight - anchorRect.bottom - 12) {
     return {
       left,
-      bottom: Math.max(8, window.innerHeight - anchorRect.top + 8),
+      // On a phone neither side fits it, so it slides over the composer rather than off the top.
+      bottom: Math.max(
+        8,
+        Math.min(
+          window.innerHeight - anchorRect.top + 8,
+          window.innerHeight - height - MULTI_MODEL_CHIP_ROOM,
+        ),
+      ),
     };
   }
   return {
@@ -378,7 +389,7 @@ function ActiveComposerModelPickerHost(props: {
   return createPortal(
     <div ref={popupRef} style={style} className="fixed z-[180]">
       {overlay.kind === "permissions" ? (
-        <div className="w-72 rounded-xl border border-border/80 bg-popover p-2.5 text-popover-foreground shadow-2xl backdrop-blur-md">
+        <div className="w-72 rounded-xl border border-border bg-popover p-2.5 text-popover-foreground shadow-2xl backdrop-blur-md">
           <CustomPermissionsSliderSection
             runtimeMode={compatibleRuntimeMode}
             options={runtimeModeOptions}
@@ -401,8 +412,8 @@ function ActiveComposerModelPickerHost(props: {
                 }}
                 className={
                   multiSelectActive
-                    ? "rounded-full border border-primary/50 bg-primary/20 px-2 py-0.5 text-[10.5px] font-medium text-primary shadow-sm backdrop-blur"
-                    : "rounded-full border border-border/70 bg-popover/90 px-2 py-0.5 text-[10.5px] text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
+                    ? "rounded-full border border-primary/50 bg-primary/20 px-2 py-0.5 text-2xs font-medium text-primary shadow-sm backdrop-blur"
+                    : "rounded-full border border-border bg-popover/90 px-2 py-0.5 text-2xs text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
                 }
                 title="Compare multiple models in parallel on this new thread"
               >
@@ -558,9 +569,9 @@ function FavoriteAliasAutocomplete(props: {
   return createPortal(
     <div
       style={style}
-      className="fixed z-[190] flex max-w-[min(28rem,calc(100vw-16px))] flex-wrap items-center gap-1 rounded-xl border border-amber-500/40 bg-popover/95 px-2 py-1.5 text-[11px] text-popover-foreground shadow-xl backdrop-blur-md"
+      className="fixed z-[190] flex max-w-[min(28rem,calc(100vw-16px))] flex-wrap items-center gap-1 rounded-xl border border-amber-500/40 bg-popover/95 px-2 py-1.5 text-xs text-popover-foreground shadow-xl backdrop-blur-md"
     >
-      <span className="mr-0.5 text-[10px] font-medium text-amber-500">Fav (Tab):</span>
+      <span className="mr-0.5 text-2xs font-medium text-amber-500">Fav (Tab):</span>
       {candidates.map((entry, idx) => (
         <button
           key={`${entry.providerInstanceId}:${entry.model}`}
@@ -576,10 +587,10 @@ function FavoriteAliasAutocomplete(props: {
           }
           title={formatSingleFavoriteInline(entry)}
         >
-          <span className="font-mono text-[10px] text-amber-500">
+          <span className="font-mono text-2xs text-amber-500">
             {entry.alias ? `@${entry.alias}` : `#${entry.index}`}
           </span>
-          <span className="max-w-32 truncate text-[10.5px]">{entry.model}</span>
+          <span className="max-w-32 truncate text-2xs">{entry.model}</span>
         </button>
       ))}
     </div>,

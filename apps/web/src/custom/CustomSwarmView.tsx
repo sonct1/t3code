@@ -256,12 +256,12 @@ function MachineHeadroomPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs",
         level === "severe"
           ? "border-destructive/40 bg-destructive/10 text-destructive"
           : level === "elevated"
             ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-            : "border-border/60 bg-background/60 text-muted-foreground",
+            : "border-border bg-background/60 text-muted-foreground",
       )}
     >
       <MonitorIcon className="size-2.5 opacity-75" />
@@ -385,7 +385,7 @@ function SwarmCompanionDeck({
   return (
     <div className="flex h-full min-h-0 flex-col bg-card/30">
       {/* Deck Tab Bar */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2.5 py-1.5">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2.5 py-1.5">
         {(
           [
             { id: "pool", label: "Pool & Slots", icon: SlidersHorizontalIcon },
@@ -399,7 +399,7 @@ function SwarmCompanionDeck({
             type="button"
             onClick={() => onDeckTabChange(id)}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
               deckTab === id
                 ? "bg-sky-500/15 text-sky-400"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -417,14 +417,14 @@ function SwarmCompanionDeck({
         {deckTab === "pool" ? (
           <>
             {/* Per-Swarm Active Cap Card */}
-            <div className="rounded-xl border border-border/70 bg-background/70 p-2.5 space-y-2">
+            <div className="rounded-xl border border-border bg-background/70 p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-foreground">
+                <span className="text-xs font-semibold text-foreground">
                   Swarm Concurrency Cap
                 </span>
                 <span
                   className={cn(
-                    "font-mono text-[11.5px] font-bold",
+                    "font-mono text-xs font-bold",
                     ledger?.overSwarmCap
                       ? "text-destructive"
                       : (ledger?.swarmActiveCount ?? 0) >= room.maxActiveWorkers
@@ -455,7 +455,7 @@ function SwarmCompanionDeck({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-2xs">
                 <div className="flex items-center gap-1">
                   <span className="text-muted-foreground">Live cap:</span>
                   {SWARM_MAX_WORKERS_PRESETS.map((n) => (
@@ -470,10 +470,10 @@ function SwarmCompanionDeck({
                         }))
                       }
                       className={cn(
-                        "rounded border px-1.5 py-0.5 text-[10px] font-semibold",
+                        "rounded border px-1.5 py-0.5 text-2xs font-semibold",
                         room.maxActiveWorkers === n
                           ? "border-sky-500/60 bg-sky-500/15 text-sky-400"
-                          : "border-border/60 bg-background text-muted-foreground hover:text-foreground",
+                          : "border-border bg-background text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {n}
@@ -488,7 +488,7 @@ function SwarmCompanionDeck({
                         updatedAtMs: Date.now(),
                       }))
                     }
-                    className="rounded border border-border/60 p-0.5 text-muted-foreground hover:bg-accent"
+                    className="rounded border border-border p-0.5 text-muted-foreground hover:bg-accent"
                     title="Decrease cap"
                   >
                     <MinusIcon className="size-2.5" />
@@ -502,14 +502,14 @@ function SwarmCompanionDeck({
                         updatedAtMs: Date.now(),
                       }))
                     }
-                    className="rounded border border-border/60 p-0.5 text-muted-foreground hover:bg-accent"
+                    className="rounded border border-border p-0.5 text-muted-foreground hover:bg-accent"
                     title="Increase cap"
                   >
                     <PlusIcon className="size-2.5" />
                   </button>
                 </div>
 
-                <label className="inline-flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
+                <label className="inline-flex cursor-pointer items-center gap-1 text-2xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={room.quotaAutoScale}
@@ -529,7 +529,7 @@ function SwarmCompanionDeck({
 
             {/* Per-Lane Live Meters */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="flex items-center justify-between text-2xs font-medium text-muted-foreground">
                 <span>Worker Lanes (Round-Robin)</span>
                 <span>Cross-swarm slots</span>
               </div>
@@ -558,7 +558,7 @@ function SwarmCompanionDeck({
                         ? "border-sky-500/50 bg-sky-500/[0.06]"
                         : entry.status === "over_cap" || entry.status === "quota_locked"
                           ? "border-destructive/40 bg-destructive/[0.04]"
-                          : "border-border/70 bg-background/60",
+                          : "border-border bg-background/60",
                     )}
                   >
                     <div className="flex items-center justify-between gap-1.5">
@@ -581,7 +581,7 @@ function SwarmCompanionDeck({
                           {entry.lane.label}
                         </span>
                         {entry.isNextRoundRobin ? (
-                          <span className="shrink-0 rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[9.5px] font-bold text-sky-400">
+                          <span className="shrink-0 rounded-full bg-sky-500/20 px-1.5 py-0.5 text-3xs font-bold text-sky-400">
                             NEXT →
                           </span>
                         ) : null}
@@ -590,7 +590,7 @@ function SwarmCompanionDeck({
                       <div className="flex shrink-0 items-center gap-1">
                         <span
                           className={cn(
-                            "rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium",
+                            "rounded-full border px-1.5 py-0.5 text-3xs font-medium",
                             badge.className,
                           )}
                         >
@@ -607,7 +607,7 @@ function SwarmCompanionDeck({
                               updatedAtMs: Date.now(),
                             }))
                           }
-                          className="rounded border border-border/60 p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="rounded border border-border p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                           title={entry.lane.paused ? "Resume lane" : "Pause lane"}
                         >
                           {entry.lane.paused ? (
@@ -619,7 +619,7 @@ function SwarmCompanionDeck({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                       <span className="font-mono truncate max-w-44">
                         {entry.lane.providerInstanceId}/{entry.lane.model}
                       </span>
@@ -665,7 +665,7 @@ function SwarmCompanionDeck({
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <span className="font-mono text-[10.5px] font-semibold text-foreground">
+                      <span className="font-mono text-2xs font-semibold text-foreground">
                         {entry.totalUsed}/{entry.effectiveCap}
                       </span>
                       <div className="flex items-center gap-0.5">
@@ -688,7 +688,7 @@ function SwarmCompanionDeck({
                               );
                             }
                           }}
-                          className="rounded border border-border/60 p-0.5 text-muted-foreground hover:bg-accent"
+                          className="rounded border border-border p-0.5 text-muted-foreground hover:bg-accent"
                           title="Decrease lane cap"
                         >
                           <MinusIcon className="size-2.5" />
@@ -712,7 +712,7 @@ function SwarmCompanionDeck({
                               );
                             }
                           }}
-                          className="rounded border border-border/60 p-0.5 text-muted-foreground hover:bg-accent"
+                          className="rounded border border-border p-0.5 text-muted-foreground hover:bg-accent"
                           title="Increase lane cap"
                         >
                           <PlusIcon className="size-2.5" />
@@ -721,7 +721,7 @@ function SwarmCompanionDeck({
                     </div>
 
                     {entry.otherSwarmsUsed > 0 ? (
-                      <div className="text-[10px] text-amber-400/90">
+                      <div className="text-2xs text-amber-400/90">
                         Shared slots used by other swarms:{" "}
                         {entry.otherSwarmBreakdown
                           .map((b) => `${b.swarmTitle} (${b.count})`)
@@ -736,18 +736,18 @@ function SwarmCompanionDeck({
             {/* Dedicated Verifier Card */}
             {room.verifierEnabled && room.verifier ? (
               <div className="rounded-xl border border-violet-500/35 bg-violet-500/[0.05] p-2.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-violet-300">
+                <div className="flex items-center justify-between text-xs font-semibold text-violet-300">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheckIcon className="size-3.5" />
                     Pinned `@verifier`
                   </span>
-                  <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px]">
+                  <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-2xs">
                     @
                     {envLabels[room.verifier.environmentId || room.environmentId] ??
                       (room.verifier.environmentId ? room.verifier.environmentId : "local")}
                   </span>
                 </div>
-                <div className="font-mono text-[10.5px] text-muted-foreground">
+                <div className="font-mono text-2xs text-muted-foreground">
                   {room.verifier.providerInstanceId} / {room.verifier.model}
                   {room.verifier.effortHint ? ` (${room.verifier.effortHint})` : ""}
                 </div>
@@ -756,7 +756,7 @@ function SwarmCompanionDeck({
 
             {/* Machine Headroom Strip */}
             <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="text-2xs font-medium text-muted-foreground">
                 Connected Machines
               </div>
               <div className="flex flex-wrap gap-1">
@@ -777,7 +777,7 @@ function SwarmCompanionDeck({
           <div className="space-y-3">
             {approvalThreads.length > 0 ? (
               <div className="space-y-1.5">
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-400">
+                <div className="text-2xs font-medium text-amber-400">
                   Needs You ({approvalThreads.length})
                 </div>
                 {approvalThreads.map((t) => (
@@ -791,11 +791,11 @@ function SwarmCompanionDeck({
             ) : null}
 
             <div className="space-y-1.5">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-400">
+              <div className="text-2xs font-medium text-emerald-400">
                 Active Workers ({activeSubs.length})
               </div>
               {activeSubs.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border/60 p-3 text-center text-[11px] text-muted-foreground">
+                <div className="rounded-lg border border-dashed border-border p-3 text-center text-xs text-muted-foreground">
                   No workers currently running. Ask the Orchestrator to research or execute!
                 </div>
               ) : (
@@ -822,7 +822,7 @@ function SwarmCompanionDeck({
                               <button
                                 type="button"
                                 onClick={() => onOpenThread(envId, tid)}
-                                className="inline-flex items-center gap-0.5 rounded border border-border/60 bg-background px-1.5 py-0.5 text-[10px] hover:bg-accent"
+                                className="inline-flex items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 text-2xs hover:bg-accent"
                               >
                                 Open
                                 <ArrowUpRightIcon className="size-2.5" />
@@ -839,7 +839,7 @@ function SwarmCompanionDeck({
                           ) : null}
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                         <span className="font-mono">
                           {sub.providerInstanceId}/{sub.executedModel || sub.model || "default"}
                         </span>
@@ -848,7 +848,7 @@ function SwarmCompanionDeck({
                           {sub.status}
                         </span>
                       </div>
-                      <p className="line-clamp-2 text-[10.5px] text-muted-foreground">
+                      <p className="line-clamp-2 text-2xs text-muted-foreground">
                         {sub.prompt}
                       </p>
                     </div>
@@ -859,7 +859,7 @@ function SwarmCompanionDeck({
 
             {finishedSubs.length > 0 ? (
               <div className="space-y-1.5">
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="text-2xs font-medium text-muted-foreground">
                   Completed / Wakeable ({finishedSubs.length})
                 </div>
                 {finishedSubs.map((sub) => {
@@ -870,7 +870,7 @@ function SwarmCompanionDeck({
                   return (
                     <div
                       key={sub.id}
-                      className="rounded-xl border border-border/60 bg-background/50 p-2 space-y-1"
+                      className="rounded-xl border border-border bg-background/50 p-2 space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
@@ -890,14 +890,14 @@ function SwarmCompanionDeck({
                           <button
                             type="button"
                             onClick={() => onOpenThread(envId, tid)}
-                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border/60 bg-background px-1.5 py-0.5 text-[10px] hover:bg-accent"
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 text-2xs hover:bg-accent"
                           >
                             Open
                             <ArrowUpRightIcon className="size-2.5" />
                           </button>
                         ) : null}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                         <span className="font-mono">
                           {sub.providerInstanceId}/{sub.executedModel || sub.model || "default"}
                         </span>
@@ -920,26 +920,26 @@ function SwarmCompanionDeck({
               value={boardFilter}
               onChange={(e) => setBoardFilter(e.target.value)}
               placeholder="Filter board by worker, machine, or text..."
-              className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-[11px] focus:border-primary focus:outline-none"
+              className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
             />
             {boardEntries.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border/60 p-4 text-center text-[11px] text-muted-foreground">
+              <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                 Board posts appear here as the Orchestrator briefs workers and synthesizes results.
               </div>
             ) : (
               boardEntries.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-border/70 bg-background/70 p-2.5 space-y-1"
+                  className="rounded-xl border border-border bg-background/70 p-2.5 space-y-1"
                   style={{ borderLeftWidth: 3, borderLeftColor: item.accentColor }}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                  <div className="flex items-center justify-between gap-2 text-2xs">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="truncate font-semibold text-foreground">{item.author}</span>
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-[9.5px] text-muted-foreground">
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
                         @{item.machine}
                       </span>
-                      <span className="text-[9.5px] text-muted-foreground">{item.status}</span>
+                      <span className="text-3xs text-muted-foreground">{item.status}</span>
                     </div>
                     {item.threadTarget ? (
                       <button
@@ -954,7 +954,7 @@ function SwarmCompanionDeck({
                       </button>
                     ) : null}
                   </div>
-                  <p className="whitespace-pre-wrap text-[11px] text-muted-foreground line-clamp-5">
+                  <p className="whitespace-pre-wrap text-xs text-muted-foreground line-clamp-5">
                     {item.body}
                   </p>
                 </div>
@@ -972,7 +972,7 @@ function SwarmCompanionDeck({
                 <CpuIcon className="size-3.5" />
                 Orchestrator · {room.orchestrator.providerInstanceId}/{room.orchestrator.model}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+              <div className="mt-0.5 text-2xs text-muted-foreground">
                 @{envLabels[room.environmentId] ?? "local"} · {formatSwarmPhaseLabel(room.phase)} ·{" "}
                 {ledger?.swarmActiveCount ?? 0}/{room.maxActiveWorkers} active
               </div>
@@ -1002,17 +1002,17 @@ function SwarmCompanionDeck({
                     className="rounded-xl border border-border/75 bg-background/70 p-2.5 space-y-1.5"
                     style={{ borderTopWidth: 2, borderTopColor: entry.lane.color }}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <div className="flex items-center justify-between text-xs font-semibold">
                       <span className="truncate">{entry.lane.label}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-2xs text-muted-foreground">
                         {entry.totalUsed}/{entry.effectiveCap}
                       </span>
                     </div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-2xs text-muted-foreground">
                       @{envLabel} · {entry.lane.access === "read_only" ? "Read-Only" : "RW"}
                     </div>
                     {matchingSubs.length > 0 ? (
-                      <div className="space-y-1 pt-1 border-t border-border/50">
+                      <div className="space-y-1 pt-1 border-t border-border">
                         {matchingSubs.slice(0, 4).map((sub) => {
                           const envId = sub.remoteChild?.environmentId ?? room.environmentId;
                           const tid = sub.remoteChild?.threadId ?? sub.childThreadId;
@@ -1023,7 +1023,7 @@ function SwarmCompanionDeck({
                               type="button"
                               disabled={!tid}
                               onClick={() => tid && onOpenThread(envId, tid)}
-                              className="flex w-full items-center justify-between gap-1 rounded bg-muted/50 px-1.5 py-0.5 text-left text-[10px] hover:bg-accent disabled:opacity-60"
+                              className="flex w-full items-center justify-between gap-1 rounded bg-muted/50 px-1.5 py-0.5 text-left text-2xs hover:bg-accent disabled:opacity-60"
                             >
                               <span className="flex min-w-0 items-center gap-1">
                                 <span
@@ -1034,7 +1034,7 @@ function SwarmCompanionDeck({
                                 />
                                 <span className="truncate">{sub.title || "Worker"}</span>
                               </span>
-                              <span className="shrink-0 text-[9px] text-muted-foreground">
+                              <span className="shrink-0 text-3xs text-muted-foreground">
                                 {sub.status}
                               </span>
                             </button>
@@ -1042,7 +1042,7 @@ function SwarmCompanionDeck({
                         })}
                       </div>
                     ) : (
-                      <div className="text-[10px] italic text-muted-foreground/70">Idle lane</div>
+                      <div className="text-2xs italic text-muted-foreground">Idle lane</div>
                     )}
                   </div>
                 );
@@ -1055,7 +1055,7 @@ function SwarmCompanionDeck({
                   <div className="h-4 w-px bg-violet-500/40" />
                 </div>
                 <div className="rounded-xl border border-violet-500/45 bg-violet-500/[0.06] p-2.5 text-center">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
                     <ShieldCheckIcon className="size-3.5" />
                     `@verifier` · {room.verifier.providerInstanceId}/{room.verifier.model}
                   </div>
@@ -1290,21 +1290,21 @@ function SwarmRoomWorkspace({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Room Sub-Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-background/85 px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-background/85 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="truncate text-xs sm:text-sm font-semibold text-foreground">
             {room.title}
           </h2>
           <span
             className={cn(
-              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+              "shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold",
               phaseBadgeStyle(room.phase),
             )}
           >
             {formatSwarmPhaseLabel(room.phase)}
           </span>
           {activeGroup ? (
-            <span className="hidden md:inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-2 py-0.5 text-[10px] text-muted-foreground">
+            <span className="hidden md:inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-2xs text-muted-foreground">
               <span
                 className="size-1.5 rounded-full"
                 style={{ backgroundColor: activeGroup.color }}
@@ -1312,7 +1312,7 @@ function SwarmRoomWorkspace({
               {activeGroup.name}
             </span>
           ) : null}
-          <span className="hidden lg:inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+          <span className="hidden lg:inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
             <GitBranchIcon className="size-2.5" />
             {room.projectName}
           </span>
@@ -1324,7 +1324,7 @@ function SwarmRoomWorkspace({
               type="button"
               disabled={sending || !canOperate}
               onClick={handleApproveAndExecute}
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
               title="Unlock Executing phase and let Orchestrator fan out implementation workers"
             >
               <RocketIcon className="size-3" />
@@ -1337,7 +1337,7 @@ function SwarmRoomWorkspace({
                   type="button"
                   disabled={sending || !canOperate}
                   onClick={handleSendToVerifier}
-                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/45 bg-violet-500/15 px-2 py-1 text-[11px] font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/25"
+                  className="inline-flex items-center gap-1 rounded-md border border-violet-500/45 bg-violet-500/15 px-2 py-1 text-xs font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/25"
                 >
                   <ShieldCheckIcon className="size-3" />
                   Verify Now
@@ -1352,7 +1352,7 @@ function SwarmRoomWorkspace({
                     updatedAtMs: Date.now(),
                   }))
                 }
-                className="rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 Back to Plan
               </button>
@@ -1367,7 +1367,7 @@ function SwarmRoomWorkspace({
                   updatedAtMs: Date.now(),
                 }))
               }
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-accent"
             >
               <PlayIcon className="size-3 text-emerald-400" />
               {room.phase === "paused" ? "Resume" : "Re-open Plan"}
@@ -1395,7 +1395,7 @@ function SwarmRoomWorkspace({
             <button
               type="button"
               onClick={() => void handleStopOrchestrator()}
-              className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/20"
+              className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
               title="Interrupt Orchestrator turn"
             >
               <SquareIcon className="size-3" />
@@ -1407,7 +1407,7 @@ function SwarmRoomWorkspace({
             <button
               type="button"
               onClick={() => onOpenThread(room.environmentId, room.orchestratorThreadId)}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
               title="Open Orchestrator's native T3 thread"
             >
               Thread
@@ -1418,7 +1418,7 @@ function SwarmRoomWorkspace({
           <button
             type="button"
             onClick={() => archiveSwarmRoom(room.id, !room.archived)}
-            className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="rounded-md border border-border bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
             title={room.archived ? "Unarchive swarm" : "Archive swarm"}
           >
             <ArchiveIcon className="size-3.5" />
@@ -1426,7 +1426,7 @@ function SwarmRoomWorkspace({
           <button
             type="button"
             onClick={() => deleteSwarmRoom(room.id)}
-            className="rounded-md border border-border/70 bg-background p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+            className="rounded-md border border-border bg-background p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
             title="Remove swarm view (backing threads remain in T3)"
           >
             <Trash2Icon className="size-3.5" />
@@ -1435,14 +1435,14 @@ function SwarmRoomWorkspace({
       </div>
 
       {/* Mobile Pane Toggle (< md) */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-border/60 bg-muted/20 px-3 py-1.5 md:hidden">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border bg-muted/20 px-3 py-1.5 md:hidden">
         <button
           type="button"
           onClick={() => setMobilePane("orchestrator")}
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium",
             mobilePane === "orchestrator"
-              ? "bg-background text-foreground shadow-xs border border-border/70"
+              ? "bg-background text-foreground shadow-xs border border-border"
               : "text-muted-foreground",
           )}
         >
@@ -1456,14 +1456,14 @@ function SwarmRoomWorkspace({
           className={cn(
             "flex-1 inline-flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium",
             mobilePane === "deck"
-              ? "bg-background text-foreground shadow-xs border border-border/70"
+              ? "bg-background text-foreground shadow-xs border border-border"
               : "text-muted-foreground",
           )}
         >
           <SlidersHorizontalIcon className="size-3.5" />
           Deck ({ledger?.swarmActiveCount ?? 0}/{room.maxActiveWorkers})
           {approvalThreads.length > 0 ? (
-            <span className="rounded-full bg-amber-500/20 px-1.5 text-[10px] font-bold text-amber-400">
+            <span className="rounded-full bg-amber-500/20 px-1.5 text-2xs font-bold text-amber-400">
               {approvalThreads.length}
             </span>
           ) : null}
@@ -1475,14 +1475,14 @@ function SwarmRoomWorkspace({
         {/* LEFT: Orchestrator Chat */}
         <div
           className={cn(
-            "flex min-h-0 flex-1 flex-col overflow-hidden md:border-r md:border-border/60",
+            "flex min-h-0 flex-1 flex-col overflow-hidden md:border-r md:border-border",
             mobilePane === "deck" ? "hidden md:flex" : "flex",
           )}
         >
           {/* Pending Approvals Banner */}
           {approvalThreads.length > 0 ? (
             <div className="shrink-0 space-y-1.5 border-b border-amber-500/30 bg-amber-500/[0.06] px-3 py-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 <AlertCircleIcon className="size-3.5" />
                 {approvalThreads.length} swarm {approvalThreads.length === 1 ? "thread" : "threads"}{" "}
                 awaiting approval
@@ -1501,7 +1501,7 @@ function SwarmRoomWorkspace({
           <div className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-4">
             {visibleMessages.length === 0 ? (
               <div className="mx-auto max-w-lg rounded-2xl border border-dashed border-sky-500/35 bg-sky-500/[0.04] p-5 text-center space-y-2">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-400">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-400">
                   <WorkflowIcon className="size-3" />
                   Planning Mode Active
                 </div>
@@ -1525,13 +1525,13 @@ function SwarmRoomWorkspace({
                     <div key={String(msg.id)} className="flex justify-end">
                       <div className="max-w-[88%] rounded-2xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs text-foreground space-y-1">
                         {parsed.phaseNote ? (
-                          <div className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                          <div className="rounded bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold text-emerald-400">
                             {parsed.phaseNote}
                           </div>
                         ) : null}
                         <p className="whitespace-pre-wrap leading-relaxed">{parsed.text}</p>
                         {parsed.hadLedger ? (
-                          <div className="text-[9.5px] text-muted-foreground/80">
+                          <div className="text-3xs text-muted-foreground">
                             Synced cross-swarm ledger injected
                           </div>
                         ) : null}
@@ -1542,9 +1542,9 @@ function SwarmRoomWorkspace({
                 return (
                   <div
                     key={String(msg.id)}
-                    className="rounded-2xl border border-border/70 bg-card/70 px-4 py-3 space-y-2"
+                    className="rounded-2xl border border-border bg-card/70 px-4 py-3 space-y-2"
                   >
-                    <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+                    <div className="flex items-center justify-between text-2xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-sky-400">
                         <CpuIcon className="size-3" />
                         Orchestrator ({room.orchestrator.providerInstanceId}/{room.orchestrator.model})
@@ -1559,7 +1559,7 @@ function SwarmRoomWorkspace({
             )}
 
             {isOrchRunning ? (
-              <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/35 bg-sky-500/10 px-3 py-1 text-[11px] font-medium text-sky-400">
+              <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/35 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-400">
                 <Loader2Icon className="size-3 animate-spin" />
                 Orchestrator thinking / dispatching…
               </div>
@@ -1574,8 +1574,8 @@ function SwarmRoomWorkspace({
           </div>
 
           {/* Orchestrator Composer */}
-          <div className="shrink-0 border-t border-border/60 bg-background/85 px-3 py-2.5 space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-muted-foreground">
+          <div className="shrink-0 border-t border-border bg-background/85 px-3 py-2.5 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-2xs text-muted-foreground">
               <div className="flex items-center gap-1.5">
                 <span className="font-medium text-foreground">
                   {room.phase === "planning"
@@ -1585,12 +1585,12 @@ function SwarmRoomWorkspace({
                       : formatSwarmPhaseLabel(room.phase)}
                 </span>
                 {ledger?.recommendedLaneId ? (
-                  <span className="hidden sm:inline rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-400">
+                  <span className="hidden sm:inline rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-2xs text-sky-400">
                     Next RR:{" "}
                     {room.workerLanes.find((l) => l.id === ledger.recommendedLaneId)?.label}
                   </span>
                 ) : (
-                  <span className="hidden sm:inline rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-400">
+                  <span className="hidden sm:inline rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-2xs text-amber-400">
                     All lanes full / paused
                   </span>
                 )}
@@ -1599,7 +1599,7 @@ function SwarmRoomWorkspace({
                 <button
                   type="button"
                   onClick={() => openGroupContextPicker(room.groupId)}
-                  className="rounded border border-border/60 bg-background px-1.5 py-0.5 text-[10px] hover:bg-accent hover:text-foreground"
+                  className="rounded border border-border bg-background px-1.5 py-0.5 text-2xs hover:bg-accent hover:text-foreground"
                   title="Attach Group Context (Alt+G)"
                 >
                   Group Ctx
@@ -1612,7 +1612,7 @@ function SwarmRoomWorkspace({
                       "Sync check: here is the updated live cross-swarm pool ledger. Adjust any pending dispatches according to the current free slots and report current worker status.",
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded border border-border/60 bg-background px-1.5 py-0.5 text-[10px] hover:bg-accent hover:text-foreground disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-2xs hover:bg-accent hover:text-foreground disabled:opacity-50"
                   title="Send a fresh live cross-swarm slot ledger update to the Orchestrator"
                 >
                   <RefreshCwIcon className="size-2.5" />
@@ -1651,7 +1651,7 @@ function SwarmRoomWorkspace({
                   setComposerText("");
                   void dispatchOrchestratorTurn(text);
                 }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {sending ? (
                   <Loader2Icon className="size-3.5 animate-spin" />
@@ -1820,14 +1820,14 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       {/* Mount live subagent observers for every active swarm */}
       {visibleSwarms.map((s) => (
         <SwarmSubagentObserver key={s.id} room={s} onReport={handleReportSubagents} />
       ))}
 
       {/* TOP MULTI-SWARM SWITCHER STRIP */}
-      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-sidebar/70 pl-10 sm:pl-3 pr-3 py-1.5">
+      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar/70 pl-10 sm:pl-3 pr-3 py-1.5">
         <div
           onWheel={(e) => {
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -1841,10 +1841,10 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
             type="button"
             onClick={openSwarmOverview}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
               activeRoom === null
                 ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
-                : "border-border/60 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
             title="All Swarms Overview"
           >
@@ -1873,10 +1873,10 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                 type="button"
                 onClick={() => openSwarm(s.id)}
                 className={cn(
-                  "inline-flex max-w-52 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex max-w-52 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
                   isSelected
                     ? "border-sky-500/55 bg-sky-500/15 text-foreground"
-                    : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                    : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                 )}
               >
                 <span
@@ -1892,11 +1892,11 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                   )}
                 />
                 <span className="truncate">{s.title}</span>
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                   {activeCount}/{s.maxActiveWorkers}
                 </span>
                 {pendingCount > 0 ? (
-                  <span className="shrink-0 rounded-full bg-amber-500/20 px-1 text-[9.5px] font-bold text-amber-400">
+                  <span className="shrink-0 rounded-full bg-amber-500/20 px-1 text-3xs font-bold text-amber-400">
                     !{pendingCount}
                   </span>
                 ) : null}
@@ -1907,7 +1907,7 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
           <button
             type="button"
             onClick={() => openSwarmLaunchModal({ groupId: activeRoom?.groupId ?? null })}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3" />
             New Swarm
@@ -1920,10 +1920,10 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
             type="button"
             onClick={() => setFleetPoolOpen((v) => !v)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
+              "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition-colors",
               fleetPoolOpen
                 ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
-                : "border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "border-border bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
             title="Shared cross-swarm lane utilization across all active swarms"
           >
@@ -1938,20 +1938,20 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
             <div className="absolute right-0 top-full mt-1.5 z-50 w-80 max-w-[90vw] rounded-xl border border-border bg-popover p-3 text-xs shadow-2xl space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-foreground">Cross-Swarm Lane Pool</span>
-                <span className="text-[10.5px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {totalFleetActiveWorkers} active across {visibleSwarms.length} swarms
                 </span>
               </div>
               {fleetPoolSummary.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">No active swarm lanes yet.</p>
+                <p className="text-xs text-muted-foreground">No active swarm lanes yet.</p>
               ) : (
                 <div className="space-y-1.5 max-h-64 overflow-y-auto">
                   {fleetPoolSummary.map((item) => (
                     <div
                       key={item.accountingKey}
-                      className="rounded-lg border border-border/60 bg-muted/20 p-2 space-y-1"
+                      className="rounded-lg border border-border bg-muted/20 p-2 space-y-1"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="truncate font-mono text-foreground">
                           {item.providerInstanceId}/{item.model}
                         </span>
@@ -1969,11 +1969,11 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                         </span>
                       </div>
                       {item.bySwarm.length > 0 ? (
-                        <div className="text-[10px] text-muted-foreground">
+                        <div className="text-2xs text-muted-foreground">
                           {item.bySwarm.map((b) => `${b.swarmTitle}: ${b.count}`).join(" · ")}
                         </div>
                       ) : (
-                        <div className="text-[10px] text-muted-foreground/70">Idle</div>
+                        <div className="text-2xs text-muted-foreground">Idle</div>
                       )}
                     </div>
                   ))}
@@ -1997,7 +1997,7 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
         />
       ) : visibleSwarms.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-md space-y-4 rounded-2xl border border-border/70 bg-card/60 p-6 shadow-sm">
+          <div className="max-w-md space-y-4 rounded-2xl border border-border bg-card/60 p-6 shadow-sm">
             <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
               <WorkflowIcon className="size-6" />
             </span>
@@ -2015,7 +2015,7 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
             <button
               type="button"
               onClick={() => openSwarmLaunchModal()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
               <PlusIcon className="size-4" />
               Launch Your First Swarm
@@ -2027,12 +2027,12 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           {/* Shared Fleet Lane Capacity Strip */}
           {fleetPoolSummary.length > 0 ? (
-            <div className="rounded-2xl border border-border/70 bg-card/50 p-3.5 space-y-2">
+            <div className="rounded-2xl border border-border bg-card/50 p-3.5 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-foreground">
                   Shared Cross-Swarm Lane Capacity
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {totalFleetActiveWorkers} active workers across {visibleSwarms.length} swarms
                 </span>
               </div>
@@ -2040,14 +2040,14 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                 {fleetPoolSummary.map((item) => (
                   <div
                     key={item.accountingKey}
-                    className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-2.5 py-1 text-[11px]"
+                    className="inline-flex items-center gap-2 rounded-lg border border-border bg-background/80 px-2.5 py-1 text-xs"
                   >
                     <span className="font-mono text-foreground">
                       {item.providerInstanceId}/{item.model}
                     </span>
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                        "rounded px-1.5 py-0.5 font-mono text-2xs font-bold",
                         item.totalUsed > item.cap
                           ? "bg-destructive/15 text-destructive"
                           : item.totalUsed === item.cap
@@ -2086,20 +2086,20 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                       <div className="flex items-center gap-1.5">
                         <span
                           className={cn(
-                            "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                            "rounded-full border px-2 py-0.5 text-2xs font-semibold",
                             phaseBadgeStyle(s.phase),
                           )}
                         >
                           {formatSwarmPhaseLabel(s.phase)}
                         </span>
                         {pendingCount > 0 ? (
-                          <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
+                          <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-400">
                             {pendingCount} approval
                           </span>
                         ) : null}
                       </div>
                       <h3 className="truncate text-sm font-semibold text-foreground">{s.title}</h3>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                         <span>@{envLabels[s.environmentId] ?? "local"}</span>
                         <span>·</span>
                         <span>{s.projectName}</span>
@@ -2128,7 +2128,7 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                     {(l?.lanes ?? []).map((entry) => (
                       <span
                         key={entry.lane.id}
-                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/70 px-2 py-0.5 text-[10px]"
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2 py-0.5 text-2xs"
                       >
                         <span
                           className="size-1.5 rounded-full"
@@ -2143,10 +2143,10 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                   </div>
 
                   <div
-                    className="flex items-center justify-between border-t border-border/50 pt-2.5 text-[11px]"
+                    className="flex items-center justify-between border-t border-border pt-2.5 text-xs"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="truncate font-mono text-[10px] text-muted-foreground">
+                    <span className="truncate font-mono text-2xs text-muted-foreground">
                       Orch: {s.orchestrator.providerInstanceId}/{s.orchestrator.model}
                     </span>
                     <div className="flex items-center gap-1">
@@ -2159,14 +2159,14 @@ export function CustomSwarmView({ swarmId }: { swarmId: string | null }) {
                             updatedAtMs: Date.now(),
                           }))
                         }
-                        className="rounded border border-border/60 bg-background px-2 py-0.5 text-[10.5px] hover:bg-accent"
+                        className="rounded border border-border bg-background px-2 py-0.5 text-2xs hover:bg-accent"
                       >
                         {s.phase === "paused" ? "Resume" : "Pause"}
                       </button>
                       <button
                         type="button"
                         onClick={() => archiveSwarmRoom(s.id, true)}
-                        className="rounded border border-border/60 bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded border border-border bg-background p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                         title="Archive swarm"
                       >
                         <ArchiveIcon className="size-3" />

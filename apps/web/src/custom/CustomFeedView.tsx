@@ -33,7 +33,6 @@ import {
   MailOpenIcon,
   Maximize2Icon,
   MoreVerticalIcon,
-  PanelLeftIcon,
   PanelTopIcon,
   PinIcon,
   PlusIcon,
@@ -51,12 +50,12 @@ import type {
   ComposerFileAttachment,
   ComposerImageAttachment,
 } from "../composerDraftStore";
+import ChatMarkdown from "../components/ChatMarkdown";
 import { ApprovalText } from "../components/chat/ApprovalText";
 import { prepareTurnAttachments } from "../components/chat/chatViewSend";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { sidebarProviderEntriesAtom } from "../components/Sidebar";
-import { useSidebar } from "../components/ui/sidebar";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { startAttachmentUpload } from "../lib/attachmentUploadQueue";
 import { cn, newMessageId, randomUUID } from "../lib/utils";
@@ -114,7 +113,14 @@ function summarizeLatestText(raw: string): { text: string; truncated: boolean } 
   const cleaned = raw.replace(/\r\n/g, "\n").trim();
   const limit = 420;
   if (cleaned.length <= limit) return { text: cleaned, truncated: false };
-  return { text: `${cleaned.slice(0, limit).trimEnd()}…`, truncated: true };
+  let text = cleaned.slice(0, limit).replace(/\s+\S*$/, "");
+  // The cut can land inside a code block or bold text, which would leak its markers.
+  if ((text.match(/^```/gm)?.length ?? 0) % 2 === 1) return { text: `${text}\n\`\`\``, truncated: true };
+  if ((text.match(/\*\*/g)?.length ?? 0) % 2 === 1) {
+    const marker = text.lastIndexOf("**");
+    text = text.slice(0, marker) + text.slice(marker + 2);
+  }
+  return { text: `${text}…`, truncated: true };
 }
 
 interface ActiveFeedCardProps {
@@ -426,10 +432,10 @@ function ActiveFeedCard({
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_48px] sm:grid-cols-[minmax(0,1fr)_56px] gap-2 sm:gap-2.5 overflow-y-auto px-3 sm:px-4 py-3 sm:py-3.5">
         {/* Left: Update surface + Identity */}
         <div className="flex min-w-0 flex-col justify-between gap-3 sm:gap-4">
-          {/* Update / Approval / Question Box — Glasshouse hairline + tinted header band */}
-          <div className="min-w-0 overflow-hidden rounded-xl border border-border/55 bg-card/90 shadow-xs">
-            <div className="flex items-center justify-between gap-2 border-b border-border/45 bg-secondary/25 px-3.5 py-2 text-[10px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-              <span>
+          {/* Update / Approval / Question Box */}
+          <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card/90 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/60 px-3.5 py-2 text-xs font-medium text-muted-foreground">
+              <span className="shrink-0">
                 {approval
                   ? "Live approval · command"
                   : userInput
@@ -438,7 +444,7 @@ function ActiveFeedCard({
                       ? "Running now · latest update"
                       : "Latest update"}
               </span>
-              <span className="truncate font-mono text-[10px] font-normal normal-case tracking-normal text-muted-foreground/90">
+              <span className="truncate font-mono text-2xs font-normal normal-case tracking-normal text-muted-foreground">
                 {providerLabel}
                 {thread.modelSlug ? ` · ${thread.modelSlug}` : ""}
               </span>
@@ -447,11 +453,11 @@ function ActiveFeedCard({
 
             {approval ? (
               <div className="space-y-2.5">
-                <div className="max-h-32 overflow-auto rounded-lg border border-border/70 bg-muted/50 px-3 py-2 font-mono text-[11.5px] text-foreground">
+                <div className="max-h-32 overflow-auto rounded-lg border border-border bg-muted/50 px-3 py-2 font-mono text-xs text-foreground">
                   <ApprovalText text={approval.detail || approval.requestKind} />
                 </div>
                 {approval.reason ? (
-                  <p className="text-[11.5px] text-muted-foreground">{approval.reason}</p>
+                  <p className="text-xs text-muted-foreground">{approval.reason}</p>
                 ) : null}
                 {!receipt ? (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -469,11 +475,11 @@ function ActiveFeedCard({
               </div>
             ) : userInput && firstQuestion ? (
               <div className="space-y-2.5">
-                <p className="text-[12.5px] leading-relaxed text-foreground">
+                <p className="text-[0.8125rem] leading-relaxed text-foreground">
                   {firstQuestion.question}
                 </p>
                 {!isSingleQuestion ? (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     +{userInput.questions.length - 1} more question
                     {userInput.questions.length - 1 === 1 ? "" : "s"} — tap Open to answer all
                   </p>
@@ -486,7 +492,7 @@ function ActiveFeedCard({
                           type="button"
                           disabled={!canOperate || sending || userInput.responseCapability === "not_resumable"}
                           onClick={() => void handleAnswer(firstQuestion.id, opt.label)}
-                          className="rounded-lg border border-border bg-secondary/70 px-2.5 py-1.5 text-[11.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                          className="rounded-lg border border-border bg-secondary/70 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
                           title={opt.description}
                         >
                           {opt.label}
@@ -496,7 +502,7 @@ function ActiveFeedCard({
                         <button
                           type="button"
                           onClick={() => setShowCustomAnswer((v) => !v)}
-                          className="rounded-lg border border-border/70 px-2.5 py-1.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           Other…
                         </button>
@@ -509,13 +515,13 @@ function ActiveFeedCard({
                           value={customAnswer}
                           onChange={(e) => setCustomAnswer(e.target.value)}
                           placeholder="Type your answer…"
-                          className="h-8 flex-1 rounded-lg border border-border bg-background px-2.5 text-[12px] text-foreground outline-none focus:border-ring"
+                          className="h-8 flex-1 rounded-lg border border-border bg-background px-2.5 text-[0.8125rem] text-foreground outline-none focus:border-ring"
                         />
                         <button
                           type="button"
                           disabled={!customAnswer.trim() || sending}
                           onClick={() => void handleAnswer(firstQuestion.id, customAnswer)}
-                          className="h-8 rounded-lg bg-primary px-3 text-[11.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                          className="h-8 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
                         >
                           Send
                         </button>
@@ -527,14 +533,14 @@ function ActiveFeedCard({
             ) : expandedText && visibleMessages.length > 0 ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-medium text-muted-foreground">
+                  <span className="text-2xs font-medium text-muted-foreground">
                     Full thread ({visibleMessages.length}{" "}
                     {visibleMessages.length === 1 ? "message" : "messages"})
                   </span>
                   <button
                     type="button"
                     onClick={() => setExpandedText(false)}
-                    className="text-[11px] font-medium text-primary hover:underline"
+                    className="text-xs font-medium text-primary hover:underline"
                   >
                     Show less
                   </button>
@@ -544,37 +550,49 @@ function ActiveFeedCard({
                     <div
                       key={m.id ?? idx}
                       className={cn(
-                        "rounded-lg border px-2.5 py-2 text-[12px] leading-relaxed",
+                        "rounded-lg border px-2.5 py-2 text-[0.8125rem] leading-relaxed",
                         m.role === "user"
                           ? "border-primary/25 bg-primary/10 text-foreground"
-                          : "border-border/70 bg-secondary/40 text-foreground/95",
+                          : "border-border bg-secondary/40 text-foreground/95",
                       )}
                     >
-                      <div className="mb-0.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      <div className="mb-0.5 text-2xs font-medium text-muted-foreground">
                         {m.role === "user" ? "You" : providerLabel}
                       </div>
-                      <p className="break-words whitespace-pre-wrap">{m.text.trim()}</p>
+                      {m.role === "assistant" ? (
+                        <ChatMarkdown
+                          text={m.text.trim()}
+                          cwd={thread.cwd ?? undefined}
+                          environmentId={envId}
+                          threadRef={ref}
+                        />
+                      ) : (
+                        <p className="break-words whitespace-pre-wrap">{m.text.trim()}</p>
+                      )}
                     </div>
                   ))}
                 </div>
                 <button
                   type="button"
                   onClick={() => setExpandedText(false)}
-                  className="text-[11px] font-medium text-primary hover:underline"
+                  className="text-xs font-medium text-primary hover:underline"
                 >
                   Show less
                 </button>
               </div>
             ) : summaryBlock ? (
               <div className="space-y-1.5">
-                <p className="break-words whitespace-pre-wrap text-[12px] sm:text-[12.5px] leading-relaxed text-foreground/95">
-                  {summaryBlock.text}
-                </p>
+                <ChatMarkdown
+                  text={summaryBlock.text}
+                  cwd={thread.cwd ?? undefined}
+                  environmentId={envId}
+                  threadRef={ref}
+                />
                 {canExpandThread ? (
                   <button
                     type="button"
                     onClick={() => setExpandedText(true)}
-                    className="text-[11px] font-medium text-primary hover:underline"
+                    className="text-xs font-medium text-primary hover:underline"
                   >
                     Show more{visibleMessages.length > 1 ? ` · full thread (${visibleMessages.length})` : ""}
                   </button>
@@ -582,7 +600,7 @@ function ActiveFeedCard({
               </div>
             ) : (
               <div className="space-y-1">
-                <p className="text-[12px] text-muted-foreground">
+                <p className="text-[0.8125rem] text-muted-foreground">
                   {Option.isNone(threadDetail.data)
                     ? "Loading latest update…"
                     : latestUserPrompt
@@ -593,13 +611,13 @@ function ActiveFeedCard({
             )}
 
             {receipt ? (
-              <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-500">
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
                 <CheckCircle2Icon className="size-3.5" />
                 {receipt}
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-[11.5px] text-destructive">
+              <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
             ) : null}
@@ -608,24 +626,24 @@ function ActiveFeedCard({
 
           {/* Bottom-left Identity Block */}
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="font-semibold tracking-[-0.01em] text-foreground">
                 @{thread.environmentLabel}
               </span>
               <span
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                  "rounded-full border px-2 py-0.5 text-2xs font-medium",
                   statusMeta.cls,
                 )}
               >
                 {statusMeta.label}
               </span>
-              <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+              <span className="font-mono text-2xs text-muted-foreground tabular-nums">
                 {formatAge(thread.updatedAtMs)}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span>{thread.projectName}</span>
               {groupName && groupId ? (
                 <>
@@ -646,14 +664,13 @@ function ActiveFeedCard({
             </div>
 
             <h2
-              className="break-words text-[18px] sm:text-[20px] leading-[1.25] font-normal tracking-[-0.02em] text-foreground"
-              style={{ fontFamily: 'Georgia, "Iowan Old Style", "Newsreader", serif' }}
+              className="summit-display text-xl break-words sm:text-2xl"
             >
               {thread.title}
             </h2>
 
             {thread.branch ? (
-              <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] sm:text-[10.5px] text-foreground/85">
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-2xs sm:text-2xs text-foreground/85">
                 <GitBranchIcon className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate">{thread.branch}</span>
               </span>
@@ -682,7 +699,7 @@ function ActiveFeedCard({
             </button>
 
             {moreMenuOpen ? (
-              <div className="absolute top-10 right-0 z-50 max-h-[65vh] w-52 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-xl">
+              <div className="absolute top-10 right-0 z-50 max-h-[65vh] w-52 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -786,7 +803,7 @@ function ActiveFeedCard({
                           setMoreMenuOpen(false);
                           setGroupSubmenuOpen(false);
                         }}
-                        className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] hover:bg-accent"
+                        className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs hover:bg-accent"
                       >
                         <span
                           className="size-2 shrink-0 rounded-full"
@@ -803,7 +820,7 @@ function ActiveFeedCard({
                         setMoreMenuOpen(false);
                         setGroupSubmenuOpen(false);
                       }}
-                      className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       Ungrouped
                     </button>
@@ -883,7 +900,7 @@ function ActiveFeedCard({
             >
               <Maximize2Icon className="size-3.5 sm:size-4" />
             </button>
-            <span className="text-[9.5px] font-medium text-muted-foreground">Expand</span>
+            <span className="text-3xs font-medium text-muted-foreground">Expand</span>
           </div>
 
           <div className="flex flex-col items-center gap-0.5">
@@ -909,7 +926,7 @@ function ActiveFeedCard({
                 <ArrowUpRightIcon className="size-2.5" />
               </span>
             </button>
-            <span className="text-[9.5px] font-medium text-muted-foreground">Open</span>
+            <span className="text-3xs font-medium text-muted-foreground">Open</span>
           </div>
 
           {thread.status !== "settled" ? (
@@ -922,7 +939,7 @@ function ActiveFeedCard({
               >
                 <CheckIcon className="size-3.5 sm:size-4" />
               </button>
-              <span className="text-[9.5px] font-medium text-muted-foreground">Settle</span>
+              <span className="text-3xs font-medium text-muted-foreground">Settle</span>
             </div>
           ) : null}
 
@@ -935,7 +952,7 @@ function ActiveFeedCard({
             >
               <ArchiveIcon className="size-3.5 sm:size-4" />
             </button>
-            <span className="text-[9.5px] font-medium text-muted-foreground">Archive</span>
+            <span className="text-3xs font-medium text-muted-foreground">Archive</span>
           </div>
           </div>
         </div>
@@ -951,7 +968,7 @@ function ActiveFeedCard({
             {stagedAttachments.map((att) => (
               <div
                 key={att.id}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-1.5 py-1 text-[10.5px] text-foreground"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-1.5 py-1 text-2xs text-foreground"
               >
                 {att.type === "image" ? (
                   <img
@@ -1015,7 +1032,7 @@ function ActiveFeedCard({
                 ? `Reply to ${providerLabel} on ${thread.projectName}…`
                 : `Read-only on @${thread.environmentLabel} — tap Open to inspect`
             }
-            className="h-9 min-w-0 flex-1 rounded-full border border-border bg-secondary/70 px-3 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
+            className="h-9 min-w-0 flex-1 rounded-full border border-border bg-secondary/70 px-3 text-[0.8125rem] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
           />
           <button
             type="submit"
@@ -1025,7 +1042,7 @@ function ActiveFeedCard({
               sending ||
               thread.isDemo
             }
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-35"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-35"
             title="Send reply"
           >
             {sending ? <SendIcon className="size-3.5 animate-pulse" /> : <ArrowUpIcon className="size-4" />}
@@ -1038,7 +1055,6 @@ function ActiveFeedCard({
 
 export function CustomFeedView() {
   const router = useRouter();
-  const { toggleSidebar, isMobile } = useSidebar();
   const { settleThread, archiveThread } = useThreadActions();
 
   const feedTab = useCustomWorkspaceStore((s) => s.feedTab);
@@ -1251,7 +1267,7 @@ export function CustomFeedView() {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-1 flex-col items-center overflow-hidden bg-background p-0 sm:px-6 sm:py-4"
+      className="summit-surface flex h-full min-h-0 min-w-0 flex-1 flex-col items-center overflow-hidden bg-background p-0 sm:px-6 sm:py-5"
       onTouchStart={(e) => {
         const t = e.touches[0];
         touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
@@ -1270,10 +1286,10 @@ export function CustomFeedView() {
         }
       }}
     >
-      <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-lg">
+      <div className="flex h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:border-border sm:shadow-[0_12px_38px_rgb(15_47_119/8%)]">
         {/* Stories-style Progress Strip */}
         {deck.length > 0 ? (
-          <div className="flex shrink-0 gap-1 px-3 pt-2 pb-1">
+          <div className="flex shrink-0 gap-1 px-3 pt-2.5 pb-1 max-md:pl-13">
             {deck.slice(0, 16).map((c, i) => (
               <button
                 key={c.key}
@@ -1294,18 +1310,8 @@ export function CustomFeedView() {
         ) : null}
 
         {/* Top Floating Pill Header (2 clean non-clashing rows on mobile, 1 row on desktop) */}
-        <div className="flex shrink-0 flex-col gap-1.5 border-b border-border/70 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {isMobile ? (
-              <button
-                type="button"
-                onClick={() => toggleSidebar()}
-                className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/70 text-foreground hover:bg-accent"
-                title="Open sidebar"
-              >
-                <PanelLeftIcon className="size-3.5" />
-              </button>
-            ) : null}
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-1.5 max-md:pl-10">
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/70 p-0.5">
                 {FEED_TABS.map((tab) => (
@@ -1318,7 +1324,7 @@ export function CustomFeedView() {
                       setDismissedKeys(new Set());
                     }}
                     className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors",
+                      "rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors",
                       feedTab === tab.id
                         ? "bg-card text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground",
@@ -1332,7 +1338,7 @@ export function CustomFeedView() {
               {feedSavedLenses.map((lens) => (
                 <span
                   key={lens.id}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-foreground"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-2xs font-medium whitespace-nowrap text-foreground"
                 >
                   <button
                     type="button"
@@ -1367,7 +1373,7 @@ export function CustomFeedView() {
           </div>
 
           <div className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end">
-            <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-xs text-muted-foreground">
               <button
                 type="button"
                 disabled={deck.length <= 1}
@@ -1377,7 +1383,7 @@ export function CustomFeedView() {
               >
                 <ChevronLeftIcon className="size-3.5" />
               </button>
-              <span className="px-0.5 font-mono text-[10.5px]">
+              <span className="px-0.5 font-mono text-2xs">
                 {deck.length > 0 ? `${safeIndex + 1}/${deck.length}` : "0/0"}
               </span>
               <button
@@ -1404,7 +1410,7 @@ export function CustomFeedView() {
                 closeSurface();
                 dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-1 text-[11px] font-medium text-background transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               title="Start a new thread"
             >
               <PlusIcon className="size-3" />
@@ -1415,7 +1421,7 @@ export function CustomFeedView() {
               type="button"
               onClick={() => setFiltersOpen((v) => !v)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                 filtersOpen || activeFilterCount > 0
                   ? "border-primary/50 bg-primary/15 text-primary"
                   : "border-border bg-secondary/70 text-muted-foreground hover:text-foreground",
@@ -1439,7 +1445,7 @@ export function CustomFeedView() {
 
         {/* Collapsible Custom Filter Drawer */}
         {filtersOpen ? (
-          <div className="shrink-0 space-y-2 border-b border-border bg-secondary/30 px-3.5 py-2.5 text-[11px]">
+          <div className="shrink-0 space-y-2 border-b border-border bg-secondary/30 px-3.5 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               <MultiSelectDropdown
                 placeholder="All envs"
@@ -1483,7 +1489,7 @@ export function CustomFeedView() {
                 value={feedFilters.query}
                 onChange={(e) => setFeedFilter("query", e.target.value)}
                 placeholder="Search title…"
-                className="h-6 min-w-28 flex-1 rounded-md border border-border bg-background px-2 text-[11px] text-foreground outline-none focus:border-ring"
+                className="h-6 min-w-28 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-ring"
               />
             </div>
 
@@ -1496,7 +1502,7 @@ export function CustomFeedView() {
                     type="button"
                     onClick={() => toggleFeedStatusFilter(st)}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] capitalize",
+                      "rounded-full border px-2 py-0.5 text-2xs capitalize",
                       active
                         ? "border-primary/60 bg-primary/15 text-foreground"
                         : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -1517,7 +1523,7 @@ export function CustomFeedView() {
                     feedFilters.timeDirection === "within" ? "older" : "within",
                   )
                 }
-                className="rounded border border-border bg-card px-1.5 py-0.5 text-[10.5px] font-medium text-foreground hover:bg-accent"
+                className="rounded border border-border bg-card px-1.5 py-0.5 text-2xs font-medium text-foreground hover:bg-accent"
               >
                 {feedFilters.timeDirection === "within" ? "Last" : "Older than"}
               </button>
@@ -1527,7 +1533,7 @@ export function CustomFeedView() {
                   type="button"
                   onClick={() => setFeedFilter("timeWindow", p.value)}
                   className={cn(
-                    "rounded border px-1.5 py-0.5 text-[10.5px]",
+                    "rounded border px-1.5 py-0.5 text-2xs",
                     feedFilters.timeWindow === p.value
                       ? "border-primary/60 bg-primary/15 text-foreground"
                       : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -1541,7 +1547,7 @@ export function CustomFeedView() {
                 value={feedFilters.customHours}
                 onChange={(e) => setFeedCustomHours(e.target.value)}
                 placeholder="hrs…"
-                className="h-5 w-12 rounded border border-border bg-background px-1.5 text-[10.5px] text-foreground outline-none focus:border-ring"
+                className="h-5 w-12 rounded border border-border bg-background px-1.5 text-2xs text-foreground outline-none focus:border-ring"
               />
             </div>
 
@@ -1561,12 +1567,12 @@ export function CustomFeedView() {
                   value={newLensName}
                   onChange={(e) => setNewLensName(e.target.value)}
                   placeholder="Save current filters as lens…"
-                  className="h-6 w-44 rounded-md border border-border bg-background px-2 text-[11px] text-foreground outline-none focus:border-ring"
+                  className="h-6 w-44 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-ring"
                 />
                 <button
                   type="submit"
                   disabled={!newLensName.trim()}
-                  className="h-6 rounded-md bg-primary px-2 text-[10.5px] font-medium text-primary-foreground disabled:opacity-40"
+                  className="h-6 rounded-md bg-primary px-2 text-2xs font-medium text-primary-foreground disabled:opacity-40"
                 >
                   Save
                 </button>
@@ -1578,7 +1584,7 @@ export function CustomFeedView() {
                   resetFeedFilters();
                   setDismissedKeys(new Set());
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-2xs text-muted-foreground hover:text-foreground"
               >
                 <RotateCcwIcon className="size-3" />
                 Reset
@@ -1603,8 +1609,8 @@ export function CustomFeedView() {
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <SparklesIcon className="size-7 text-emerald-500/80" />
-            <p className="text-[14px] font-semibold text-foreground">Feed clear — Inbox Zero</p>
-            <p className="max-w-xs text-[12px] text-muted-foreground">
+            <p className="text-[14px] font-semibold text-foreground">All caught up</p>
+            <p className="max-w-xs text-[0.8125rem] text-muted-foreground">
               No threads match this feed view right now. Switch tabs, widen the time window, or
               check back when an agent finishes.
             </p>
@@ -1616,14 +1622,14 @@ export function CustomFeedView() {
                   setFeedFilter("timeWindow", "all");
                   setDismissedKeys(new Set());
                 }}
-                className="rounded-md border border-border bg-card px-3 py-1.5 text-[11.5px] font-medium hover:bg-accent"
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
               >
                 Show all threads
               </button>
               <button
                 type="button"
                 onClick={closeSurface}
-                className="rounded-md bg-primary px-3 py-1.5 text-[11.5px] font-medium text-primary-foreground hover:opacity-90"
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
               >
                 Back to chat
               </button>

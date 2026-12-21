@@ -131,6 +131,7 @@ import {
   CapyUsageTab,
 } from "./CapySecondaryTabs";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { isSummitPopoverOpen } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 type CapyMainTab =
@@ -827,7 +828,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
   // Escape key layering
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isSummitPopoverOpen()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (settingsOpen) setSettingsOpen(false);
@@ -1090,7 +1091,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       <div className="flex h-full w-full flex-col bg-background text-foreground">
         <div
           className={cn(
-            "flex h-12 shrink-0 items-center justify-between border-b border-border/60 px-4",
+            "flex h-12 shrink-0 items-center justify-between border-b border-border px-4 max-md:pl-13",
             !mainSidebarOpen && "pl-20",
           )}
         >
@@ -1099,7 +1100,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               <SparklesIcon className="size-3.5" />
             </span>
             <span className="text-sm font-semibold">Capy</span>
-            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-2xs font-medium text-emerald-500">
               API v1 + Native ACP
             </span>
           </div>
@@ -1114,9 +1115,9 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
         </div>
 
         <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
-          <div className="w-full max-w-lg rounded-2xl border border-border/80 bg-card/80 p-6 shadow-xl backdrop-blur">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card/80 p-6 shadow-xl backdrop-blur">
             <div className="mb-4 flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
                 <SparklesIcon className="size-5" />
               </div>
               <div>
@@ -1127,7 +1128,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </div>
             </div>
 
-            <div className="mb-4 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
+            <div className="mb-4 rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
               Create a personal API key (acting as <strong>You</strong>) in{" "}
               <a
                 href="https://capy.ai/settings"
@@ -1162,7 +1163,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               </button>
             </div>
 
-            <div className="mb-4 space-y-2 rounded-xl border border-border/60 bg-background/50 p-3 text-xs">
+            <div className="mb-4 space-y-2 rounded-xl border border-border bg-background/50 p-3 text-xs">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -1171,7 +1172,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   className="accent-emerald-500"
                 />
                 <span>
-                  Also sync key to <code className="font-mono text-[11px]">~/.config/capy/api-key</code>{" "}
+                  Also sync key to <code className="font-mono text-xs">~/.config/capy/api-key</code>{" "}
                   (populates live Capy models in T3 Composer &amp; Fleet Canvas)
                 </span>
               </label>
@@ -1197,7 +1198,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 type="button"
                 disabled={testingConn || !draftKey.trim()}
                 onClick={() => void handleTestAndSaveKey()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {testingConn ? <Loader2Icon className="size-3.5 animate-spin" /> : <SparklesIcon className="size-3.5" />}
                 {testingConn ? "Connecting…" : "Test & Connect"}
@@ -1214,7 +1215,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
       {/* Top Bar */}
       <div
         className={cn(
-          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-sidebar/50 px-3",
+          "flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar/50 px-3 max-md:pl-13",
           !mainSidebarOpen && "pl-20",
         )}
       >
@@ -1230,7 +1231,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             <button
               type="button"
               onClick={() => setActiveTab("usage")}
-              className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-500 hover:bg-emerald-500/20"
+              className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-2xs font-medium text-emerald-500 hover:bg-emerald-500/20"
               title="View Usage & Credits"
             >
               {balanceLabel}
@@ -1239,7 +1240,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
           {acpKeySynced ? (
             <span
-              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-500"
+              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-2xs font-medium text-sky-500"
               title="~/.config/capy/api-key synced for native capy-acp"
             >
               <ShieldCheckIcon className="size-2.5" />
@@ -1249,7 +1250,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             <button
               type="button"
               onClick={() => void handleSyncAcpNow()}
-              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500 hover:bg-amber-500/25"
+              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-2xs font-medium text-amber-500 hover:bg-amber-500/25"
               title="Sync this API key to ~/.config/capy/api-key so T3 Composer populates all Capy models"
             >
               <KeyRoundIcon className="size-2.5" />
@@ -1282,7 +1283,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 type="button"
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
                   activeTab === id
                     ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1291,7 +1292,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <Icon className="size-3.5" />
                 <span>{label}</span>
                 {count > 0 ? (
-                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-[9.5px] opacity-80">
+                  <span className="rounded-full bg-background/70 px-1.5 font-mono text-3xs opacity-80">
                     {count}
                   </span>
                 ) : null}
@@ -1304,7 +1305,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           <button
             type="button"
             onClick={() => setNewThreadOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-emerald-500"
+            className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
           >
             <PlusIcon className="size-3.5" />
             <span className="hidden sm:inline">New Thread</span>
@@ -1357,11 +1358,11 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
           {/* Capy-Native Left Sidebar */}
           <div
             className={cn(
-              "w-full md:w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/30",
+              "w-full md:w-80 shrink-0 flex-col border-r border-border bg-sidebar/30",
               mobileDetailOpen ? "hidden md:flex" : "flex",
             )}
           >
-            <div className="space-y-2 border-b border-border/60 p-2.5">
+            <div className="space-y-2 border-b border-border p-2.5">
               {/* Search / Direct jam_ jump */}
               <div className="relative">
                 <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -1379,12 +1380,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     }
                   }}
                   placeholder="Search or paste jam_... / URL"
-                  className="w-full rounded-lg border border-border/70 bg-background py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               {/* Capy Smart Views: All | Needs you | Unread | T3 ACP */}
-              <div className="grid grid-cols-4 gap-1 text-[10.5px]">
+              <div className="grid grid-cols-4 gap-1 text-2xs">
                 {(
                   [
                     { id: "all" as const, label: "All", badge: 0 },
@@ -1411,7 +1412,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   >
                     <span className="truncate">{sv.label}</span>
                     {sv.badge > 0 ? (
-                      <span className="rounded-full bg-background/70 px-1 font-mono text-[9px]">
+                      <span className="rounded-full bg-background/70 px-1 font-mono text-3xs">
                         {sv.badge}
                       </span>
                     ) : null}
@@ -1424,7 +1425,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="rounded-md border border-border/70 bg-background px-1.5 py-1 text-[11px]"
+                  className="rounded-md border border-border bg-background px-1.5 py-1 text-xs"
                 >
                   <option value="all">Any status</option>
                   <option value="working">Working</option>
@@ -1435,7 +1436,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 <select
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
-                  className="min-w-0 flex-1 rounded-md border border-border/70 bg-background px-2 py-1 text-[11px]"
+                  className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
                 >
                   <option value="all">All projects</option>
                   <option value="__none__">No project</option>
@@ -1456,10 +1457,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       type="button"
                       onClick={() => setActiveFolderId((prev) => (prev === f.id ? null : f.id))}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs transition-colors",
                         activeFolderId === f.id
                           ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500"
-                          : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent",
+                          : "border-border bg-background/60 text-muted-foreground hover:bg-accent",
                       )}
                     >
                       <FolderIcon className="size-2.5" />
@@ -1474,7 +1475,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
               {/* Quick Captains jump strip */}
               {captains.length > 0 ? (
                 <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">
+                  <span className="shrink-0 text-2xs font-medium text-muted-foreground">
                     Captains:
                   </span>
                   {captains.slice(0, 6).map((c) => (
@@ -1483,10 +1484,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                       type="button"
                       onClick={() => openThreadFromAnywhere(c.id)}
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs transition-colors",
                         selectedThreadId === c.id
                           ? "border-violet-500/50 bg-violet-500/15 text-violet-500"
-                          : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent",
+                          : "border-border bg-background/60 text-muted-foreground hover:bg-accent",
                       )}
                       title="Open Captain chat"
                     >
@@ -1498,7 +1499,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 </div>
               ) : null}
 
-              <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+              <div className="flex items-center justify-between text-2xs text-muted-foreground">
                 <label className="flex cursor-pointer items-center gap-1">
                   <input
                     type="checkbox"
@@ -1551,17 +1552,17 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             {t.title || t.id}
                           </span>
                           {t.needsYou || t.ask ? (
-                            <span className="rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-500">
+                            <span className="rounded bg-amber-500/20 px-1 text-3xs font-semibold text-amber-500">
                               Needs you
                             </span>
                           ) : null}
                           {pinned ? <PinIcon className="size-3 shrink-0 text-amber-500" /> : null}
                           {unread ? <span className="size-1.5 shrink-0 rounded-full bg-sky-400" /> : null}
-                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                          <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                             {formatCapyRelativeTime(t.lastActivityAt || t.updatedAt || t.createdAt)}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">
                           {projLabel ? (
                             <span className="max-w-[125px] truncate rounded bg-muted/70 px-1.5 py-0.2">
                               {projLabel}
@@ -1584,7 +1585,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             </span>
                           ) : null}
                           {typeof credits === "number" && credits > 0 ? (
-                            <span className="rounded bg-muted/60 px-1 font-mono text-[9.5px]">
+                            <span className="rounded bg-muted/60 px-1 font-mono text-3xs">
                               ${credits.toFixed(2)}
                             </span>
                           ) : null}
@@ -1611,7 +1612,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           .catch(showError)
                           .finally(() => setLoadingMore(false));
                       }}
-                      className="mt-1 w-full rounded-lg border border-border/70 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="mt-1 w-full rounded-lg border border-border py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       {loadingMore ? "Loading…" : "Load more threads"}
                     </button>
@@ -1636,7 +1637,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
             ) : (
               <>
                 {/* Thread Header */}
-                <div className="shrink-0 border-b border-border/60 bg-card/40 px-4 py-2.5">
+                <div className="shrink-0 border-b border-border bg-card/40 px-4 py-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <button
@@ -1681,7 +1682,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                 })
                                 .catch(showError);
                             }}
-                            className="rounded bg-emerald-600 px-2 py-0.5 text-xs text-white"
+                            className="rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground"
                           >
                             Save
                           </button>
@@ -1700,7 +1701,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         </button>
                       )}
                       {sseConnected ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-2xs font-medium text-emerald-500">
                           <RadioIcon className="size-2.5 animate-pulse" />
                           Live
                         </span>
@@ -1721,7 +1722,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                 params: { environmentId: acpLink.environmentId, threadId: acpLink.t3ThreadId },
                               });
                             }}
-                            className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-500 hover:bg-sky-500/25"
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-xs font-medium text-sky-500 hover:bg-sky-500/25"
                           >
                             Open in T3 ↗
                           </button>
@@ -1734,7 +1735,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           onClick={() =>
                             void interruptCapyThread(config.apiKey, activeThread.id).catch(showError)
                           }
-                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-medium text-rose-500 hover:bg-rose-500/25"
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-xs font-medium text-rose-500 hover:bg-rose-500/25"
                         >
                           <SquareIcon className="size-3" /> Stop run
                         </button>
@@ -1755,7 +1756,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             })
                             .catch(showError);
                         }}
-                        className="max-w-[130px] rounded-md border border-border/60 bg-background px-1.5 py-1 text-[10.5px]"
+                        className="max-w-[130px] rounded-md border border-border bg-background px-1.5 py-1 text-2xs"
                         title="Attach or detach project"
                       >
                         <option value="">No project</option>
@@ -1771,7 +1772,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           type="button"
                           onClick={() => setAttachmentsOpen((v) => !v)}
                           className={cn(
-                            "inline-flex items-center gap-1 rounded-md border border-border/60 px-2 py-1 text-[11px]",
+                            "inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs",
                             attachmentsOpen ? "bg-emerald-500/15 text-emerald-500" : "text-muted-foreground hover:bg-accent",
                           )}
                           title="Thread attachments"
@@ -1803,7 +1804,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .catch(showError);
                         }}
                         className={cn(
-                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
+                          "rounded-md border border-border p-1 text-muted-foreground hover:bg-accent",
                           isThreadPinned(activeThread) && "border-amber-500/40 bg-amber-500/10 text-amber-500",
                         )}
                         title={isThreadPinned(activeThread) ? "Unpin" : "Pin"}
@@ -1822,7 +1823,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .catch(showError)
                         }
                         className={cn(
-                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
+                          "rounded-md border border-border p-1 text-muted-foreground hover:bg-accent",
                           activeThread.subscribed && "text-emerald-500",
                         )}
                         title={activeThread.subscribed ? "Unsubscribe" : "Subscribe"}
@@ -1840,7 +1841,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title={activeThread.member ? "Leave thread" : "Join thread"}
                       >
                         <UserPlusIcon className="size-3.5" />
@@ -1861,7 +1862,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               .catch(showError);
                           }
                         }}
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title={isThreadUnread(activeThread) ? "Mark read" : "Mark unread"}
                       >
                         <MailOpenIcon className="size-3.5" />
@@ -1874,7 +1875,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title="Regenerate title"
                       >
                         <Wand2Icon className="size-3.5" />
@@ -1887,7 +1888,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadSelectedThread(activeThread.id, true))
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 px-2 py-1 text-[10.5px] text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border px-2 py-1 text-2xs text-muted-foreground hover:bg-accent"
                         title="Take over thread ownership"
                       >
                         Take Over
@@ -1898,7 +1899,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           <button
                             type="button"
                             onClick={() => setFolderMenuOpen((v) => !v)}
-                            className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                            className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                             title="Add / remove from folder"
                           >
                             <FolderIcon className="size-3.5" />
@@ -1954,7 +1955,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             .then(() => loadCatalogAndThreads())
                             .catch(showError)
                         }
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title={activeThread.archived ? "Unarchive" : "Archive"}
                       >
                         <ArchiveIcon className="size-3.5" />
@@ -1964,7 +1965,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         type="button"
                         onClick={() => setShowRawJson((v) => !v)}
                         className={cn(
-                          "rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent",
+                          "rounded-md border border-border p-1 text-muted-foreground hover:bg-accent",
                           showRawJson && "bg-accent text-foreground",
                         )}
                         title="Toggle Raw JSON"
@@ -1979,7 +1980,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           setCopiedMd(true);
                           setTimeout(() => setCopiedMd(false), 1800);
                         }}
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title="Copy Markdown"
                       >
                         {copiedMd ? <CheckIcon className="size-3.5 text-emerald-500" /> : <ClipboardCopyIcon className="size-3.5" />}
@@ -1989,7 +1990,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         href={capyThreadWebUrl(activeThread.id)}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-md border border-border/60 p-1 text-muted-foreground hover:bg-accent"
+                        className="rounded-md border border-border p-1 text-muted-foreground hover:bg-accent"
                         title="Open in Capy Web"
                       >
                         <ExternalLinkIcon className="size-3.5" />
@@ -1998,7 +1999,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   </div>
 
                   {/* Metadata subtitle */}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-2xs text-muted-foreground">
                     <span>{activeThread.id}</span>
                     {(() => {
                       const dock = resolveThreadDock(activeThread);
@@ -2024,8 +2025,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
                   {/* 3-level Subagents tree strip */}
                   {subagents.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
-                      <span className="text-[10.5px] font-medium text-muted-foreground">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                      <span className="text-2xs font-medium text-muted-foreground">
                         Subagents ({subagents.length}):
                       </span>
                       {subagents.map((sa) => {
@@ -2036,14 +2037,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             type="button"
                             onClick={() => void handleOpenSubagent(sa.id)}
                             className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors",
+                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-2xs transition-colors",
                               activeSubagentId === sa.id
                                 ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-500"
-                                : "border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                                : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
                             )}
                           >
                             <CapyStatusDotGrid status={sa.status} />
-                            {depth > 1 ? <span className="font-mono text-[9px] opacity-60">L{depth}</span> : null}
+                            {depth > 1 ? <span className="font-mono text-3xs opacity-60">L{depth}</span> : null}
                             <span className="max-w-[160px] truncate">{sa.title || sa.subagentPath || sa.id}</span>
                           </button>
                         );
@@ -2054,7 +2055,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
                 {/* Attachments Drawer */}
                 {attachmentsOpen && attachments.length > 0 ? (
-                  <div className="shrink-0 border-b border-border/60 bg-muted/30 px-4 py-2.5">
+                  <div className="shrink-0 border-b border-border bg-muted/30 px-4 py-2.5">
                     <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
                       <span>Thread Attachments ({attachments.length})</span>
                       <button type="button" onClick={() => setAttachmentsOpen(false)}>
@@ -2071,12 +2072,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               .then(({ url }) => window.open(url, "_blank", "noopener,noreferrer"))
                               .catch(showError)
                           }
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] hover:bg-accent"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs hover:bg-accent"
                         >
                           <DownloadIcon className="size-3 text-emerald-500" />
                           <span>{att.name || att.title || att.id}</span>
                           {typeof att.sizeBytes === "number" ? (
-                            <span className="font-mono text-[9.5px] text-muted-foreground">
+                            <span className="font-mono text-3xs text-muted-foreground">
                               {(att.sizeBytes / 1024).toFixed(1)}KB
                             </span>
                           ) : null}
@@ -2111,8 +2112,8 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     ) : (
                       <div className="space-y-2">
                         {subagentMessages.map((m) => (
-                          <div key={m.id} className="rounded-lg border border-border/60 bg-background/80 p-2 text-xs">
-                            <div className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">
+                          <div key={m.id} className="rounded-lg border border-border bg-background/80 p-2 text-xs">
+                            <div className="mb-1 text-2xs font-medium text-muted-foreground">
                               {m.source === "tool" ? `Tool: ${m.tool || "tool"}` : m.source}
                             </div>
                             <ChatMarkdown text={m.text || ""} cwd={undefined} />
@@ -2126,7 +2127,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 {/* Messages Area */}
                 <div className="flex-1 overflow-y-auto px-4 py-4">
                   {showRawJson ? (
-                    <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-3 font-mono text-[11px]">
+                    <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-3 font-mono text-xs">
                       {JSON.stringify({ thread: activeThread, subagents, attachments, messages }, null, 2)}
                     </pre>
                   ) : loadingMessages && messages.length === 0 ? (
@@ -2139,7 +2140,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         <button
                           type="button"
                           onClick={() => setVisibleLimit((v) => v + 120)}
-                          className="w-full rounded-lg border border-border/70 bg-muted/40 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="w-full rounded-lg border border-border bg-muted/40 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           Show earlier messages ({hiddenMsgCount} hidden)
                         </button>
@@ -2150,15 +2151,15 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           return (
                             <details
                               key={m.id}
-                              className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs"
+                              className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs"
                             >
-                              <summary className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-muted-foreground">
+                              <summary className="flex cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground">
                                 <WrenchIcon className="size-3 text-emerald-500" />
                                 <span className="font-semibold text-foreground">{m.tool || "tool"}</span>
                                 {m.text ? <span className="truncate opacity-70">{m.text.slice(0, 120)}</span> : null}
                               </summary>
                               {m.text ? (
-                                <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-background/80 p-2 font-mono text-[11px]">
+                                <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-background/80 p-2 font-mono text-xs">
                                   {m.text}
                                 </pre>
                               ) : null}
@@ -2174,10 +2175,10 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               "group rounded-xl border px-3.5 py-2.5",
                               isUser
                                 ? "ml-4 sm:ml-6 border-emerald-500/30 bg-emerald-500/8"
-                                : "border-border/60 bg-card/60",
+                                : "border-border bg-card/60",
                             )}
                           >
-                            <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
+                            <div className="mb-1.5 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
                               <span className={cn("font-medium", isUser ? "text-emerald-600 dark:text-emerald-400" : "text-foreground")}>
                                 {isUser ? m.authorName || "You" : m.model ? `Capy · ${m.model}` : "Capy"}
                               </span>
@@ -2215,7 +2216,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                   </>
                                 ) : null}
                                 {m.createdAt ? (
-                                  <span className="font-mono text-[10px]">{formatCapyRelativeTime(m.createdAt)}</span>
+                                  <span className="font-mono text-2xs">{formatCapyRelativeTime(m.createdAt)}</span>
                                 ) : null}
                               </div>
                             </div>
@@ -2225,7 +2226,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                               </div>
                             ) : null}
                             {versionsForMsgId === m.id ? (
-                              <div className="mt-2 space-y-1 rounded-lg border border-border/60 bg-background/80 p-2 text-[11px]">
+                              <div className="mt-2 space-y-1 rounded-lg border border-border bg-background/80 p-2 text-xs">
                                 <div className="flex items-center justify-between font-semibold text-muted-foreground">
                                   <span>Versions ({msgVersions.length})</span>
                                   <button type="button" onClick={() => setVersionsForMsgId(null)}>
@@ -2237,7 +2238,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                                 ) : (
                                   msgVersions.map((v, idx) => (
                                     <div key={v.id || idx} className="rounded bg-muted/40 p-1.5">
-                                      <div className="font-mono text-[9.5px] text-muted-foreground">
+                                      <div className="font-mono text-3xs text-muted-foreground">
                                         v{idx + 1} · {formatCapyRelativeTime(v.createdAt)}
                                       </div>
                                       <div className="whitespace-pre-wrap">{v.text}</div>
@@ -2256,12 +2257,12 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           key={`${f.kind}-${f.callId}`}
                           className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 px-3.5 py-2.5"
                         >
-                          <div className="mb-1 flex items-center gap-2 text-[10.5px] font-medium text-emerald-500">
+                          <div className="mb-1 flex items-center gap-2 text-2xs font-medium text-emerald-500">
                             <CapyStatusDotGrid status="working" />
                             <span>{f.kind === "tool" ? `Running ${f.name || "tool"}…` : "Capy streaming…"}</span>
                           </div>
                           {f.kind === "tool" ? (
-                            <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-muted-foreground">
+                            <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs text-muted-foreground">
                               {f.text}
                             </pre>
                           ) : (
@@ -2278,7 +2279,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 </div>
 
                 {/* Capy-Native Above-Composer Cards (Needs You + Queued/Steered Messages + Editing Banner) */}
-                <div className="shrink-0 border-t border-border/60 bg-sidebar/40 px-3 py-2.5">
+                <div className="shrink-0 border-t border-border bg-sidebar/40 px-3 py-2.5">
                   <div className="mx-auto max-w-4xl space-y-2">
                     {/* Needs You Card (just like Capy's native app!) */}
                     {activeThread.needsYou || activeThread.ask ? (
@@ -2302,14 +2303,14 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
                     {/* Steered / Queued Messages Strip (above composer, with Send Now / Edit / Cancel) */}
                     {queuedMessages.length > 0 ? (
-                      <div className="space-y-1 rounded-xl border border-border/70 bg-background/80 p-2 text-xs">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <div className="space-y-1 rounded-xl border border-border bg-background/80 p-2 text-xs">
+                        <div className="text-2xs font-medium text-muted-foreground">
                           Waiting above composer ({queuedMessages.length})
                         </div>
                         {queuedMessages.map((qm) => (
                           <div key={qm.id} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2.5 py-1.5">
                             <span className="min-w-0 flex-1 truncate">{qm.text}</span>
-                            <div className="flex shrink-0 items-center gap-1.5 text-[10.5px]">
+                            <div className="flex shrink-0 items-center gap-1.5 text-2xs">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2352,7 +2353,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
 
                     {/* Editing existing message indicator */}
                     {editingMsgId ? (
-                      <div className="flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-500">
+                      <div className="flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-500">
                         <span>Editing message {editingMsgId} (Esc to cancel)</span>
                         <button type="button" onClick={() => setEditingMsgId(null)}>
                           <XIcon className="size-3.5" />
@@ -2361,7 +2362,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                     ) : null}
 
                     {/* Composer controls row */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-1">
                         {(
                           [
@@ -2382,7 +2383,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             )}
                           >
                             <span>{mode.label}</span>
-                            <kbd className="hidden sm:inline font-mono text-[9.5px] opacity-70">{mode.keyHint}</kbd>
+                            <kbd className="hidden sm:inline font-mono text-3xs opacity-70">{mode.keyHint}</kbd>
                           </button>
                         ))}
                       </div>
@@ -2394,7 +2395,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                             setComposerModelId(e.target.value);
                             setComposerReasoning("");
                           }}
-                          className="max-w-[190px] rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px]"
+                          className="max-w-[190px] rounded-md border border-border bg-background px-2 py-0.5 text-xs"
                         >
                           <option value="">Thread default model</option>
                           {models.map((m) => {
@@ -2410,7 +2411,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           <select
                             value={composerReasoning}
                             onChange={(e) => setComposerReasoning(e.target.value as CapyReasoningMode | "")}
-                            className="rounded-md border border-border/70 bg-background px-1.5 py-0.5 text-[11px]"
+                            className="rounded-md border border-border bg-background px-1.5 py-0.5 text-xs"
                           >
                             <option value="">Default effort</option>
                             {composerReasoningOptions.map((r) => (
@@ -2439,7 +2440,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           type="button"
                           disabled={uploadingFiles}
                           onClick={() => fileInputRef.current?.click()}
-                          className="inline-flex items-center gap-1 rounded-md border border-border/70 px-2 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           <PaperclipIcon className="size-3" />
                           {uploadingFiles ? "Uploading…" : "Attach"}
@@ -2452,7 +2453,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                         {composerFiles.map((f) => (
                           <span
                             key={f.fileId}
-                            className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-500"
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-500"
                           >
                             {f.name}
                             <button
@@ -2480,13 +2481,13 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                           else void handleSendMessage();
                         }}
                         placeholder="Message Capy… (Enter: Steer · Ctrl/⌘+Enter: Interrupt · Alt+Enter: Queue · Shift+Enter: Newline)"
-                        className="min-h-[44px] flex-1 resize-none rounded-xl border border-border/80 bg-background px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                        className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={sendingMsg || (!composerText.trim() && composerFiles.length === 0)}
                         onClick={() => void handleSendMessage()}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         {sendingMsg ? <Loader2Icon className="size-3.5 animate-spin" /> : <SendIcon className="size-3.5" />}
                         {editingMsgId ? "Save" : "Send"}
@@ -2729,7 +2730,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   value={ntEnvRaw}
                   onChange={(e) => setNtEnvRaw(e.target.value)}
                   placeholder="FOO=bar"
-                  className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[11px]"
+                  className="w-full rounded-lg border border-border bg-background p-2 font-mono text-xs"
                 />
               </div>
             </div>
@@ -2745,7 +2746,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                 type="button"
                 disabled={creatingThread || !ntMessage.trim()}
                 onClick={() => void handleCreateThread()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {creatingThread ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5" />}
                 Launch Thread
@@ -2840,7 +2841,7 @@ export function CustomCapyView({ initialThreadId = null }: { initialThreadId?: s
                   type="button"
                   disabled={testingConn}
                   onClick={() => void handleTestAndSaveKey()}
-                  className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   {testingConn ? "Saving…" : "Save"}
                 </button>

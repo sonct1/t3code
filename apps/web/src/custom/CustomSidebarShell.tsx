@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
+  ActivityIcon,
   ArchiveIcon,
   ArrowDownIcon,
   ArrowUpIcon,
-  BookmarkIcon,
   StickyNoteIcon,
   ArrowRightLeftIcon,
   CopyIcon,
@@ -17,8 +17,8 @@ import {
   PanelTopIcon,
   PencilIcon,
   RefreshCwIcon,
-  Rows3Icon,
   Trash2Icon,
+  ChartNoAxesColumnIcon,
   CheckCircle2Icon,
   CheckSquareIcon,
   ChevronDownIcon,
@@ -32,18 +32,20 @@ import {
   FilterIcon,
   FolderKanbanIcon,
   FolderPlusIcon,
-  HomeIcon,
+  GitPullRequestIcon,
   LayersIcon,
   LayoutGridIcon,
+  type LucideIcon,
   MonitorIcon,
   MoreHorizontalIcon,
-  NetworkIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
+  SquarePenIcon,
+  SwatchBookIcon,
   UploadIcon,
   UsersIcon,
   WorkflowIcon,
@@ -58,7 +60,6 @@ import {
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { openCommandPalette } from "../commandPaletteBus";
-import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { popOutThread } from "../threadPopoutActions";
 import { useMessages } from "gt-react";
@@ -67,7 +68,7 @@ import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useProjects } from "../state/entities";
-import ThreadSidebar from "../components/Sidebar";
+import ThreadSidebar, { sidebarProviderEntriesAtom } from "../components/Sidebar";
 import { useSidebar } from "../components/ui/sidebar";
 import { SidebarHostPressureWarning } from "../components/sidebar/SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "../components/sidebar/SidebarProviderUpdatePill";
@@ -79,10 +80,29 @@ import { SidebarMenu } from "../components/ui/sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { useCustomViewSignals } from "./customViews";
 import { extractCouncilThreadKeys, formatCouncilPhaseLabel } from "./councilEngine";
 import { extractSwarmOrchestratorKeys, formatSwarmPhaseLabel } from "./swarmEngine";
 import { GroupIcon } from "./GroupIconBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
+import {
+  SidebarIconButton,
+  SidebarViewList,
+  SidebarViewRail,
+  SidebarViewStrip,
+  useAnchor,
+} from "./SidebarViews";
+import {
+  ListColumn,
+  RepositoryHeader,
+  type SidebarRepository,
+  SidebarQuotaMeter,
+} from "./SidebarPanels";
+import { useStartNewThread } from "./useStartNewThread";
+import { routeSegments } from "./threadRoute";
+import { ThreadMark, threadStateLabel } from "./ThreadMark";
+import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
+import { SummitMenu, type SummitMenuItem } from "./SummitPopover";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
   type BulkEligibilityResult,
@@ -92,8 +112,6 @@ import {
   expandGroupFilterIds,
   filterBulkEligibleThreads,
   formatTimeFilterChip,
-  getGroupContainerStyle,
-  getGroupHeaderStyle,
   getLabelBadgeStyle,
   isVisibleSidebarRoot,
   matchesTimeWindow,
@@ -120,44 +138,117 @@ function formatRelativeTime(ms: number): string {
   return `${days}d`;
 }
 
-function StatusDot({
-  status,
-  hasPendingApproval,
+/** Group header actions take no width until the header is hovered or focused. */
+/** Rows each Horizon section shows before "Show more". */
+const PROGRESSIVE_ROWS = 5;
+
+const GROUP_ACTION_CLASS =
+  "hidden size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/8 hover:text-foreground disabled:opacity-30 group-hover/hdr:flex group-has-[:focus-visible]/hdr:flex group-hover/subhdr:flex group-has-[:focus-visible]/subhdr:flex";
+
+/** Turns a vertical wheel into sideways scrolling, for one-line chip rows. */
+function scrollSideways(event: WheelEvent<HTMLDivElement>) {
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.currentTarget.scrollLeft += event.deltaY;
+  }
+}
+
+function LensTab({
+  label,
+  active,
+  onSelect,
+  onDelete,
 }: {
-  status: CustomThreadStatus;
-  hasPendingApproval?: boolean;
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+  onDelete?: () => void;
 }) {
-  if (hasPendingApproval) {
-    return (
-      <span
-        className="inline-block size-2 shrink-0 rounded-full bg-amber-400 ring-2 ring-amber-400/25"
-        title="Waiting for approval"
-      />
-    );
-  }
-  if (status === "working") {
-    return (
-      <span className="relative flex size-2 shrink-0" title="Working">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-        <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
-      </span>
-    );
-  }
-  if (status === "settled") {
-    return <CheckCircle2Icon className="size-3 shrink-0 text-muted-foreground/60" />;
-  }
-  if (status === "archived") {
-    return <ArchiveIcon className="size-3 shrink-0 text-muted-foreground/45" />;
-  }
-  return <span className="inline-block size-1.5 shrink-0 rounded-full bg-muted-foreground/45" />;
+  return (
+    <span
+      className={cn(
+        "group/lens relative flex shrink-0 items-center border-b-2 max-sm:h-10",
+        active ? "border-(--summit-accent)" : "border-transparent",
+      )}
+    >
+      <button
+        type="button"
+        aria-pressed={active}
+        onClick={onSelect}
+        className={cn(
+          "h-full rounded-md px-1.5 py-1.5 whitespace-nowrap transition-colors",
+          active
+            ? "font-semibold text-(--summit-accent)"
+            : "font-medium text-muted-foreground hover:text-foreground",
+        )}
+      >
+        {label}
+      </button>
+      {onDelete ? (
+        <button
+          type="button"
+          onClick={onDelete}
+          title={`Delete the "${label}" lens`}
+          aria-label={`Delete the ${label} lens`}
+          className={cn(
+            "flex items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground",
+            active
+              ? "size-4"
+              : "absolute top-1/2 -right-1 size-4 -translate-y-1/2 border border-border bg-popover opacity-0 group-hover/lens:opacity-100 focus-visible:opacity-100",
+          )}
+        >
+          <XIcon className="size-2.75" />
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+function SectionHeading({
+  label,
+  count,
+  collapsed,
+  onToggle,
+  Icon,
+  iconClass,
+  children,
+}: {
+  label: string;
+  count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+  Icon?: LucideIcon;
+  iconClass?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex h-7 items-center gap-0.5 pr-1">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ChevronRightIcon
+          className={cn("size-3 shrink-0 transition-transform", !collapsed && "rotate-90")}
+        />
+        {Icon ? <Icon className={cn("size-3.5 shrink-0", iconClass)} /> : null}
+        <span className="truncate">{label}</span>
+        <span className="summit-num text-2xs font-normal">{count}</span>
+      </button>
+      {children}
+    </div>
+  );
 }
 
 export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const router = useRouter();
   const m = useMessages();
   const { isMobile, setOpenMobile } = useSidebar();
+  // Vista keeps only its icon rail on screen, so the full list opens over the page.
+  const [threadsFlyoutOpen, setThreadsFlyoutOpen] = useState(false);
   const closeMobileIfOpen = () => {
     if (isMobile) setOpenMobile(false);
+    setThreadsFlyoutOpen(false);
   };
   const {
     pinThread,
@@ -177,36 +268,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     reportFailure: false,
   });
   const location = useLocation();
-  const {
-    activeDraftThread,
-    activeThread,
-    defaultProjectRef,
-    handleNewThread,
-  } = useHandleNewThread();
-
-  const startNativeNewThread = () => {
-    const targetRef =
-      (activeThread ? scopeProjectRef(activeThread.environmentId, activeThread.projectId) : null) ??
-      (activeDraftThread
-        ? scopeProjectRef(activeDraftThread.environmentId, activeDraftThread.projectId)
-        : null) ??
-      defaultProjectRef;
-    if (targetRef) {
-      void handleNewThread(targetRef);
-    } else {
-      setStatusNotice("No project available for new thread");
-      setTimeout(() => setStatusNotice(null), 2400);
-    }
-  };
+  const startNewThread = useStartNewThread();
 
   const {
     sidebarMode,
     demoMode,
     filtersExpanded,
     activeSurface,
-    openHome,
-    openFeed,
-    openCanvas,
+    summitLayout,
+    summitDensity,
     openSpace,
     openCouncil,
     openCouncilLaunchModal,
@@ -266,6 +336,14 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     importConfigJson,
   } = useCustomWorkspaceStore();
 
+  const [expandedLists, setExpandedLists] = useState<ReadonlySet<string>>(new Set());
+  const newMenu = useAnchor();
+  const appearanceMenu = useAnchor();
+  const moreMenu = useAnchor();
+  const compact = summitDensity === "compact";
+  const asNode = summitLayout === "drift";
+  const providerEntriesByEnv = useAtomValue(sidebarProviderEntriesAtom);
+
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupParentId, setNewGroupParentId] = useState<string>("");
@@ -279,7 +357,6 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const [menuThreadKey, setMenuThreadKey] = useState<string | null>(null);
   const [newLabelInput, setNewLabelInput] = useState("");
   const [newLensName, setNewLensName] = useState("");
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     threadKey: string;
@@ -345,6 +422,23 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const connectedEnvIds = useConnectedEnvironmentIds();
   const realProjects = useProjects();
   const realShells = useAtomValue(environmentThreadShells.threadShellsAtom);
+
+  const isHorizon = summitLayout === "horizon";
+  const isVistaRail = summitLayout === "vista" && !isMobile;
+  // Horizon and Vista show one repository at a time as their working context.
+  const focusedProject =
+    (isHorizon || isVistaRail) && filters.projectIds.length === 1
+      ? (realProjects.find((p) => String(p.id) === filters.projectIds[0]) ?? null)
+      : null;
+
+  const startNativeNewThread = () => {
+    closeMobileIfOpen();
+    startNewThread(
+      focusedProject && focusedProject.archivedAt == null
+        ? scopeProjectRef(focusedProject.environmentId, focusedProject.id)
+        : null,
+    );
+  };
 
   const showDemo = demoMode;
 
@@ -421,6 +515,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           pinned,
           updatedAtMs: resolveThreadActivityMs(s),
           nativeParentKey,
+          providerInstanceId: String(s.runtime?.providerInstanceId ?? s.modelSelection.instanceId),
           isDemo: false,
         };
       });
@@ -434,6 +529,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
     return [...real, ...demo];
   }, [realShells, showDemo, demoThreads, envMap, projectMap, pinnedOverrides]);
+
+  const viewSignals = useCustomViewSignals(allThreads);
+  const [routeEnvironmentId, routeThreadId] = routeSegments(location.pathname);
+  const routeThreadKey = `${routeEnvironmentId}:${routeThreadId}`;
 
   const threadByKey = useMemo(
     () => new Map(allThreads.map((t) => [t.key, t])),
@@ -824,14 +923,29 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     const isCollapsed = Boolean(collapsedParents[t.key]);
     const isSelected = t.isDemo
       ? selectedDemoThreadKey === t.key
-      : location.pathname.includes(`/${t.id}`);
+      : t.key === routeThreadKey;
     const tLabelIds = effectiveLabelsOfThread.get(t.key) ?? [];
     const currentGroupId = groupOfThread.get(t.key) ?? null;
     const currentParentKey = effectiveParentOf.get(t.key) ?? null;
     const isMenuOpen = menuThreadKey === t.key;
+    const provider =
+      (t.providerInstanceId
+        ? providerEntriesByEnv.get(t.environmentId)?.get(t.providerInstanceId as never)
+        : null) ?? null;
+    const state = threadStateLabel(t);
+    // Skip what the surrounding section, or a single machine, already says.
+    const place = [
+      environments.length > 1 && sidebarMode !== "environments" ? t.environmentLabel : null,
+      sidebarMode !== "projects" ? t.projectName : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const threadLabelItems = tLabelIds
+      .map((id) => labelById.get(id))
+      .filter((label): label is NonNullable<typeof label> => Boolean(label));
 
     return (
-      <div key={`${depth}-${t.key}`} className="relative">
+      <div key={`${depth}-${t.key}`} className="summit-item relative">
         <div
           draggable
           onDragStart={(e) => {
@@ -874,38 +988,21 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             setContextMenu({ threadKey: t.key, x: Math.max(8, x), y: Math.max(12, y) });
           }}
           className={cn(
-            "group relative flex items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors cursor-grab active:cursor-grabbing",
-            depth > 0 && "ml-4 border-l border-border/60 pl-2.5",
+            "group/row relative flex cursor-grab items-start gap-2.5 rounded-lg px-2 text-left transition-colors active:cursor-grabbing",
+            compact ? "py-1 max-sm:py-2" : "py-1.75 max-sm:py-2.5",
+            // Drift reads as a timeline, so its nodes are joined.
+            asNode &&
+              "before:absolute before:top-6 before:-bottom-2 before:left-4 before:w-px before:bg-border [.summit-item:last-child>&]:before:hidden",
             draggingKey === t.key && "opacity-45",
-            dropTarget === `thread:${t.key}` && "ring-1 ring-primary bg-primary/15",
+            dropTarget === `thread:${t.key}` && "bg-(--summit-soft) ring-1 ring-(--summit-accent)",
             isSelected
-              ? "bg-accent/80 text-accent-foreground"
-              : "hover:bg-accent/40 text-foreground/90",
+              ? "bg-sidebar-row-active text-foreground"
+              : "text-foreground/90 hover:bg-sidebar-row-hover hover:text-foreground",
           )}
         >
-          {hasChildren ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleParentCollapsed(t.key);
-              }}
-              className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground"
-              title={isCollapsed ? "Expand child threads" : "Collapse child threads"}
-            >
-              {isCollapsed ? (
-                <ChevronRightIcon className="size-3" />
-              ) : (
-                <ChevronDownIcon className="size-3" />
-              )}
-            </button>
-          ) : depth > 0 ? (
-            <CornerDownRightIcon className="mt-1 size-3 shrink-0 text-muted-foreground/50" />
-          ) : (
-            <span className="mt-1.5 flex size-3 shrink-0 items-center justify-center">
-              <StatusDot status={t.status} hasPendingApproval={t.hasPendingApproval} />
-            </span>
-          )}
+          <span className="relative z-1 mt-0.5">
+            <ThreadMark thread={t} provider={provider} asNode={asNode} />
+          </span>
 
           {selectMode ? (
             <input
@@ -913,7 +1010,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               checked={selectedKeys.has(t.key)}
               onChange={() => toggleSelectKey(t.key)}
               onClick={(e) => e.stopPropagation()}
-              className="mt-1 size-3.5 shrink-0 cursor-pointer rounded accent-primary"
+              className="mt-0.5 size-4 shrink-0 cursor-pointer rounded accent-primary"
               aria-label={`Select ${t.title}`}
             />
           ) : null}
@@ -936,44 +1033,86 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             className="min-w-0 flex-1 text-left"
           >
             <div className="flex items-center gap-1.5">
-              {hasChildren ? (
-                <StatusDot status={t.status} hasPendingApproval={t.hasPendingApproval} />
-              ) : null}
-              <span className="truncate text-[12.5px] font-medium leading-tight">
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-[0.8125rem] leading-5",
+                  isSelected ? "font-semibold text-(--summit-accent)" : "font-medium",
+                )}
+              >
                 {t.title}
               </span>
-              <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
+              {compact && state ? (
+                <span className={cn("sr-only", state.className)}>{state.text}</span>
+              ) : null}
+              {compact
+                ? threadLabelItems.map((label) => (
+                    <span
+                      key={label.id}
+                      title={label.name}
+                      className="size-2 shrink-0 rounded-[3px]"
+                      style={{ backgroundColor: label.color }}
+                    />
+                  ))
+                : null}
+              <time className="shrink-0 text-2xs text-muted-foreground">
                 {formatRelativeTime(t.updatedAtMs)}
-              </span>
+              </time>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-1">
-              {/* Environment pill — always visible */}
-              <span className="inline-flex items-center gap-1 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground ring-1 ring-border/50">
-                <MonitorIcon className="size-2.5 opacity-70" />
-                {t.environmentLabel}
-              </span>
-              <span className="truncate text-[10px] text-muted-foreground/70">
-                {t.projectName}
-              </span>
-              {tLabelIds.map((lid) => {
-                const lbl = labelById.get(lid);
-                if (!lbl) return null;
-                return (
+            {compact || !(state || place || threadLabelItems.length > 0) ? null : (
+              <div
+                className={cn(
+                  "flex min-w-0 items-center gap-1.5 overflow-hidden text-2xs leading-4 text-muted-foreground",
+                  hasChildren && "pr-9",
+                )}
+              >
+                {state ? (
+                  <span className={cn("shrink-0 font-medium", state.className)}>{state.text}</span>
+                ) : null}
+                {place ? <span className="min-w-0 truncate">{place}</span> : null}
+                {threadLabelItems.map((label) => (
                   <span
-                    key={lid}
-                    className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.25 text-[9.5px] font-semibold shadow-2xs"
-                    style={getLabelBadgeStyle(lbl.color)}
+                    key={label.id}
+                    className="shrink-0 rounded-[5px] border px-1.25 text-3xs leading-3.5 font-semibold"
+                    style={getLabelBadgeStyle(label.color)}
                   >
-                    {lbl.name}
+                    {label.name}
                   </span>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </button>
 
-          {/* Hover quick actions: Open in Tab, + Child, Archive & More */}
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+          {hasChildren ? (
+            <button
+              type="button"
+              aria-expanded={!isCollapsed}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleParentCollapsed(t.key);
+              }}
+              className={cn(
+                "summit-num flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
+                compact ? "mt-0.25" : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
+              )}
+              title={isCollapsed ? "Expand child threads" : "Collapse child threads"}
+            >
+              <ChevronRightIcon
+                className={cn("size-3 transition-transform", !isCollapsed && "rotate-90")}
+              />
+              {children.length}
+            </button>
+          ) : null}
+
+          {/* Quick actions float over the timestamp, so a row at rest gives its title the full width. */}
+          <div
+            className={cn(
+              "absolute top-1 right-1 z-2 flex items-center rounded-lg border border-border bg-popover p-0.5 shadow-sm transition-opacity pointer-coarse:hidden",
+              isMenuOpen
+                ? "opacity-100"
+                : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
+            )}
+          >
             <button
               type="button"
               onClick={(e) => {
@@ -1036,11 +1175,22 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <MoreHorizontalIcon className="size-3.5" />
             </button>
           </div>
+          <button
+            type="button"
+            aria-label={`Organize ${t.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuThreadKey(isMenuOpen ? null : t.key);
+            }}
+            className="hidden size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground pointer-coarse:flex"
+          >
+            <MoreHorizontalIcon className="size-4" />
+          </button>
         </div>
 
         {/* Inline Organize Popover */}
         {isMenuOpen ? (
-          <div className="mx-2 my-1 rounded-lg border border-border bg-popover p-2 text-[11px] shadow-md">
+          <div className="mx-2 my-1 rounded-lg border border-border bg-popover p-2 text-xs shadow-md">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="font-semibold text-foreground/90">Organize thread</span>
               <button
@@ -1091,13 +1241,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
             {/* Assign Group */}
             <div className="mb-2">
-              <div className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 text-2xs font-medium text-muted-foreground">
                 Group
               </div>
               <select
                 value={currentGroupId ?? ""}
                 onChange={(e) => assignThreadToGroup(t.key, e.target.value || null)}
-                className="w-full rounded border border-border bg-background px-1.5 py-1 text-[11px]"
+                className="w-full rounded border border-border bg-background px-1.5 py-1 text-xs"
               >
                 <option value="">Ungrouped</option>
                 {groups.map((g) => (
@@ -1110,13 +1260,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
             {/* Nest under parent */}
             <div className="mb-2">
-              <div className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 text-2xs font-medium text-muted-foreground">
                 Nest under thread
               </div>
               <select
                 value={currentParentKey ?? ""}
                 onChange={(e) => setThreadParent(t.key, e.target.value || null)}
-                className="w-full rounded border border-border bg-background px-1.5 py-1 text-[11px]"
+                className="w-full rounded border border-border bg-background px-1.5 py-1 text-xs"
               >
                 <option value="">Top-level (not nested)</option>
                 {allThreads
@@ -1131,7 +1281,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
             {/* Labels */}
             <div>
-              <div className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 text-2xs font-medium text-muted-foreground">
                 Labels
               </div>
               <div className="mb-1.5 flex flex-wrap gap-1">
@@ -1143,13 +1293,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       type="button"
                       onClick={() => toggleThreadLabel(t.key, lbl.id)}
                       className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-medium transition-opacity",
-                        active ? "ring-1 ring-foreground/40" : "opacity-55 hover:opacity-90",
+                        "rounded-full px-2 py-0.5 text-2xs font-medium transition-opacity",
+                        active ? "" : "bg-muted text-muted-foreground hover:text-foreground",
                       )}
-                      style={{
-                        backgroundColor: `${lbl.color}25`,
-                        color: lbl.color,
-                      }}
+                      style={active ? getLabelBadgeStyle(lbl.color) : undefined}
                     >
                       {lbl.name}
                     </button>
@@ -1169,7 +1316,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     }
                   }}
                   placeholder="New label…"
-                  className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-[11px]"
+                  className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs"
                 />
                 <button
                   type="button"
@@ -1179,7 +1326,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     if (lid) toggleThreadLabel(t.key, lid);
                     setNewLabelInput("");
                   }}
-                  className="rounded bg-primary px-2 py-0.5 text-[10px] text-primary-foreground"
+                  className="rounded bg-primary px-2 py-0.5 text-2xs text-primary-foreground"
                 >
                   Add
                 </button>
@@ -1190,7 +1337,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
         {/* Nested Children */}
         {hasChildren && !isCollapsed ? (
-          <div className="mt-0.5 space-y-0.5">
+          <div className="ml-3.75 space-y-px border-l border-border pl-1.5">
             {children.map((child) => renderThreadRow(child, depth + 1, true))}
           </div>
         ) : null}
@@ -1201,12 +1348,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   if (sidebarMode === "stock") {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between border-b border-border/60 pr-2.5 pl-[calc(var(--workspace-controls-left,0.75rem)+2.25rem)]">
-          <span className="text-[11px] font-medium text-muted-foreground">Stock Sidebar</span>
+        <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between border-b border-border pr-2.5 pl-[calc(var(--workspace-controls-left,0.75rem)+2.25rem)]">
+          <span className="text-xs font-medium text-muted-foreground">Stock Sidebar</span>
           <button
             type="button"
             onClick={() => setSidebarMode("groups")}
-            className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/25"
+            className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/25"
           >
             <SparklesIcon className="size-3" />
             Custom View
@@ -1219,374 +1366,474 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     );
   }
 
+  // With a rail beside it, the list column drops the title, New thread and the views.
+  const isRail = summitLayout === "traverse" || isVistaRail;
+  const isDrift = summitLayout === "drift";
+
+  const beginNewThread = () => {
+    if (showDemo) {
+      // The demo form sits in the thread list, so the list has to be on screen.
+      setThreadsFlyoutOpen(isVistaRail);
+      setNewThreadModal({ open: true, parentKey: null, groupId: null });
+      return;
+    }
+    setPendingNewChildParentKey(null);
+    startNativeNewThread();
+  };
+
+  const newMenuItems: SummitMenuItem[] = [
+    { label: "New thread", Icon: SquarePenIcon, onSelect: beginNewThread },
+    {
+      label: "Launch swarm",
+      Icon: WorkflowIcon,
+      iconClass: "text-sky-500",
+      onSelect: () => {
+        closeMobileIfOpen();
+        openSwarmLaunchModal();
+      },
+    },
+    {
+      label: "Convene council",
+      Icon: UsersIcon,
+      iconClass: "text-violet-500",
+      onSelect: () => {
+        closeMobileIfOpen();
+        openCouncilLaunchModal();
+      },
+    },
+    {
+      label: "New group",
+      Icon: FolderKanbanIcon,
+      separated: true,
+      onSelect: () => {
+        setSidebarMode("groups");
+        setNewGroupOpen(true);
+      },
+    },
+    {
+      label: "Add project",
+      Icon: FolderPlusIcon,
+      onSelect: () => {
+        closeMobileIfOpen();
+        openCommandPalette({ open: "add-project" });
+      },
+    },
+    {
+      label: "Attach group context",
+      Icon: LayersIcon,
+      hint: "Alt+G",
+      separated: true,
+      onSelect: () => {
+        openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
+        closeMobileIfOpen();
+      },
+    },
+  ];
+
+  const openSettings = () => {
+    closeSurface();
+    closeMobileIfOpen();
+    void router.navigate({ to: "/settings/general" });
+  };
+
+  const moreMenuItems: SummitMenuItem[] = [
+    ...(
+      [
+        ["Pull requests", "/pull-requests", GitPullRequestIcon],
+        ["Issues", "/issues", CircleDotIcon],
+        ["Workflows", "/workflows", WorkflowIcon],
+        ["Usage", "/usage", ChartNoAxesColumnIcon],
+        ["Archived threads", "/settings/archived", ArchiveIcon],
+        ["Project settings", "/settings/projects", FolderIcon],
+      ] as const
+    ).map(([label, to, Icon]) => ({
+      label,
+      Icon,
+      onSelect: () => {
+        // These are routes, so an open custom view would keep covering them.
+        closeSurface();
+        closeMobileIfOpen();
+        void router.navigate({ to });
+      },
+    })),
+    {
+      label: "Copy workspace JSON",
+      Icon: DownloadIcon,
+      separated: true,
+      onSelect: handleExport,
+    },
+    { label: "Import workspace JSON", Icon: UploadIcon, onSelect: handleImport },
+  ];
+
+  const latestByProject = new Map<string, CustomThreadItem>();
+  const threadsByProject = new Map<string, number>();
+  for (const t of allThreads) {
+    if (t.status === "archived") continue;
+    threadsByProject.set(t.projectId, (threadsByProject.get(t.projectId) ?? 0) + 1);
+    const latest = latestByProject.get(t.projectId);
+    if (!latest || t.updatedAtMs > latest.updatedAtMs) latestByProject.set(t.projectId, t);
+  }
+  const repositories: SidebarRepository[] = realProjects
+    .filter((project) => project.archivedAt == null)
+    .map((project) => ({
+      project,
+      id: String(project.id),
+      branch: latestByProject.get(String(project.id))?.branch ?? null,
+      threadCount: threadsByProject.get(String(project.id)) ?? 0,
+      machine: environments.length > 1 ? (envMap.get(String(project.environmentId))?.label ?? null) : null,
+      updatedAtMs: latestByProject.get(String(project.id))?.updatedAtMs ?? 0,
+    }))
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  const focusRepository = (id: string | null) => setFilter("projectIds", id ? [id] : []);
+
+  // Horizon keeps every section short and opens the rest on request.
+  const renderThreadList = (key: string, threads: readonly CustomThreadItem[]) => {
+    const expanded = !isHorizon || expandedLists.has(key) || filters.query.trim() !== "";
+    const hidden = expanded ? 0 : Math.max(0, threads.length - PROGRESSIVE_ROWS);
+    return (
+      <>
+        {(hidden > 0 ? threads.slice(0, PROGRESSIVE_ROWS) : threads).map((t) =>
+          renderThreadRow(t, 0, true),
+        )}
+        {hidden > 0 || (isHorizon && expandedLists.has(key)) ? (
+          <button
+            type="button"
+            aria-expanded={hidden === 0}
+            onClick={() =>
+              setExpandedLists((current) => {
+                const next = new Set(current);
+                if (!next.delete(key)) next.add(key);
+                return next;
+              })
+            }
+            className="flex h-7 items-center gap-1 rounded-lg px-2 pl-10 text-2xs font-medium text-muted-foreground transition-colors hover:text-(--summit-accent) max-sm:h-10"
+          >
+            {hidden > 0 ? `Show ${hidden} more` : "Show fewer"}
+            <ChevronDownIcon className={cn("size-3", hidden === 0 && "rotate-180")} />
+          </button>
+        ) : null}
+      </>
+    );
+  };
+
+  const primaryEnvironment = environments.find((env) => env.isPrimary) ?? environments[0] ?? null;
+  const onlineCount = environments.filter((env) => env.connected).length;
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground select-none">
-      {/* Header: clears native top-left [|<] sidebar toggle cleanly */}
-      <div className="space-y-1.5 border-b border-border/50 px-2.5 pt-[calc(var(--workspace-topbar-height,2.25rem)+0.15rem)] pb-2">
-        {/* Quick Home + Feed + Attach Group strip */}
-        <div className="flex items-center gap-1 text-[11px]">
-          <button
-            type="button"
-            onClick={() => {
-              if (activeSurface.kind === "home") closeSurface();
-              else openHome();
-              closeMobileIfOpen();
-            }}
-            className={cn(
-              "flex flex-1 items-center justify-between gap-1 rounded-full border px-2.5 py-1 font-medium transition-colors",
-              activeSurface.kind === "home"
-                ? "border-border bg-foreground/10 text-foreground"
-                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
-            )}
-            title="Home overview (Alt+H)"
-          >
-            <span className="inline-flex items-center gap-1">
-              <HomeIcon className="size-3.5" />
-              Home
-            </span>
-            {allThreads.filter((t) => t.status !== "archived" && t.hasPendingApproval).length > 0 ? (
-              <span className="rounded-full bg-amber-500/20 px-1.5 py-0 text-[10px] font-semibold text-amber-500">
-                {allThreads.filter((t) => t.status !== "archived" && t.hasPendingApproval).length}
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (activeSurface.kind === "feed") closeSurface();
-              else openFeed();
-              closeMobileIfOpen();
-            }}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium transition-colors",
-              activeSurface.kind === "feed"
-                ? "border-border bg-foreground/10 text-foreground"
-                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
-            )}
-            title="Agent Feed (Alt+F)"
-          >
-            <Rows3Icon className="size-3" />
-            Feed
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (activeSurface.kind === "canvas") closeSurface();
-              else openCanvas();
-              closeMobileIfOpen();
-            }}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition-colors",
-              activeSurface.kind === "canvas"
-                ? "border-border bg-foreground/10 text-foreground"
-                : "border-border/50 bg-background/50 text-foreground/80 hover:border-border hover:bg-accent hover:text-foreground",
-            )}
-            title="Fleet Canvas (Alt+C)"
-          >
-            <NetworkIcon className="size-3" />
-            Canvas
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
-              closeMobileIfOpen();
-            }}
-            className="inline-flex items-center gap-1 rounded-full border border-border/50 bg-background/50 px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
-            title="Attach Group Context to composer (Alt+G)"
-          >
-            <LayersIcon className="size-3" />
-            Ref
-          </button>
-          {isMobile ? (
-            <button
-              type="button"
-              onClick={() => setOpenMobile(false)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground"
-              aria-label="Close sidebar"
-              title="Close sidebar"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-
-        <div className="flex items-center rounded-lg bg-muted/60 p-0.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setSidebarMode("groups")}
-            className={cn(
-              "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 font-medium transition-colors",
-              sidebarMode === "groups"
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            title="Cross-environment custom groups"
-          >
-            <FolderKanbanIcon className="size-3" />
-            Groups
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarMode("projects")}
-            className={cn(
-              "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 font-medium transition-colors",
-              sidebarMode === "projects"
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            title="Git repositories / project folders"
-          >
-            <FolderIcon className="size-3" />
-            Projects
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarMode("environments")}
-            className={cn(
-              "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 font-medium transition-colors",
-              sidebarMode === "environments"
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            title="Machines / servers"
-          >
-            <MonitorIcon className="size-3" />
-            Envs
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1 text-[10.5px]">
-          <button
-            type="button"
-            onClick={() => {
-              if (!showDemo) {
-                setPendingNewChildParentKey(null);
-                startNativeNewThread();
-              } else {
-                setNewThreadModal({ open: true, parentKey: null, groupId: null });
+    <div
+      className={cn(
+        "summit-shell flex min-h-0 overflow-hidden bg-sidebar text-sidebar-foreground select-none",
+        isDrift && !isMobile
+          ? "m-2 mr-1 h-[calc(100%-1rem)] rounded-2xl border border-border shadow-[0_12px_32px_rgb(39_79_150/8%),0_2px_6px_rgb(22_52_115/4%)]"
+          : "h-full",
+      )}
+    >
+      {isRail ? (
+        <SidebarViewRail
+          tone={isVistaRail ? "quiet" : "accent"}
+          signals={viewSignals}
+          onNavigate={closeMobileIfOpen}
+          onNewThread={beginNewThread}
+          onAttachContext={() => {
+            openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null);
+            closeMobileIfOpen();
+          }}
+          onOpenSettings={openSettings}
+          {...(isVistaRail
+            ? {
+                threadsOpen: threadsFlyoutOpen,
+                onToggleThreads: () => setThreadsFlyoutOpen((open) => !open),
+                onOpenLayout: appearanceMenu.toggle,
+                repositories,
+                focusedRepositoryId: focusedProject ? String(focusedProject.id) : null,
+                onOpenRepository: (id: string) => {
+                  const alreadyOpen = threadsFlyoutOpen && filters.projectIds[0] === id;
+                  focusRepository(alreadyOpen ? null : id);
+                  setThreadsFlyoutOpen(!alreadyOpen);
+                },
               }
-            }}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-border/70 bg-background/70 px-2 py-1 font-medium text-foreground hover:bg-accent"
-            title="New thread"
-          >
-            <PlusIcon className="size-3" />
-            New
-          </button>
+            : {})}
+        />
+      ) : null}
 
-          <button
-            type="button"
-            onClick={() => {
-              closeMobileIfOpen();
-              openSwarmLaunchModal();
-            }}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
-              activeSurface.kind === "swarm"
-                ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
-                : "border-sky-500/35 bg-sky-500/[0.07] text-sky-400 hover:bg-sky-500/15",
+      <ListColumn
+        flyout={isVistaRail}
+        open={threadsFlyoutOpen}
+        onClose={() => setThreadsFlyoutOpen(false)}
+      >
+        {/* Title row. The stock sidebar toggle floats over its left end, or over the rail. */}
+        <div
+          className={cn(
+            "drag-region flex shrink-0 items-center gap-0.5 pr-2",
+            isDrift && !isMobile
+              ? "h-[calc(var(--workspace-topbar-height)-1rem)]"
+              : "h-[var(--workspace-topbar-height)]",
+            isMobile || isRail
+              ? "pl-4"
+              : "pl-[calc(var(--workspace-controls-left)+var(--workspace-titlebar-control-size)+0.5rem)]",
+            isDrift && !isMobile && "-ml-2",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold tracking-[-0.02em]">
+            {isRail ? (
+              "Threads"
+            ) : (
+              <>
+                <span className="font-extrabold text-primary">T3</span> Code
+              </>
             )}
-            title="Launch Agent Swarm (Alt+S to view Swarms)"
-          >
-            <WorkflowIcon className="size-3" />
-            Swarm
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              closeMobileIfOpen();
-              openCouncilLaunchModal();
-            }}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
-              activeSurface.kind === "council"
-                ? "border-violet-500/50 bg-violet-500/15 text-violet-400"
-                : "border-violet-500/35 bg-violet-500/[0.07] text-violet-400 hover:bg-violet-500/15",
-            )}
-            title="Convene Advisory Council (Alt+K to view Councils)"
-          >
-            <UsersIcon className="size-3" />
-            Council
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFiltersExpanded(!filtersExpanded)}
-            className={cn(
-              "relative inline-flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors",
-              filtersExpanded || activeFilterCount > 0
-                ? "border-primary/50 bg-primary/15 text-primary"
-                : "border-border/70 bg-background/70 text-foreground hover:bg-accent",
-            )}
-            title="Toggle filters"
-          >
-            <SlidersHorizontalIcon className="size-3" />
-            Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              closeMobileIfOpen();
-              openCommandPalette({ open: "add-project" });
-            }}
-            className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Add project / repository…"
-          >
-            <FolderPlusIcon className="size-3" />
-          </button>
-
-          <button
-            type="button"
+          </span>
+          {isRail ? (
+            <SidebarIconButton
+              label="New…"
+              active={newMenu.anchor !== null}
+              onClick={newMenu.toggle}
+            >
+              <SquarePenIcon />
+            </SidebarIconButton>
+          ) : null}
+          <SidebarIconButton
+            label={selectMode ? "Exit multi-select (Esc)" : "Select threads for bulk actions"}
+            active={selectMode}
             onClick={() => {
               const next = !selectMode;
               setSelectMode(next);
               if (!next) setSelectedKeys(new Set());
             }}
-            className={cn(
-              "flex size-6.5 shrink-0 items-center justify-center rounded-md border transition-colors",
-              selectMode
-                ? "border-primary/60 bg-primary/15 text-primary"
-                : "border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-            title={selectMode ? "Exit multi-select mode (Esc)" : "Select multiple threads for bulk actions"}
           >
-            <CheckSquareIcon className="size-3" />
-          </button>
-
-          <button
-            type="button"
+            <CheckSquareIcon />
+          </SidebarIconButton>
+          <SidebarIconButton
+            label={anyExpanded ? "Collapse all sections" : "Expand all sections"}
             onClick={() => setAllSectionsCollapsed(allCollapsibleKeys, anyExpanded)}
-            className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title={anyExpanded ? "Collapse all sections" : "Expand all sections"}
           >
-            <ChevronsUpDownIcon className="size-3" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSidebarMode("stock")}
-            className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Switch to Stock Sidebar"
-          >
-            <LayersIcon className="size-3" />
-          </button>
-        </div>
-      </div>
-
-      {/* Quiet Environment Visibility Strip (local primary pinned first; wheel-scrollable) */}
-      <div
-        onWheel={(e) => {
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            e.currentTarget.scrollLeft += e.deltaY;
-          }
-        }}
-        className="flex items-center gap-1 overflow-x-auto border-b border-border/40 px-2.5 py-1.5 [scrollbar-width:thin]"
-      >
-        {environments.map((env) => {
-          const workingCount = allThreads.filter(
-            (t) => t.environmentId === env.id && t.status === "working",
-          ).length;
-          const active = filters.environmentIds.includes(env.id);
-          return (
-            <button
-              key={env.id}
-              type="button"
-              onClick={() => toggleArrayFilter("environmentIds", env.id)}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
-                active
-                  ? "border-primary/60 bg-primary/15 text-primary"
-                  : "border-border/60 bg-background/50 text-muted-foreground hover:text-foreground",
-              )}
-              title={`${env.device}${env.isPrimary ? " (this machine)" : ""} — click to filter, scroll horizontally for more`}
+            <ChevronsUpDownIcon />
+          </SidebarIconButton>
+          {isMobile || isVistaRail ? (
+            <SidebarIconButton
+              label={isMobile ? "Close sidebar" : "Close threads"}
+              onClick={closeMobileIfOpen}
             >
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
-                )}
+              <XIcon />
+            </SidebarIconButton>
+          ) : null}
+        </div>
+
+        {isRail ? null : (
+          <div className="shrink-0 space-y-2 border-b border-border px-2.5 pt-1 pb-2">
+            {isHorizon ? (
+              <RepositoryHeader
+                repositories={repositories}
+                focusedId={focusedProject ? String(focusedProject.id) : null}
+                onFocus={focusRepository}
               />
-              <span>{env.label}</span>
-              {workingCount > 0 ? (
-                <span className="rounded-full bg-emerald-500/20 px-1 text-[9.5px] font-semibold text-emerald-400">
-                  {workingCount}
+            ) : null}
+            <div
+              className={cn(
+                "flex h-8.5 overflow-hidden rounded-[10px] text-[0.8125rem] font-semibold max-sm:h-10",
+                isDrift || isHorizon
+                  ? "bg-(--summit-soft) text-(--summit-accent)"
+                  : "bg-primary text-primary-foreground shadow-[inset_0_1px_rgb(255_255_255/15%),0_2px_4px_rgb(22_77_203/12%)]",
+              )}
+            >
+              <button
+                type="button"
+                onClick={beginNewThread}
+                title="New thread"
+                className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]!"
+              >
+                <SquarePenIcon className="size-4 shrink-0" />
+                New thread
+              </button>
+              <button
+                type="button"
+                aria-label="More ways to start"
+                aria-haspopup="menu"
+                aria-expanded={newMenu.anchor !== null}
+                title="Launch a swarm or council, add a group or project"
+                onClick={(event) => newMenu.toggle(event.currentTarget)}
+                className={cn(
+                  "flex w-8.5 items-center justify-center border-l transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]! max-sm:w-11",
+                  isDrift || isHorizon ? "border-(--summit-accent)/18" : "border-white/20",
+                )}
+              >
+                <ChevronDownIcon className="size-4" />
+              </button>
+            </div>
+            {isDrift || isHorizon || compact || isMobile ? (
+              <SidebarViewStrip signals={viewSignals} onNavigate={closeMobileIfOpen} />
+            ) : (
+              <SidebarViewList signals={viewSignals} onNavigate={closeMobileIfOpen} />
+            )}
+          </div>
+        )}
+
+        <div className="shrink-0 space-y-2 px-2.5 pt-2">
+          <div className="flex items-center gap-1">
+            <label className="relative min-w-0 flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={filters.query}
+                onChange={(e) => setFilter("query", e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape" || !filters.query) return;
+                  e.stopPropagation();
+                  setFilter("query", "");
+                }}
+                placeholder="Search threads"
+                aria-label="Search threads, groups, labels and machines"
+                className="h-8 w-full rounded-lg border border-border bg-(--summit-field) pr-7 pl-8 text-[0.8125rem] text-foreground transition-shadow outline-none placeholder:text-muted-foreground focus:border-(--summit-accent) focus:ring-3 focus:ring-(--summit-accent)/12 max-sm:h-10 max-sm:text-base"
+              />
+              {filters.query ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setFilter("query", "")}
+                  className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                >
+                  <XIcon className="size-3.5" />
+                </button>
+              ) : null}
+            </label>
+            <button
+              type="button"
+              aria-label="Filters"
+              aria-expanded={filtersExpanded}
+              title="Toggle filters"
+              onClick={() => setFiltersExpanded(!filtersExpanded)}
+              className={cn(
+                "relative flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:size-10",
+                filtersExpanded || activeFilterCount > 0
+                  ? "bg-(--summit-soft) text-(--summit-accent)"
+                  : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
+              )}
+            >
+              <SlidersHorizontalIcon className="size-4" />
+              {activeFilterCount > 0 ? (
+                <span className="summit-num absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-semibold text-primary-foreground">
+                  {activeFilterCount}
                 </span>
               ) : null}
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {/* Saved Filter Lenses (1-click views; wheel-scrollable with hover × delete) */}
-      {savedLenses.length > 0 ? (
-        <div
-          onWheel={(e) => {
-            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-              e.currentTarget.scrollLeft += e.deltaY;
-            }
-          }}
-          className="flex items-center gap-1 overflow-x-auto border-b border-border/40 bg-muted/15 px-2.5 py-1 text-[10px] [scrollbar-width:thin]"
-        >
-          <BookmarkIcon className="size-2.5 shrink-0 text-muted-foreground/70" />
-          {savedLenses.map((lens) => {
-            const isMatch =
-              JSON.stringify(lens.filters) === JSON.stringify(filters);
-            return (
-              <div
-                key={lens.id}
+          <div
+            role="group"
+            aria-label="Organize threads by"
+            className="flex rounded-lg bg-muted p-0.5 text-xs font-medium"
+          >
+            {(
+              [
+                ["groups", "Groups", "Custom groups across machines"],
+                ["projects", "Projects", "Repositories and folders"],
+                ["environments", "Envs", "Machines and servers"],
+                ["stock", "Stock", "Switch back to the stock T3 Code sidebar"],
+              ] as const
+            ).map(([mode, label, title]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={sidebarMode === mode}
+                onClick={() => setSidebarMode(mode)}
+                title={title}
                 className={cn(
-                  "group/lens inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
-                  isMatch
-                    ? "border-primary/60 bg-primary/15 text-primary"
-                    : "border-border/50 bg-background/60 text-muted-foreground hover:text-foreground",
+                  "min-w-0 flex-auto rounded-md px-1 py-1 transition-colors max-sm:py-2",
+                  sidebarMode === mode
+                    ? "bg-(--summit-field) text-foreground shadow-[0_1px_3px_rgb(23_48_99/12%)] dark:bg-(--summit-soft)"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => (isMatch ? resetFilters() : applyLens(lens.id))}
-                >
-                  {lens.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteLens(lens.id)}
-                  className="inline-flex opacity-50 transition-opacity hover:opacity-100"
-                  title={`Delete "${lens.name}" preset`}
-                >
-                  <XIcon className="size-2.5" />
-                </button>
-              </div>
-            );
-          })}
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      ) : null}
+
+        {/* Machines. One machine needs no picker. */}
+        {environments.length > 1 ? (
+          <div
+            onWheel={scrollSideways}
+            className="mt-1.5 flex shrink-0 items-center gap-0.5 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {environments.map((env) => {
+              const workingCount = allThreads.filter(
+                (t) => t.environmentId === env.id && t.status === "working",
+              ).length;
+              const active = filters.environmentIds.includes(env.id);
+              return (
+                <button
+                  key={env.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleArrayFilter("environmentIds", env.id)}
+                  className={cn(
+                    "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors max-sm:h-9",
+                    active
+                      ? "bg-(--summit-soft) text-(--summit-accent)"
+                      : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
+                  )}
+                  title={`${env.device}${env.isPrimary ? " (this machine)" : ""}: click to filter`}
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      env.connected ? "bg-emerald-500" : "bg-muted-foreground/40",
+                    )}
+                  />
+                  {env.label}
+                  {workingCount > 0 ? (
+                    <span className="summit-num text-2xs font-semibold text-(--summit-live)">
+                      {workingCount}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Saved lenses read as tabs over the list, because that is how they behave. */}
+        {savedLenses.length > 0 ? (
+          <div
+            onWheel={scrollSideways}
+            className="mt-1 flex shrink-0 items-stretch overflow-x-auto overflow-y-hidden border-b border-border px-1.5 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <LensTab
+              label="All"
+              active={activeFilterCount === 0 && !filters.query}
+              onSelect={resetFilters}
+            />
+            {savedLenses.map((lens) => {
+              const isMatch = JSON.stringify(lens.filters) === JSON.stringify(filters);
+              return (
+                <LensTab
+                  key={lens.id}
+                  label={lens.name}
+                  active={isMatch}
+                  onSelect={() => (isMatch ? resetFilters() : applyLens(lens.id))}
+                  onDelete={() => deleteLens(lens.id)}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-2 shrink-0 border-b border-border" />
+        )}
 
       {/* Collapsible Multi-Filter Panel */}
       {filtersExpanded ? (
-        <div className="space-y-2 border-b border-border/50 bg-muted/25 px-2.5 py-2 text-[11px]">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={filters.query}
-              onChange={(e) => setFilter("query", e.target.value)}
-              placeholder="Search threads, groups, labels, envs…"
-              className="w-full rounded-md border border-border/70 bg-background py-1 pr-2 pl-6.5 text-[11.5px] focus:border-primary focus:outline-none"
-            />
-          </div>
-
+        <div className="space-y-2 border-b border-border px-2.5 py-2 text-xs">
           {/* Multi-select Status filter (All resets; individual chips toggle) */}
           <div className="flex flex-wrap gap-1">
             <button
               type="button"
               onClick={() => setFilter("statuses", [])}
               className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                "rounded-md px-1.75 py-1 text-2xs font-medium transition-colors",
                 filters.statuses.length === 0
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-background/80 text-muted-foreground hover:text-foreground",
+                  ? "bg-(--summit-soft) font-semibold text-(--summit-accent)"
+                  : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
               )}
               title="Show all active statuses (click individual statuses to multi-select)"
             >
@@ -1600,10 +1847,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   type="button"
                   onClick={() => toggleStatusFilter(st)}
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors",
+                    "rounded-md px-1.75 py-1 text-2xs font-medium capitalize transition-colors",
                     selected
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background/80 text-muted-foreground hover:text-foreground",
+                      ? "bg-(--summit-soft) font-semibold text-(--summit-accent)"
+                      : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
                   )}
                   title={`Toggle ${st} (multi-select supported)`}
                 >
@@ -1619,7 +1866,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <ClockIcon className="size-3 shrink-0 text-muted-foreground" />
               <div
                 className={cn(
-                  "inline-flex rounded border border-border/70 bg-background/80 p-0.5 text-[10px] transition-opacity",
+                  "inline-flex rounded border border-border bg-background/80 p-0.5 text-2xs transition-opacity",
                   filters.timeWindow === "all" && "opacity-60",
                 )}
               >
@@ -1629,7 +1876,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   className={cn(
                     "rounded px-1.5 py-0.25 font-medium transition-colors",
                     filters.timeDirection === "within"
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-(--summit-soft) font-semibold text-(--summit-accent)"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                   title="Threads updated within the last N hours"
@@ -1642,7 +1889,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   className={cn(
                     "rounded px-1.5 py-0.25 font-medium transition-colors",
                     filters.timeDirection === "older"
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-(--summit-soft) font-semibold text-(--summit-accent)"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                   title="Threads older than N hours (great for cleanup sweeps)"
@@ -1660,10 +1907,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 placeholder="hrs…"
                 title="Custom time window in hours (e.g. 3, 72, or 30m / 3d)"
                 className={cn(
-                  "ml-auto w-14 rounded border px-1.5 py-0.5 text-[10px] tabular-nums focus:border-primary focus:outline-none",
+                  "ml-auto w-14 rounded border px-1.5 py-0.5 text-2xs tabular-nums focus:border-primary focus:outline-none",
                   filters.timeWindow === "custom" && filters.customHours.trim()
                     ? "border-primary bg-primary/15 text-primary font-medium"
-                    : "border-border/70 bg-background/80 text-foreground",
+                    : "border-border bg-background/80 text-foreground",
                 )}
               />
             </div>
@@ -1675,10 +1922,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   type="button"
                   onClick={() => setFilter("timeWindow", tw)}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                    "rounded px-1.5 py-0.5 text-2xs font-medium transition-colors",
                     filters.timeWindow === tw
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background/80 text-muted-foreground hover:text-foreground",
+                      ? "bg-(--summit-soft) font-semibold text-(--summit-accent)"
+                      : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
                   )}
                 >
                   {tw === "all" ? "Any" : tw}
@@ -1747,7 +1994,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     }
                   }}
                   placeholder="Save filter as lens…"
-                  className="min-w-0 flex-1 rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10.5px]"
+                  className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-2xs"
                 />
                 <button
                   type="button"
@@ -1756,27 +2003,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     saveCurrentAsLens(newLensName);
                     setNewLensName("");
                   }}
-                  className="rounded bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground"
+                  className="rounded bg-primary px-2 py-0.5 text-2xs font-medium text-primary-foreground"
                 >
                   Save
                 </button>
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="text-[10.5px] font-medium text-muted-foreground hover:text-foreground"
+                  className="text-2xs font-medium text-muted-foreground hover:text-foreground"
                 >
                   Reset
                 </button>
               </div>
               {bulkFilterSettle.eligible.length > 0 || bulkFilterArchive.eligible.length > 0 ? (
-                <div className="flex items-center gap-1.5 border-t border-border/40 pt-1.5">
+                <div className="flex items-center gap-1.5 border-t border-border pt-1.5">
                   {bulkFilterSettle.eligible.length > 0 ? (
                     <button
                       type="button"
                       onClick={() =>
                         setBulkConfirm({ action: "settle", result: bulkFilterSettle })
                       }
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border bg-background/80 px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-accent"
                       title="Review and settle matching non-pinned, non-working threads"
                     >
                       <CheckCircle2Icon className="size-3 text-primary" />
@@ -1789,7 +2036,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       onClick={() =>
                         setBulkConfirm({ action: "archive", result: bulkFilterArchive })
                       }
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border bg-background/80 px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-accent"
                       title="Review and archive matching non-pinned, non-working threads"
                     >
                       <ArchiveIcon className="size-3 text-amber-500" />
@@ -1802,7 +2049,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           ) : null}
         </div>
       ) : activeFilterCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-1 border-b border-border/40 bg-muted/20 px-2.5 py-1 text-[10px]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/20 px-2.5 py-1 text-2xs">
           <FilterIcon className="size-2.5 text-primary" />
           {filters.statuses.length > 0 ? (
             <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
@@ -1848,7 +2095,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <button
               type="button"
               onClick={() => setBulkConfirm({ action: "settle", result: bulkFilterSettle })}
-              className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
+              className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
               title="Settle matching threads (excludes pinned & working)"
             >
               Settle {bulkFilterSettle.eligible.length}
@@ -1858,7 +2105,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <button
               type="button"
               onClick={() => setBulkConfirm({ action: "archive", result: bulkFilterArchive })}
-              className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
+              className="rounded border border-border bg-background/80 px-1.5 py-0.5 font-medium text-foreground hover:bg-accent"
               title="Archive matching threads (excludes pinned & working)"
             >
               Archive {bulkFilterArchive.eligible.length}
@@ -1876,7 +2123,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
       {/* Inline New Thread / Child Thread Creator */}
       {newThreadModal.open ? (
-        <div className="border-b border-border/60 bg-muted/35 p-2.5 text-[11px]">
+        <div className="border-b border-border bg-muted/35 p-2.5 text-xs">
           <div className="mb-1.5 flex items-center justify-between font-medium">
             <span className="flex items-center gap-1">
               {newThreadModal.parentKey ? (
@@ -1910,13 +2157,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               if (e.key === "Enter") handleCreateThread();
             }}
             placeholder="Thread title…"
-            className="mb-1.5 w-full rounded border border-border bg-background px-2 py-1 text-[11.5px]"
+            className="mb-1.5 w-full rounded border border-border bg-background px-2 py-1 text-xs"
           />
           <div className="flex items-center gap-1.5">
             <select
               value={newThreadEnvId}
               onChange={(e) => setNewThreadEnvId(e.target.value)}
-              className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-1 text-[10.5px]"
+              className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-1 text-2xs"
             >
               {environments.map((env) => (
                 <option key={env.id} value={env.id}>
@@ -1927,7 +2174,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <button
               type="button"
               onClick={handleCreateThread}
-              className="rounded bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+              className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
             >
               Create
             </button>
@@ -1936,50 +2183,42 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       ) : null}
 
       {/* Main Scrollable Area */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1.5 py-2">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-4">
         {/* 0a. SWARMS (collapsible, shows active multi-provider agent swarms) */}
         {activeSwarms.length > 0 ? (
           <section>
-            <div className="mb-1 flex items-center gap-1 px-2 py-0.5">
-              <button
-                type="button"
-                onClick={() => toggleSectionCollapsed("swarms")}
-                className="flex flex-1 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400/90 hover:text-sky-300"
-              >
-                {collapsedSections["swarms"] ? (
-                  <ChevronRightIcon className="size-3" />
-                ) : (
-                  <ChevronDownIcon className="size-3" />
-                )}
-                <WorkflowIcon className="size-2.5" />
-                <span>Swarms</span>
-                <span className="ml-auto text-[10px] font-normal">{activeSwarms.length}</span>
-              </button>
+            <SectionHeading
+              label="Swarms"
+              count={activeSwarms.length}
+              collapsed={Boolean(collapsedSections["swarms"])}
+              onToggle={() => toggleSectionCollapsed("swarms")}
+              Icon={WorkflowIcon}
+              iconClass="text-sky-500"
+            >
               <button
                 type="button"
                 onClick={() => {
                   closeMobileIfOpen();
                   openSwarmOverview();
                 }}
-                className="rounded px-1 py-0.5 text-[9.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="Open All Swarms Overview"
+                className="rounded-md px-1.5 py-0.5 text-2xs font-medium text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
+                title="Open the swarm overview"
               >
                 All
               </button>
-              <button
-                type="button"
+              <SidebarIconButton
+                label="Launch a swarm"
+                className="size-6"
                 onClick={() => {
                   closeMobileIfOpen();
                   openSwarmLaunchModal();
                 }}
-                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="Launch new Swarm"
               >
-                <PlusIcon className="size-3" />
-              </button>
-            </div>
+                <PlusIcon />
+              </SidebarIconButton>
+            </SectionHeading>
             {!collapsedSections["swarms"] ? (
-              <div className="space-y-0.5">
+              <div className="space-y-px">
                 {activeSwarms.map((room) => {
                   const activeWorkerCount = allThreads.filter(
                     (t) =>
@@ -2002,10 +2241,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         closeMobileIfOpen();
                       }}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors",
+                        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] transition-colors",
                         isActive
-                          ? "bg-sky-500/15 text-foreground ring-1 ring-sky-500/35"
-                          : "text-foreground/85 hover:bg-accent/70 hover:text-foreground",
+                          ? "bg-sidebar-row-active text-foreground"
+                          : "text-foreground/85 hover:bg-sidebar-row-hover hover:text-foreground",
                       )}
                     >
                       <span
@@ -2019,10 +2258,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         )}
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{room.title}</span>
-                      <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
+                      <span className="shrink-0 font-mono text-3xs text-muted-foreground">
                         {activeWorkerCount}/{room.maxActiveWorkers}
                       </span>
-                      <span className="shrink-0 text-[9.5px] text-muted-foreground">
+                      <span className="shrink-0 text-3xs text-muted-foreground">
                         {formatSwarmPhaseLabel(room.phase)}
                       </span>
                     </button>
@@ -2036,35 +2275,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         {/* 0. COUNCILS (collapsible, shows active multi-model advisory councils) */}
         {activeCouncils.length > 0 ? (
           <section>
-            <div className="mb-1 flex items-center gap-1 px-2 py-0.5">
-              <button
-                type="button"
-                onClick={() => toggleSectionCollapsed("councils")}
-                className="flex flex-1 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-violet-400/90 hover:text-violet-300"
-              >
-                {collapsedSections["councils"] ? (
-                  <ChevronRightIcon className="size-3" />
-                ) : (
-                  <ChevronDownIcon className="size-3" />
-                )}
-                <UsersIcon className="size-2.5" />
-                <span>Councils</span>
-                <span className="ml-auto text-[10px] font-normal">{activeCouncils.length}</span>
-              </button>
-              <button
-                type="button"
+            <SectionHeading
+              label="Councils"
+              count={activeCouncils.length}
+              collapsed={Boolean(collapsedSections["councils"])}
+              onToggle={() => toggleSectionCollapsed("councils")}
+              Icon={UsersIcon}
+              iconClass="text-violet-500"
+            >
+              <SidebarIconButton
+                label="Convene a council"
+                className="size-6"
                 onClick={() => {
                   closeMobileIfOpen();
                   openCouncilLaunchModal();
                 }}
-                className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="Launch new Council"
               >
-                <PlusIcon className="size-3" />
-              </button>
-            </div>
+                <PlusIcon />
+              </SidebarIconButton>
+            </SectionHeading>
             {!collapsedSections["councils"] ? (
-              <div className="space-y-0.5">
+              <div className="space-y-px">
                 {activeCouncils.map((room) => {
                   const latestCycle =
                     (room.activeCycleId
@@ -2086,10 +2317,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         closeMobileIfOpen();
                       }}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors",
+                        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] transition-colors",
                         isActive
-                          ? "bg-violet-500/15 text-foreground ring-1 ring-violet-500/35"
-                          : "text-foreground/85 hover:bg-accent/70 hover:text-foreground",
+                          ? "bg-sidebar-row-active text-foreground"
+                          : "text-foreground/85 hover:bg-sidebar-row-hover hover:text-foreground",
                       )}
                     >
                       <span
@@ -2109,7 +2340,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         ))}
                       </span>
                       {latestCycle ? (
-                        <span className="shrink-0 text-[9.5px] text-muted-foreground">
+                        <span className="shrink-0 text-3xs text-muted-foreground">
                           {formatCouncilPhaseLabel(latestCycle.phase)}
                         </span>
                       ) : null}
@@ -2124,9 +2355,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         {/* 1. PINNED (collapsible, remembers state) */}
         {pinnedThreads.length > 0 ? (
           <section>
-            <button
-              type="button"
-              onClick={() => toggleSectionCollapsed("pinned")}
+            <div
               onDragOver={(e) => {
                 if (!draggingKey) return;
                 e.preventDefault();
@@ -2146,22 +2375,21 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 setTimeout(() => setStatusNotice(null), 2000);
               }}
               className={cn(
-                "mb-1 flex w-full items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 hover:text-foreground",
-                dropTarget === "pinned" && "bg-primary/15 text-primary ring-1 ring-primary",
+                "rounded-lg",
+                dropTarget === "pinned" && "bg-(--summit-soft) ring-1 ring-(--summit-accent)",
               )}
             >
-              {collapsedSections["pinned"] ? (
-                <ChevronRightIcon className="size-3" />
-              ) : (
-                <ChevronDownIcon className="size-3" />
-              )}
-              <PinIcon className="size-2.5" />
-              <span>Pinned</span>
-              <span className="ml-auto text-[10px] font-normal">{pinnedThreads.length}</span>
-            </button>
+              <SectionHeading
+                label="Pinned"
+                count={pinnedThreads.length}
+                collapsed={Boolean(collapsedSections["pinned"])}
+                onToggle={() => toggleSectionCollapsed("pinned")}
+                Icon={PinIcon}
+              />
+            </div>
             {!collapsedSections["pinned"] ? (
-              <div className="space-y-0.5">
-                {pinnedThreads.map((t) => renderThreadRow(t, 0, true))}
+              <div className="space-y-px">
+                {renderThreadList("pinned", pinnedThreads)}
               </div>
             ) : null}
           </section>
@@ -2170,23 +2398,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         {/* 2. WORKING NOW (collapsible, remembers state, sorted by most recent) */}
         {workingThreads.length > 0 ? (
           <section>
-            <button
-              type="button"
-              onClick={() => toggleSectionCollapsed("working")}
-              className="mb-1 flex w-full items-center gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-emerald-400 hover:opacity-90"
-            >
-              {collapsedSections["working"] ? (
-                <ChevronRightIcon className="size-3" />
-              ) : (
-                <ChevronDownIcon className="size-3" />
-              )}
-              <span className="size-1.5 rounded-full bg-emerald-400" />
-              <span>Working</span>
-              <span className="ml-auto text-[10px] font-normal">{workingThreads.length}</span>
-            </button>
+            <SectionHeading
+              label="Working"
+              count={workingThreads.length}
+              collapsed={Boolean(collapsedSections["working"])}
+              onToggle={() => toggleSectionCollapsed("working")}
+              Icon={ActivityIcon}
+              iconClass="text-(--summit-live)"
+            />
             {!collapsedSections["working"] ? (
-              <div className="space-y-0.5">
-                {workingThreads.map((t) => renderThreadRow(t, 0, true))}
+              <div className="space-y-px">
+                {renderThreadList("working", workingThreads)}
               </div>
             ) : null}
           </section>
@@ -2194,15 +2416,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
         {/* 3. GROUPS VIEW (sorted by recency) */}
         {sidebarMode === "groups" ? (
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-                Groups
-              </span>
+          <section className="space-y-1">
+            <div className="flex h-7 items-center justify-between pr-1 pl-2">
+              <h2 className="text-xs font-medium text-muted-foreground">Groups</h2>
               <button
                 type="button"
                 onClick={() => setNewGroupOpen(!newGroupOpen)}
-                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
               >
                 <PlusIcon className="size-3" />
                 Group
@@ -2226,7 +2446,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       }
                     }}
                     placeholder={newGroupParentId ? "Subgroup name…" : "Group name…"}
-                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
                   />
                   <button
                     type="button"
@@ -2237,7 +2457,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       setNewGroupParentId("");
                       setNewGroupOpen(false);
                     }}
-                    className="rounded bg-primary px-2 py-1 text-[10.5px] font-medium text-primary-foreground"
+                    className="rounded bg-primary px-2 py-1 text-2xs font-medium text-primary-foreground"
                   >
                     Add
                   </button>
@@ -2246,7 +2466,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   <select
                     value={newGroupParentId}
                     onChange={(e) => setNewGroupParentId(e.target.value)}
-                    className="w-full rounded border border-border/70 bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                    className="w-full rounded border border-border bg-background px-1.5 py-0.5 text-2xs text-muted-foreground"
                   >
                     <option value="">Top-level group</option>
                     {topLevelGroups.map((pg) => (
@@ -2302,10 +2522,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   setStatusNotice(`Moved to "${group.name}"`);
                   setTimeout(() => setStatusNotice(null), 2200);
                 }}
-                style={getGroupContainerStyle(group.color)}
                 className={cn(
-                  "overflow-hidden rounded-lg border border-border/40 bg-background/25 transition-colors",
-                  dropTarget === `group:${group.id}` && "bg-primary/10 ring-1 ring-primary/60",
+                  "rounded-lg transition-colors",
+                  dropTarget === `group:${group.id}` &&
+                    "bg-(--summit-soft) ring-1 ring-(--summit-accent)",
                   dropTarget === `reorder-group:${group.id}` && "border-t-2 border-t-primary",
                 )}
               >
@@ -2321,33 +2541,34 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setDraggingGroupId(null);
                     setDropTarget(null);
                   }}
-                  style={getGroupHeaderStyle(group.color)}
-                  className="group/hdr flex cursor-grab items-center gap-1.5 px-2 py-1 active:cursor-grabbing"
+                  style={{ backgroundColor: `color-mix(in srgb, ${group.color} 11%, transparent)` }}
+                  className="group/hdr flex h-7.5 cursor-grab items-center gap-1 rounded-lg pr-1.5 pl-2 transition-colors active:cursor-grabbing max-sm:h-10"
                 >
                   <button
                     type="button"
                     onClick={() => toggleGroupCollapsed(group.id)}
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                   >
-                    {group.collapsed ? (
-                      <ChevronRightIcon className="size-3 text-foreground/70" />
-                    ) : (
-                      <ChevronDownIcon className="size-3 text-foreground/70" />
-                    )}
+                    <ChevronRightIcon
+                      className={cn(
+                        "size-3 shrink-0 text-muted-foreground transition-transform",
+                        !group.collapsed && "rotate-90",
+                      )}
+                    />
                     {group.icon ? (
                       <span className="shrink-0" style={{ color: group.color }}>
-                        <GroupIcon icon={group.icon} className="size-3" />
+                        <GroupIcon icon={group.icon} className="size-3.5" />
                       </span>
                     ) : (
                       <span
-                        className="size-2 shrink-0 rounded-full"
+                        className="size-2.5 shrink-0 rounded-[3px]"
                         style={{ backgroundColor: group.color }}
                       />
                     )}
-                    <span className="truncate text-[11.5px] font-semibold text-foreground">
+                    <span className="truncate text-[0.8125rem] font-semibold text-foreground">
                       {group.name}
                     </span>
-                    <span className="text-[10px] font-medium text-foreground/65">
+                    <span className="summit-num text-2xs text-muted-foreground">
                       {totalCount}
                     </span>
                   </button>
@@ -2355,7 +2576,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     type="button"
                     onClick={() => moveGroup(group.id, -1)}
                     disabled={groupIndex === 0}
-                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                    className={GROUP_ACTION_CLASS}
                     title="Move group up"
                   >
                     <ArrowUpIcon className="size-3" />
@@ -2364,7 +2585,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     type="button"
                     onClick={() => moveGroup(group.id, 1)}
                     disabled={groupIndex === sortedGroupSections.length - 1}
-                    className="opacity-0 transition-opacity group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                    className={GROUP_ACTION_CLASS}
                     title="Move group down"
                   >
                     <ArrowDownIcon className="size-3" />
@@ -2373,10 +2594,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     type="button"
                     onClick={() => toggleGroupNoteOpen(group.id)}
                     className={cn(
-                      "transition-opacity",
                       groupNotes[group.id]?.trim() || openGroupNotes[group.id]
-                        ? "text-amber-500 opacity-95 hover:opacity-100"
-                        : "opacity-0 group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
+                        ? "flex size-5 shrink-0 items-center justify-center rounded text-amber-500 hover:bg-foreground/8"
+                        : GROUP_ACTION_CLASS,
                     )}
                     title={`Notes, auto-routing & parent settings for ${group.name}`}
                   >
@@ -2389,10 +2609,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       closeMobileIfOpen();
                     }}
                     className={cn(
-                      "transition-opacity",
                       activeSurface.kind === "space" && activeSurface.groupId === group.id
-                        ? "text-primary opacity-100"
-                        : "opacity-70 sm:opacity-0 sm:group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground",
+                        ? "flex size-5 shrink-0 items-center justify-center rounded text-(--summit-accent)"
+                        : GROUP_ACTION_CLASS,
+                      "pointer-coarse:flex pointer-coarse:size-8",
                     )}
                     title={`Open ${group.name} Space overview`}
                   >
@@ -2414,7 +2634,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         startNativeNewThread();
                       }
                     }}
-                    className="opacity-70 sm:opacity-0 transition-opacity sm:group-hover/hdr:opacity-100 text-foreground/65 hover:text-foreground"
+                    className={cn(GROUP_ACTION_CLASS, "pointer-coarse:flex pointer-coarse:size-8")}
                     title={`New thread in ${group.name}`}
                   >
                     <PlusIcon className="size-3" />
@@ -2428,10 +2648,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       onChange={(e) => setGroupNote(group.id, e.target.value)}
                       rows={2}
                       placeholder={`Notes / handoff context for ${group.name}…`}
-                      className="w-full resize-y rounded-md border border-border/60 bg-background/80 p-1.5 text-[10.5px] leading-relaxed text-foreground/90 focus:border-primary focus:outline-none"
+                      className="w-full resize-y rounded-md border border-border bg-background/80 p-1.5 text-2xs leading-relaxed text-foreground/90 focus:border-primary focus:outline-none"
                     />
                     <div>
-                      <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                      <div className="mb-0.5 text-3xs font-medium text-muted-foreground">
                         Auto-route titles containing (comma-separated):
                       </div>
                       <input
@@ -2447,18 +2667,18 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                           )
                         }
                         placeholder="e.g. OmaFeed Daily Digest, Daily Bifrost"
-                        className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-1 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                        className="w-full rounded-md border border-border bg-background/80 px-1.5 py-1 text-2xs text-foreground/90 focus:border-primary focus:outline-none"
                       />
                     </div>
                     {subgroups.length === 0 ? (
                       <div>
-                        <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                        <div className="mb-0.5 text-3xs font-medium text-muted-foreground">
                           Parent group (nest inside another group):
                         </div>
                         <select
                           value={group.parentGroupId ?? ""}
                           onChange={(e) => setGroupParent(group.id, e.target.value || null)}
-                          className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-1 text-[10px] text-foreground/90"
+                          className="w-full rounded-md border border-border bg-background/80 px-1.5 py-1 text-2xs text-foreground/90"
                         >
                           <option value="">Top-level (standalone)</option>
                           {topLevelGroups
@@ -2475,13 +2695,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 ) : null}
 
                 {!group.collapsed ? (
-                  <div className="space-y-1 py-0.5">
+                  <div
+                    style={{ borderColor: `color-mix(in srgb, ${group.color} 42%, transparent)` }}
+                    className="ml-3.25 space-y-px border-l-[1.5px] pt-0.5 pl-1"
+                  >
                     {roots.length > 0 ? (
-                      <div className="space-y-0.5">
-                        {roots.map((t) => renderThreadRow(t, 0, true))}
+                      <div className="space-y-px">
+                        {renderThreadList(group.id, roots)}
                       </div>
                     ) : subgroups.length === 0 ? (
-                      <div className="px-6 py-1 text-[10.5px] text-muted-foreground/60">
+                      <div className="px-6 py-1 text-2xs text-muted-foreground">
                         No idle threads in this group
                       </div>
                     ) : null}
@@ -2533,9 +2756,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                           setStatusNotice(`Moved to "${sub.name}"`);
                           setTimeout(() => setStatusNotice(null), 2200);
                         }}
-                        style={getGroupContainerStyle(sub.color)}
                         className={cn(
-                          "mx-1.5 overflow-hidden rounded-md border border-border/40 bg-background/40 transition-colors",
+                          "ml-1 rounded-lg transition-colors",
                           dropTarget === `group:${sub.id}` &&
                             "bg-primary/10 ring-1 ring-primary/60",
                           dropTarget === `reorder-group:${sub.id}` &&
@@ -2554,8 +2776,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                             setDraggingGroupId(null);
                             setDropTarget(null);
                           }}
-                          style={getGroupHeaderStyle(sub.color)}
-                          className="group/subhdr flex cursor-grab items-center gap-1 px-1.5 py-0.5 active:cursor-grabbing"
+                          className="group/subhdr flex h-7 cursor-grab items-center gap-1 rounded-lg px-1.5 transition-colors hover:bg-sidebar-row-hover active:cursor-grabbing max-sm:h-9"
                         >
                           <button
                             type="button"
@@ -2571,10 +2792,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                               className="size-1.5 shrink-0 rounded-full"
                               style={{ backgroundColor: sub.color }}
                             />
-                            <span className="truncate text-[10.5px] font-semibold text-foreground">
+                            <span className="truncate text-2xs font-semibold text-foreground">
                               {sub.name}
                             </span>
-                            <span className="text-[9.5px] font-medium text-foreground/65">
+                            <span className="text-3xs font-medium text-foreground/65">
                               {subRoots.length}
                             </span>
                           </button>
@@ -2582,7 +2803,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                             type="button"
                             onClick={() => moveGroup(sub.id, -1)}
                             disabled={subIndex === 0}
-                            className="opacity-0 transition-opacity group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                            className={GROUP_ACTION_CLASS}
                             title="Move subgroup up"
                           >
                             <ArrowUpIcon className="size-2.5" />
@@ -2591,7 +2812,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                             type="button"
                             onClick={() => moveGroup(sub.id, 1)}
                             disabled={subIndex === subgroups.length - 1}
-                            className="opacity-0 transition-opacity group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground disabled:opacity-20"
+                            className={GROUP_ACTION_CLASS}
                             title="Move subgroup down"
                           >
                             <ArrowDownIcon className="size-2.5" />
@@ -2600,10 +2821,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                             type="button"
                             onClick={() => toggleGroupNoteOpen(sub.id)}
                             className={cn(
-                              "transition-opacity",
                               groupNotes[sub.id]?.trim() || openGroupNotes[sub.id]
-                                ? "text-amber-500 opacity-95 hover:opacity-100"
-                                : "opacity-0 group-hover/subhdr:opacity-100 text-foreground/65 hover:text-foreground",
+                                ? "flex size-5 shrink-0 items-center justify-center rounded text-amber-500 hover:bg-foreground/8"
+                                : GROUP_ACTION_CLASS,
                             )}
                             title={`Notes, auto-routing & promote/move settings for ${sub.name}`}
                           >
@@ -2618,10 +2838,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                               onChange={(e) => setGroupNote(sub.id, e.target.value)}
                               rows={2}
                               placeholder={`Notes for ${sub.name}…`}
-                              className="w-full resize-y rounded-md border border-border/60 bg-background/80 p-1 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                              className="w-full resize-y rounded-md border border-border bg-background/80 p-1 text-2xs text-foreground/90 focus:border-primary focus:outline-none"
                             />
                             <div>
-                              <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                              <div className="mb-0.5 text-3xs font-medium text-muted-foreground">
                                 Auto-route titles containing (comma-separated):
                               </div>
                               <input
@@ -2637,17 +2857,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                                   )
                                 }
                                 placeholder="e.g. OmaFeed Daily Digest"
-                                className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-0.5 text-[10px] text-foreground/90 focus:border-primary focus:outline-none"
+                                className="w-full rounded-md border border-border bg-background/80 px-1.5 py-0.5 text-2xs text-foreground/90 focus:border-primary focus:outline-none"
                               />
                             </div>
                             <div>
-                              <div className="mb-0.5 text-[9.5px] font-medium text-muted-foreground">
+                              <div className="mb-0.5 text-3xs font-medium text-muted-foreground">
                                 Parent group (or promote to top-level):
                               </div>
                               <select
                                 value={sub.parentGroupId ?? ""}
                                 onChange={(e) => setGroupParent(sub.id, e.target.value || null)}
-                                className="w-full rounded-md border border-border/60 bg-background/80 px-1.5 py-0.5 text-[10px] text-foreground/90"
+                                className="w-full rounded-md border border-border bg-background/80 px-1.5 py-0.5 text-2xs text-foreground/90"
                               >
                                 <option value="">Top-level (promote to parent group)</option>
                                 {topLevelGroups.map((pg) => (
@@ -2661,11 +2881,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         ) : null}
 
                         {!sub.collapsed ? (
-                          <div className="space-y-0.5 py-0.5">
+                          <div
+                            style={{
+                              borderColor: `color-mix(in srgb, ${sub.color} 42%, transparent)`,
+                            }}
+                            className="ml-2.75 space-y-px border-l-[1.5px] pl-1"
+                          >
                             {subRoots.length > 0 ? (
-                              subRoots.map((t) => renderThreadRow(t, 0, true))
+                              renderThreadList(sub.id, subRoots)
                             ) : (
-                              <div className="px-4 py-1 text-[10px] text-muted-foreground/60">
+                              <div className="px-4 py-1 text-2xs text-muted-foreground">
                                 No threads in {sub.name}
                               </div>
                             )}
@@ -2679,10 +2904,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             ))}
 
             {ungroupedRoots.length > 0 ? (
-              <div className="space-y-0.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleSectionCollapsed("ungrouped")}
+              <div className="space-y-px pt-1">
+                <div
                   onDragOver={(e) => {
                     if (!draggingKey) return;
                     e.preventDefault();
@@ -2702,20 +2925,20 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setTimeout(() => setStatusNotice(null), 2000);
                   }}
                   className={cn(
-                    "flex w-full items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 hover:text-foreground",
-                    dropTarget === "ungrouped" && "bg-primary/15 text-primary ring-1 ring-primary",
+                    "rounded-lg",
+                    dropTarget === "ungrouped" &&
+                      "bg-(--summit-soft) ring-1 ring-(--summit-accent)",
                   )}
                 >
-                  {collapsedSections["ungrouped"] ? (
-                    <ChevronRightIcon className="size-3" />
-                  ) : (
-                    <ChevronDownIcon className="size-3" />
-                  )}
-                  <span>Ungrouped</span>
-                  <span className="ml-auto text-[10px] font-normal">{ungroupedRoots.length}</span>
-                </button>
+                  <SectionHeading
+                    label="Ungrouped"
+                    count={ungroupedRoots.length}
+                    collapsed={Boolean(collapsedSections["ungrouped"])}
+                    onToggle={() => toggleSectionCollapsed("ungrouped")}
+                  />
+                </div>
                 {!collapsedSections["ungrouped"]
-                  ? ungroupedRoots.map((t) => renderThreadRow(t, 0, true))
+                  ? renderThreadList("ungrouped", ungroupedRoots)
                   : null}
               </div>
             ) : null}
@@ -2724,18 +2947,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
         {/* 3b. PROJECTS VIEW (repos/folders across environments, collapsible + sorted by recency) */}
         {sidebarMode === "projects" ? (
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-                Projects
-              </span>
+          <section className="space-y-1">
+            <div className="flex h-7 items-center justify-between pr-1 pl-2">
+              <h2 className="text-xs font-medium text-muted-foreground">Projects</h2>
               <button
                 type="button"
                 onClick={() => {
                   closeMobileIfOpen();
                   openCommandPalette({ open: "add-project" });
                 }}
-                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
                 title="Add a project or repository"
               >
                 <PlusIcon className="size-3" />
@@ -2746,31 +2967,33 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               const secKey = `proj:${proj.id}`;
               const isCollapsed = Boolean(collapsedSections[secKey]);
               return (
-                <div key={proj.id} className="space-y-0.5">
+                <div key={proj.id} className="space-y-px">
                   <button
                     type="button"
                     onClick={() => toggleSectionCollapsed(secKey)}
-                    className="flex w-full items-center gap-1.5 px-2 py-0.5 text-left hover:text-foreground"
+                    aria-expanded={!isCollapsed}
+                    className="flex h-7.5 w-full items-center gap-1.5 rounded-lg px-2 text-left transition-colors hover:bg-sidebar-row-hover max-sm:h-10"
                   >
-                    {isCollapsed ? (
-                      <ChevronRightIcon className="size-3 text-muted-foreground" />
-                    ) : (
-                      <ChevronDownIcon className="size-3 text-muted-foreground" />
-                    )}
-                    <FolderIcon className="size-3 text-muted-foreground" />
-                    <span className="truncate text-[11.5px] font-semibold text-foreground/90">
+                    <ChevronRightIcon
+                      className={cn(
+                        "size-3 shrink-0 text-muted-foreground transition-transform",
+                        !isCollapsed && "rotate-90",
+                      )}
+                    />
+                    <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate text-[0.8125rem] font-semibold text-foreground">
                       {proj.name}
                     </span>
-                    <span className="ml-auto text-[10px] text-muted-foreground/65">
+                    <span className="summit-num ml-auto text-2xs text-muted-foreground">
                       {roots.length}
                     </span>
                   </button>
                   {!isCollapsed ? (
-                    <div className="space-y-0.5">
+                    <div className="ml-3.25 space-y-px border-l border-border pl-1">
                       {roots.length > 0 ? (
-                        roots.map((t) => renderThreadRow(t, 0, true))
+                        renderThreadList(secKey, roots)
                       ) : (
-                        <div className="px-6 py-1 text-[10.5px] text-muted-foreground/60">
+                        <div className="px-6 py-1 text-2xs text-muted-foreground">
                           {envLabels.length > 0 ? envLabels.join(", ") : "No idle threads"}
                         </div>
                       )}
@@ -2784,18 +3007,16 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
         {/* 4. ENVIRONMENTS VIEW (machines/servers, collapsible + sorted by recency) */}
         {sidebarMode === "environments" ? (
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-                Environments
-              </span>
+          <section className="space-y-1">
+            <div className="flex h-7 items-center justify-between pr-1 pl-2">
+              <h2 className="text-xs font-medium text-muted-foreground">Machines</h2>
               <button
                 type="button"
                 onClick={() => {
                   closeMobileIfOpen();
                   openCommandPalette({ open: "add-project" });
                 }}
-                className="inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
                 title="Add a project to a machine"
               >
                 <PlusIcon className="size-3" />
@@ -2806,36 +3027,38 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               const secKey = `env:${env.id}`;
               const isCollapsed = Boolean(collapsedSections[secKey]);
               return (
-                <div key={env.id} className="space-y-0.5">
+                <div key={env.id} className="space-y-px">
                   <button
                     type="button"
                     onClick={() => toggleSectionCollapsed(secKey)}
-                    className="flex w-full items-center gap-1.5 px-2 py-0.5 text-left hover:text-foreground"
+                    aria-expanded={!isCollapsed}
+                    className="flex h-7.5 w-full items-center gap-1.5 rounded-lg px-2 text-left transition-colors hover:bg-sidebar-row-hover max-sm:h-10"
                   >
-                    {isCollapsed ? (
-                      <ChevronRightIcon className="size-3 text-muted-foreground" />
-                    ) : (
-                      <ChevronDownIcon className="size-3 text-muted-foreground" />
-                    )}
+                    <ChevronRightIcon
+                      className={cn(
+                        "size-3 shrink-0 text-muted-foreground transition-transform",
+                        !isCollapsed && "rotate-90",
+                      )}
+                    />
                     <span
                       className={cn(
                         "size-2 shrink-0 rounded-full",
                         env.connected ? "bg-emerald-400" : "bg-muted-foreground/40",
                       )}
                     />
-                    <span className="truncate text-[11.5px] font-semibold text-foreground/90">
+                    <span className="truncate text-[0.8125rem] font-semibold text-foreground">
                       {env.label}
                     </span>
-                    <span className="ml-auto text-[10px] text-muted-foreground/65">
+                    <span className="summit-num ml-auto text-2xs text-muted-foreground">
                       {roots.length}
                     </span>
                   </button>
                   {!isCollapsed ? (
-                    <div className="space-y-0.5">
+                    <div className="ml-3.25 space-y-px border-l border-border pl-1">
                       {roots.length > 0 ? (
-                        roots.map((t) => renderThreadRow(t, 0, true))
+                        renderThreadList(secKey, roots)
                       ) : (
-                        <div className="px-6 py-1 text-[10.5px] text-muted-foreground/60">
+                        <div className="px-6 py-1 text-2xs text-muted-foreground">
                           No other threads
                         </div>
                       )}
@@ -2848,7 +3071,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         ) : null}
 
         {filteredThreads.length === 0 ? (
-          <div className="px-3 py-6 text-center text-[11.5px] text-muted-foreground">
+          <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             No threads match your filters.
           </div>
         ) : null}
@@ -2856,7 +3079,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
       {/* Multi-Select Bulk Action Bar */}
       {selectMode ? (
-        <div className="space-y-1.5 border-t border-primary/30 bg-primary/8 px-2.5 py-2 text-[10.5px]">
+        <div className="space-y-1.5 border-t border-primary/30 bg-primary/8 px-2.5 py-2 text-2xs">
           <div className="flex items-center justify-between gap-1">
             <span className="font-semibold text-foreground">
               {selectedKeys.size} selected
@@ -2882,7 +3105,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   setSelectMode(false);
                   setSelectedKeys(new Set());
                 }}
-                className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground hover:bg-accent"
+                className="rounded bg-muted px-1.5 py-0.5 text-2xs text-foreground hover:bg-accent"
               >
                 Done
               </button>
@@ -2906,7 +3129,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setStatusNotice(`Moved ${selectedKeys.size} threads to ${gName}`);
                     setTimeout(() => setStatusNotice(null), 2400);
                   }}
-                  className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10px]"
+                  className="rounded border border-border bg-background px-1.5 py-1 text-2xs"
                 >
                   <option value="">Move to group…</option>
                   <option value="__ungrouped__">Ungrouped</option>
@@ -2931,7 +3154,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setStatusNotice(`Added #${lName} to ${selectedKeys.size} threads`);
                     setTimeout(() => setStatusNotice(null), 2400);
                   }}
-                  className="rounded border border-border/70 bg-background px-1.5 py-1 text-[10px]"
+                  className="rounded border border-border bg-background px-1.5 py-1 text-2xs"
                 >
                   <option value="">Add label…</option>
                   {labels.map((l) => (
@@ -2950,7 +3173,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     const res = filterBulkEligibleThreads(picked, "settle", parentsWithWorkingChild);
                     setBulkConfirm({ action: "settle", result: res });
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background px-1.5 py-1 text-[10px] font-medium hover:bg-accent"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border bg-background px-1.5 py-1 text-2xs font-medium hover:bg-accent"
                 >
                   <CheckCircle2Icon className="size-3 text-primary" />
                   Settle
@@ -2962,7 +3185,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     const res = filterBulkEligibleThreads(picked, "archive", parentsWithWorkingChild);
                     setBulkConfirm({ action: "archive", result: res });
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border/70 bg-background px-1.5 py-1 text-[10px] font-medium hover:bg-accent"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-border bg-background px-1.5 py-1 text-2xs font-medium hover:bg-accent"
                 >
                   <ArchiveIcon className="size-3 text-amber-500" />
                   Archive
@@ -2980,7 +3203,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setStatusNotice(`${allPinned ? "Unpinned" : "Pinned"} ${picked.length} threads`);
                     setTimeout(() => setStatusNotice(null), 2200);
                   }}
-                  className="inline-flex items-center justify-center gap-1 rounded border border-border/70 bg-background px-2 py-1 text-[10px] font-medium hover:bg-accent"
+                  className="inline-flex items-center justify-center gap-1 rounded border border-border bg-background px-2 py-1 text-2xs font-medium hover:bg-accent"
                   title="Pin or unpin selected threads"
                 >
                   <PinIcon className="size-3" />
@@ -2993,95 +3216,93 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
       {/* Status Toast */}
       {statusNotice ? (
-        <div className="mx-2 mb-1 rounded-md border border-border/60 bg-popover px-2 py-1 text-[10.5px] text-muted-foreground">
+        <div className="mx-2 mb-1 rounded-md border border-border bg-popover px-2 py-1 text-2xs text-muted-foreground">
           {statusNotice}
         </div>
       ) : null}
 
       {/* Quiet Footer */}
-      <div className="flex flex-col border-t border-border/50">
+      <div className="flex shrink-0 flex-col border-t border-border">
         <div className="flex flex-col gap-2 px-1 pt-2 empty:hidden">
           <SidebarHostPressureWarning />
           <SidebarProviderUpdatePill />
           <SidebarUpdateArchitectureWarning />
         </div>
-        <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
-          <div className="relative flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                closeSurface();
-                closeMobileIfOpen();
-                void router.navigate({ to: "/settings/general" });
-              }}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
-              title="Settings"
-            >
-              <SettingsIcon className="size-3" />
-              Settings
-            </button>
-            <button
-              type="button"
-              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
-              className={cn(
-                "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground",
-                moreMenuOpen && "bg-accent text-foreground",
-              )}
-              title="Issues, PRs, Workflows, Usage, Archived"
-            >
-              More
-              <ChevronDownIcon className="size-2.5" />
-            </button>
-            {moreMenuOpen ? (
-              <div className="absolute bottom-7 left-0 z-50 w-40 rounded-lg border border-border bg-popover p-1 text-[11px] text-popover-foreground shadow-xl">
-                {(
-                  [
-                    ["Pull Requests", "/pull-requests"],
-                    ["Issues", "/issues"],
-                    ["Workflows", "/workflows"],
-                    ["Usage", "/usage"],
-                    ["Archived", "/settings/archived"],
-                    ["Projects", "/settings/projects"],
-                  ] as const
-                ).map(([label, to]) => (
-                  <button
-                    key={to}
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      void router.navigate({ to });
-                    }}
-                    className="flex w-full items-center rounded px-2 py-1 text-left hover:bg-accent"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <SidebarMenu className="min-w-0 flex-1 flex-row items-center justify-end gap-1">
+        {isHorizon ? <SidebarQuotaMeter onNavigate={closeMobileIfOpen} /> : null}
+        <div className="flex h-12 items-center gap-1 pr-2 pl-3">
+          <button
+            type="button"
+            onClick={() => setSidebarMode("environments")}
+            title="Show threads by machine"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 text-left"
+          >
+            <span className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-(--summit-soft) text-(--summit-accent)">
+              <MonitorIcon className="size-3.5" />
+              <span
+                className={cn(
+                  "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-sidebar",
+                  primaryEnvironment?.connected ? "bg-emerald-500" : "bg-muted-foreground",
+                )}
+              />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs leading-4 font-semibold">
+                {primaryEnvironment?.label ?? "No machine"}
+              </span>
+              <span className="summit-num block truncate text-2xs leading-3.5 text-muted-foreground">
+                {environments.length > 1
+                  ? `${onlineCount} of ${environments.length} online`
+                  : primaryEnvironment?.connected
+                    ? "Connected"
+                    : "Offline"}
+              </span>
+            </span>
+          </button>
+          <SidebarMenu className="w-auto shrink-0 flex-row items-center empty:hidden">
             <SidebarUpdatePill />
           </SidebarMenu>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="rounded p-1 hover:bg-accent hover:text-foreground"
-              title="Export groups/labels/nesting JSON"
-            >
-              <DownloadIcon className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={handleImport}
-              className="rounded p-1 hover:bg-accent hover:text-foreground"
-              title="Import JSON config"
-            >
-              <UploadIcon className="size-3" />
-            </button>
-          </div>
+          <SidebarIconButton
+            label="Layout and appearance"
+            active={appearanceMenu.anchor !== null}
+            onClick={appearanceMenu.toggle}
+          >
+            <SwatchBookIcon />
+          </SidebarIconButton>
+          <SidebarIconButton
+            label="More: pull requests, usage, import and export"
+            active={moreMenu.anchor !== null}
+            onClick={moreMenu.toggle}
+          >
+            <MoreHorizontalIcon />
+          </SidebarIconButton>
+          {isRail ? null : (
+            <SidebarIconButton label="Settings" onClick={openSettings}>
+              <SettingsIcon />
+            </SidebarIconButton>
+          )}
         </div>
       </div>
+      </ListColumn>
+
+      {newMenu.anchor ? (
+        <SummitMenu
+          anchor={newMenu.anchor}
+          label="Start something new"
+          items={newMenuItems}
+          onClose={newMenu.close}
+        />
+      ) : null}
+      {moreMenu.anchor ? (
+        <SummitMenu
+          anchor={moreMenu.anchor}
+          label="More pages"
+          items={moreMenuItems}
+          onClose={moreMenu.close}
+        />
+      ) : null}
+      {appearanceMenu.anchor ? (
+        <SummitAppearanceMenu anchor={appearanceMenu.anchor} onClose={appearanceMenu.close} />
+      ) : null}
 
       {/* Floating Right-Click Context Menu (Full Native T3 Code + Custom Workspace) */}
       {contextMenu ? (() => {
@@ -3105,9 +3326,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               maxHeight: `calc(100vh - ${contextMenu.y}px - 12px)`,
             }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 text-[11.5px] text-popover-foreground shadow-2xl [scrollbar-width:thin]"
+            className="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl [scrollbar-width:thin]"
           >
-            <div className="truncate border-b border-border/60 px-2 py-1 text-[10.5px] font-semibold text-muted-foreground">
+            <div className="truncate border-b border-border px-2 py-1 text-2xs font-semibold text-muted-foreground">
               {ct.title}
             </div>
 
@@ -3189,7 +3410,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       }
                       setContextMenu(null);
                     }}
-                    className="rounded bg-muted/70 px-1.5 py-0.5 text-[10px] hover:bg-accent"
+                    className="rounded bg-muted/70 px-1.5 py-0.5 text-2xs hover:bg-accent"
                   >
                     {lbl}
                   </button>
@@ -3198,7 +3419,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
 
             {/* Section 2: Thread Management (matches stock T3 Code) */}
-            <div className="border-t border-border/60 py-1">
+            <div className="border-t border-border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3293,7 +3514,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
 
             {/* Section 3: Custom Workspace (Nested Threads, Groups, Labels) */}
-            <div className="border-t border-border/60 py-1">
+            <div className="border-t border-border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3326,7 +3547,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               ) : null}
 
               <div className="px-2 pt-1.5 pb-1">
-                <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="mb-1 text-3xs font-medium text-muted-foreground">
                   Move to group
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -3339,7 +3560,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         setContextMenu(null);
                       }}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]",
+                        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs",
                         ctGroupId === g.id
                           ? "bg-primary/20 text-primary ring-1 ring-primary/50"
                           : "bg-muted/70 text-foreground/80 hover:bg-accent",
@@ -3359,7 +3580,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         assignThreadToGroup(ct.key, null);
                         setContextMenu(null);
                       }}
-                      className="rounded bg-muted/70 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent"
+                      className="rounded bg-muted/70 px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent"
                     >
                       Ungroup
                     </button>
@@ -3368,7 +3589,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               </div>
 
               <div className="px-2 pt-1 pb-1">
-                <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="mb-1 text-3xs font-medium text-muted-foreground">
                   Labels
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -3380,10 +3601,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         type="button"
                         onClick={() => toggleThreadLabel(ct.key, lbl.id)}
                         className={cn(
-                          "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                          active ? "ring-1 ring-foreground/40" : "opacity-55 hover:opacity-90",
+                          "rounded-full px-1.5 py-0.5 text-2xs font-medium",
+                          active ? "" : "bg-muted text-muted-foreground hover:text-foreground",
                         )}
-                        style={{ backgroundColor: `${lbl.color}25`, color: lbl.color }}
+                        style={active ? getLabelBadgeStyle(lbl.color) : undefined}
                       >
                         {lbl.name}
                       </button>
@@ -3394,7 +3615,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
 
             {/* Section 4: Copy & Settings */}
-            <div className="border-t border-border/60 py-1">
+            <div className="border-t border-border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3452,7 +3673,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </div>
 
             {/* Section 5: Archive & Delete */}
-            <div className="border-t border-border/60 py-1">
+            <div className="border-t border-border py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3531,7 +3752,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               <button
                 type="button"
                 onClick={() => setRenameModal(null)}
-                className="rounded-md border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
               >
                 Cancel
               </button>
@@ -3554,7 +3775,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setRenameModal(null);
                 }}
-                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+                className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
               >
                 Save
               </button>
@@ -3582,13 +3803,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               value={importJsonText}
               onChange={(e) => setImportJsonText(e.target.value)}
               placeholder='Paste exported JSON here…'
-              className="w-full rounded-md border border-border bg-background p-2 font-mono text-[11px] focus:border-primary focus:outline-none"
+              className="w-full rounded-md border border-border bg-background p-2 font-mono text-xs focus:border-primary focus:outline-none"
             />
             <div className="mt-3 flex justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => setImportModalOpen(false)}
-                className="rounded-md border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
               >
                 Cancel
               </button>
@@ -3600,7 +3821,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   setTimeout(() => setStatusNotice(null), 2600);
                   if (ok) setImportModalOpen(false);
                 }}
-                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+                className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
               >
                 Import
               </button>

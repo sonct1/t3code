@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
   FolderKanbanIcon,
-  MonitorIcon,
   PlusIcon,
   XIcon,
 } from "lucide-react";
@@ -12,11 +12,39 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { expandGroupFilterIds } from "./filterUtils";
+import { SummitTopControls } from "./SummitTopControls";
 import type { CustomThreadItem } from "./types";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { useStockElement } from "./useStockElement";
 import { useCustomWorkspaceStore } from "./workspaceStore";
+import { routeSegments } from "./threadRoute";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
+
+/** Below this the bar or chat header drops the control labels and keeps the icons. */
+const COMPACT_CONTROLS_BELOW = 620;
+
+function useIsNarrow(element: HTMLElement | null): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!element) return;
+    const measure = () => setNarrow(element.clientWidth < COMPACT_CONTROLS_BELOW);
+    measure();
+    return observeResize(element, measure);
+  }, [element]);
+  return narrow;
+}
+
+/** Routes whose stock chat header can hold the Views and layout controls. */
+function isChatRoute(pathname: string): boolean {
+  const [first, second, ...rest] = routeSegments(pathname);
+  if (!first) return true;
+  if (first === "new" && !second) return true;
+  return Boolean(second) && rest.length === 0 && first !== "settings" && first !== "projects";
+}
 
 export function CustomTabBar() {
   const router = useRouter();
@@ -41,10 +69,12 @@ export function CustomTabBar() {
   const setPendingNewGroup = useCustomWorkspaceStore((s) => s.setPendingNewGroup);
   const groupNotes = useCustomWorkspaceStore((s) => s.groupNotes);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const activeSurfaceKind = useCustomWorkspaceStore((s) => s.activeSurface.kind);
   const setThreadParent = useCustomWorkspaceStore((s) => s.setThreadParent);
   const assignThreadToGroup = useCustomWorkspaceStore((s) => s.assignThreadToGroup);
 
-  const { allThreads, groupOfThread } = useCustomThreadsData();
+  const { allThreads, groupOfThread, environments } = useCustomThreadsData();
+  const environmentCount = environments.length;
 
   const threadByKey = useMemo(
     () => new Map(allThreads.map((t) => [t.key, t])),
@@ -52,7 +82,7 @@ export function CustomTabBar() {
   );
 
   const currentRouteKey = useMemo(() => {
-    const parts = location.pathname.split("/").filter(Boolean);
+    const parts = routeSegments(location.pathname);
     if (
       parts.length === 2 &&
       parts[0] &&
@@ -94,7 +124,7 @@ export function CustomTabBar() {
   );
 
   const currentDraftId = useMemo(() => {
-    const parts = location.pathname.split("/").filter(Boolean);
+    const parts = routeSegments(location.pathname);
     if (parts.length === 2 && parts[0] === "draft" && parts[1]) {
       return parts[1] as DraftId;
     }
@@ -102,7 +132,7 @@ export function CustomTabBar() {
   }, [location.pathname]);
 
   const currentRouteRef = useMemo<ScopedThreadRef | null>(() => {
-    const parts = location.pathname.split("/").filter(Boolean);
+    const parts = routeSegments(location.pathname);
     if (
       parts.length === 2 &&
       parts[0] &&
@@ -196,7 +226,35 @@ export function CustomTabBar() {
     setPendingNewGroup,
   ]);
 
-  if (sidebarMode === "stock" || zenMode) return null;
+  const [barElement, setBarElement] = useState<HTMLDivElement | null>(null);
+  const customMode = sidebarMode !== "stock" && !zenMode;
+  // The chat has its own header, so an empty tab bar above it would only be a second, blank one.
+  // The controls then join that header. Every other page keeps the bar, which also clears the
+  // sidebar toggle and the window controls for them.
+  const inChatHeader =
+    customMode &&
+    activeSurfaceKind === "chat" &&
+    visibleTabs.length === 0 &&
+    !activeGroup &&
+    isChatRoute(location.pathname);
+  const chatHeader = useStockElement(inChatHeader ? "[data-chat-header]" : null);
+  const controlsAreCompact = useIsNarrow(inChatHeader ? chatHeader : barElement);
+  const rightPanelOpen = useRightPanelStore(
+    (s) => selectThreadRightPanelState(s.byThreadKey, currentRouteRef).isOpen,
+  );
+
+  if (!customMode) return null;
+  if (inChatHeader) {
+    return chatHeader
+      ? createPortal(
+          <SummitTopControls
+            compact={controlsAreCompact}
+            className="summit-header-controls max-sm:hidden"
+          />,
+          chatHeader,
+        )
+      : null;
+  }
 
   const activateThread = (t: CustomThreadItem, asTab = false) => {
     closeSurface();
@@ -221,7 +279,17 @@ export function CustomTabBar() {
 
   return (
     <div
-      className="relative z-30 hidden sm:flex h-[var(--workspace-topbar-height,2.25rem)] shrink-0 items-center gap-1.5 border-b border-border/45 bg-sidebar/90 pl-[max(var(--workspace-gutter-start,0px),1rem)] pr-[max(var(--workspace-gutter-end,0px),10.5rem)] text-[11px] backdrop-blur select-none"
+      ref={setBarElement}
+      className={cn(
+        "summit-shell summit-tab-bar relative z-30 hidden h-[var(--workspace-topbar-height,2.25rem)] shrink-0 items-stretch gap-1.5 border-b border-border bg-sidebar pl-[max(var(--workspace-gutter-start,0px),0.75rem)] text-xs select-none sm:flex",
+        COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+        // In the chat, the stock panel toggles float over this end: three, or four with a panel open.
+        activeSurfaceKind !== "chat" || !isChatRoute(location.pathname)
+          ? "pr-[max(var(--workspace-gutter-end,0px),var(--workspace-native-controls-inset,0px))]"
+          : rightPanelOpen
+            ? "pr-[calc(var(--workspace-controls-right,0.75rem)+8.5rem)]"
+            : "pr-[calc(var(--workspace-controls-right,0.75rem)+6.5rem)]",
+      )}
     >
       {/* Space scope pill */}
       {activeGroup ? (
@@ -229,10 +297,10 @@ export function CustomTabBar() {
           type="button"
           onClick={() => setSpaceScopedTabs(!spaceScopedTabs)}
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+            "inline-flex h-7 shrink-0 items-center gap-1.5 self-center rounded-lg px-2 font-medium transition-colors",
             spaceScopedTabs
-              ? "border-primary/50 bg-primary/15 text-primary"
-              : "border-border/60 bg-background/60 text-muted-foreground hover:text-foreground",
+              ? "bg-(--summit-soft) text-(--summit-accent)"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
           title={
             spaceScopedTabs
@@ -256,7 +324,7 @@ export function CustomTabBar() {
             e.currentTarget.scrollLeft += e.deltaY;
           }
         }}
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {visibleTabs.map((t) => {
           const isActive = t.isDemo
@@ -273,32 +341,33 @@ export function CustomTabBar() {
               }}
               onClick={() => activateThread(t, false)}
               className={cn(
-                "group flex max-w-52 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors",
-                isActive
-                  ? "border-border bg-background text-foreground shadow-xs"
-                  : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground",
+                "group/tab relative flex max-w-60 shrink-0 cursor-pointer items-center gap-2 border-r border-border pr-1.5 pl-3 transition-colors first:border-l",
+                isActive && activeSurfaceKind === "chat"
+                  ? "bg-background font-semibold text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-background before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-(--summit-accent)"
+                  : "font-medium text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
               )}
             >
               {t.hasPendingApproval ? (
                 <span
-                  className="size-1.5 shrink-0 rounded-full bg-amber-400"
+                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
                   title="Needs you"
                 />
               ) : t.status === "working" ? (
                 <span
-                  className="size-1.5 shrink-0 rounded-full bg-emerald-400"
+                  className="size-1.5 shrink-0 rounded-full bg-(--summit-live)"
                   title="Working"
                 />
               ) : (
                 <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
               )}
 
-              <span className="truncate font-medium">{t.title}</span>
+              <span className="truncate">{t.title}</span>
 
-              <span className="hidden shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-muted/80 px-1 py-0.25 text-[9.5px] text-muted-foreground md:inline-flex">
-                <MonitorIcon className="size-2.5 opacity-60" />
-                {t.environmentLabel.split(" ")[0]?.slice(0, 10)}
-              </span>
+              {environmentCount > 1 ? (
+                <span className="hidden max-w-20 shrink-0 truncate text-2xs font-normal text-muted-foreground md:block">
+                  {t.environmentLabel}
+                </span>
+              ) : null}
 
               <button
                 type="button"
@@ -306,10 +375,15 @@ export function CustomTabBar() {
                   e.stopPropagation();
                   closeTab(t.key);
                 }}
-                className="ml-0.5 rounded p-0.5 opacity-50 hover:bg-accent hover:opacity-100"
+                className={cn(
+                  "flex size-5 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-foreground/8",
+                  isActive
+                    ? "opacity-70 hover:opacity-100"
+                    : "opacity-0 group-hover/tab:opacity-70 hover:opacity-100! focus-visible:opacity-100",
+                )}
                 title="Close tab (Alt+W)"
               >
-                <XIcon className="size-2.5" />
+                <XIcon className="size-3" />
               </button>
             </div>
           );
@@ -320,15 +394,15 @@ export function CustomTabBar() {
           <button
             type="button"
             onClick={() => openTab(currentThread.key)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent hover:text-foreground"
+            className="ml-1.5 inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-lg px-2 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title={`Pin "${currentThread.title}" as a tab (or Ctrl+Click / Middle-click any thread in sidebar)`}
           >
             <PlusIcon className="size-3" />
             <span>Pin tab</span>
           </button>
         ) : visibleTabs.length === 0 ? (
-          <span className="px-1.5 text-[10.5px] text-muted-foreground/60">
-            Ctrl+Click or Middle-click any thread to open as a tab
+          <span className="self-center px-1.5 text-muted-foreground">
+            Ctrl+Click a thread to keep it here as a tab
           </span>
         ) : null}
       </div>
@@ -339,14 +413,15 @@ export function CustomTabBar() {
           <button
             type="button"
             onClick={jumpToNextNeedsYou}
-            className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-semibold text-amber-500 hover:bg-amber-500/30"
+            className="summit-num inline-flex h-7 items-center gap-1.5 rounded-lg bg-amber-500/18 px-2.5 font-semibold text-(--summit-wait) transition-colors hover:bg-amber-500/28"
             title="Jump to next agent that needs you (Alt+N)"
           >
-            <AlertCircleIcon className="size-3" />
-            Needs you ({needsYouThreads.length})
+            <AlertCircleIcon className="size-3.5" />
+            {needsYouThreads.length} {controlsAreCompact ? null : "need you"}
           </button>
         </div>
       ) : null}
+      <SummitTopControls compact={controlsAreCompact} className="pl-1" />
     </div>
   );
 }

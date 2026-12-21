@@ -101,7 +101,7 @@ export function CanvasBottomSheet({
         </div>
 
         {/* Sticky sheet header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3.5 pb-2.5 pt-0.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 pb-2.5 pt-0.5">
           <div className="min-w-0">
             <div className="truncate text-[13px] font-semibold text-foreground">{title}</div>
             {subtitle ? (
@@ -263,7 +263,7 @@ export function CanvasMobileOutlineView({
               ? "border-amber-400/70 bg-amber-500/[0.04]"
               : isFocused
                 ? "border-primary/60"
-                : "border-border/70",
+                : "border-border",
         )}
       >
         <div className="flex items-start gap-2">
@@ -291,7 +291,7 @@ export function CanvasMobileOutlineView({
                 e.stopPropagation();
                 onLocateThreadOnMap(thread.key);
               }}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background/70 text-muted-foreground active:bg-accent active:text-foreground"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background/70 text-muted-foreground active:bg-accent active:text-foreground"
               aria-label={`Locate ${thread.title} on map`}
               title="Locate on map"
             >
@@ -303,7 +303,7 @@ export function CanvasMobileOutlineView({
                 e.stopPropagation();
                 onOpenThreadActions(thread);
               }}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background/70 text-muted-foreground active:bg-accent active:text-foreground"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background/70 text-muted-foreground active:bg-accent active:text-foreground"
               aria-label={`Actions for ${thread.title}`}
               title="Thread actions"
             >
@@ -471,7 +471,7 @@ export function CanvasMobileOutlineView({
                         type="button"
                         onClick={onRefreshQuotas}
                         disabled={quotasRefreshing}
-                        className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent disabled:opacity-50"
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground active:bg-accent disabled:opacity-50"
                         aria-label="Refresh subscription quotas"
                       >
                         <RefreshCwIcon
@@ -483,7 +483,7 @@ export function CanvasMobileOutlineView({
                       <button
                         type="button"
                         onClick={onOpenFullUsage}
-                        className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent"
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground active:bg-accent"
                         aria-label="Open full Usage"
                       >
                         <ArrowUpRightIcon className="size-3.5" />
@@ -492,7 +492,7 @@ export function CanvasMobileOutlineView({
                     <button
                       type="button"
                       onClick={() => onLocateFrameOnMap(frame)}
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-background/80 px-2 text-[10.5px] font-medium text-muted-foreground active:bg-accent active:text-foreground"
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background/80 px-2 text-[10.5px] font-medium text-muted-foreground active:bg-accent active:text-foreground"
                     >
                       <MapPinIcon className="size-3" />
                       Map
@@ -501,7 +501,7 @@ export function CanvasMobileOutlineView({
                 </div>
                 {!frame.collapsed ? (
                   <div className="px-2.5 pb-2.5">
-                    <div className="rounded-xl border border-border/60 bg-popover/90 p-2.5">
+                    <div className="rounded-xl border border-border bg-popover/90 p-2.5">
                       <CompactSubscriptionQuotas
                         providers={quotaProviders}
                         showUsed={quotaShowUsed}
@@ -583,7 +583,7 @@ export function CanvasMobileOutlineView({
                         "inline-flex h-7 items-center rounded-full border px-2 text-[10px] font-semibold",
                         (frame.foldedQuietCount ?? 0) > 0
                           ? "border-primary/60 bg-primary/20 text-primary"
-                          : "border-border/60 bg-background/80 text-muted-foreground active:bg-accent",
+                          : "border-border bg-background/80 text-muted-foreground active:bg-accent",
                       )}
                     >
                       {(frame.foldedQuietCount ?? 0) > 0
@@ -594,7 +594,7 @@ export function CanvasMobileOutlineView({
                   <button
                     type="button"
                     onClick={() => onLocateFrameOnMap(frame)}
-                    className="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-background/80 px-2 text-[10.5px] font-medium text-muted-foreground active:bg-accent active:text-foreground"
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background/80 px-2 text-[10.5px] font-medium text-muted-foreground active:bg-accent active:text-foreground"
                     title={`Zoom to ${frame.title} on Map`}
                   >
                     <MapPinIcon className="size-3" />
@@ -603,7 +603,7 @@ export function CanvasMobileOutlineView({
                   <button
                     type="button"
                     onClick={() => onLaunchFromFrame(frame)}
-                    className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent active:text-foreground"
+                    className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground active:bg-accent active:text-foreground"
                     aria-label={`New thread in ${frame.title}`}
                     title={`New thread in ${frame.title}`}
                   >
@@ -612,7 +612,7 @@ export function CanvasMobileOutlineView({
                   <button
                     type="button"
                     onClick={() => onOpenFrameActions(frame)}
-                    className="inline-flex size-7 items-center justify-center rounded-full border border-border/60 bg-background/80 text-muted-foreground active:bg-accent active:text-foreground"
+                    className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground active:bg-accent active:text-foreground"
                     aria-label={`Actions for ${frame.title}`}
                     title="District actions"
                   >
@@ -624,7 +624,7 @@ export function CanvasMobileOutlineView({
               {!frame.collapsed ? (
                 <div className="space-y-2 px-2.5 pb-2.5">
                   {frameNodes.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-border/60 px-3 py-4 text-center text-[11.5px] text-muted-foreground">
+                    <div className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[11.5px] text-muted-foreground">
                       Empty group — tap + to start a thread here.
                     </div>
                   ) : (
@@ -641,7 +641,7 @@ export function CanvasMobileOutlineView({
         ) : null}
 
         {standaloneCount > 0 ? (
-          <div className="rounded-xl border border-border/60 bg-popover/70 px-3 py-2 text-[11px] text-muted-foreground">
+          <div className="rounded-xl border border-border bg-popover/70 px-3 py-2 text-[11px] text-muted-foreground">
             {standaloneCount} standalone canvas{" "}
             {standaloneCount === 1 ? "item" : "items"} (notes / terminals / previews) — switch to{" "}
             <strong className="text-foreground">Map</strong> to interact with them directly.

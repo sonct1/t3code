@@ -129,6 +129,7 @@ import {
   HopliteUsageBillingTab,
 } from "./HopliteSecondaryTabs";
 import { useCustomThreadsData } from "./useCustomThreadsData";
+import { isSummitPopoverOpen } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 type HopliteMainTab = "threads" | "swarms" | "automations" | "config" | "usage";
@@ -205,7 +206,7 @@ function ToolActivityRow({
     <div
       className={cn(
         "overflow-hidden rounded-lg border text-xs",
-        isError ? "border-rose-500/35 bg-rose-500/[0.06]" : "border-border/70 bg-muted/20",
+        isError ? "border-rose-500/35 bg-rose-500/[0.06]" : "border-border bg-muted/20",
       )}
     >
       <button
@@ -219,17 +220,17 @@ function ToolActivityRow({
           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
         <WrenchIcon className="size-3.5 shrink-0 text-sky-400" />
-        <span className="truncate font-mono text-[11px] font-medium text-foreground">
+        <span className="truncate font-mono text-xs font-medium text-foreground">
           {tool.title || tool.name || tool.toolCallId || "Tool call"}
         </span>
         {tool.description && (
-          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             · {tool.description}
           </span>
         )}
         <span
           className={cn(
-            "ml-auto shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[9.5px]",
+            "ml-auto shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-3xs",
             isError
               ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
               : status === "in_progress" || status === "pending"
@@ -242,10 +243,10 @@ function ToolActivityRow({
       </button>
 
       {expanded && (
-        <div className="space-y-2 border-t border-border/60 bg-background/50 p-2.5 font-mono text-[11px]">
+        <div className="space-y-2 border-t border-border bg-background/50 p-2.5 font-mono text-xs">
           {(tool.rawInput !== undefined || tool.input !== undefined) && (
             <div>
-              <div className="mb-1 text-[10px] uppercase text-muted-foreground">Input</div>
+              <div className="mb-1 text-2xs uppercase text-muted-foreground">Input</div>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/40 p-2">
                 {JSON.stringify(tool.rawInput ?? tool.input, null, 2)}
               </pre>
@@ -253,14 +254,14 @@ function ToolActivityRow({
           )}
           {outputText && (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[10px] uppercase text-muted-foreground">
+              <div className="mb-1 flex items-center justify-between text-2xs uppercase text-muted-foreground">
                 <span>Output</span>
                 {tool.outputTruncated && onLoadFullOutput && !fullOutput && (
                   <button
                     type="button"
                     disabled={loadingFull}
                     onClick={onLoadFullOutput}
-                    className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] normal-case text-sky-400 hover:bg-sky-500/10"
+                    className="rounded border border-sky-500/40 px-1.5 py-0.5 text-2xs normal-case text-sky-400 hover:bg-sky-500/10"
                   >
                     {loadingFull ? "Loading…" : "Load full output"}
                   </button>
@@ -273,7 +274,7 @@ function ToolActivityRow({
           )}
           {tool.diff && (
             <div>
-              <div className="mb-1 text-[10px] uppercase text-muted-foreground">Diff</div>
+              <div className="mb-1 text-2xs uppercase text-muted-foreground">Diff</div>
               <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded bg-muted/40 p-2">
                 {tool.diff}
               </pre>
@@ -324,6 +325,9 @@ export function CustomHopliteView({
   const [sseStatus, setSseStatus] = useState<"connecting" | "live" | "reconnecting" | "error">("connecting");
 
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(initialThreadId ?? null);
+  // Phones show the list or the thread, never both. The first thread is selected on load, so
+  // this cannot be read from the selection.
+  const [phoneShowsThread, setPhoneShowsThread] = useState(Boolean(initialThreadId));
   const [activeThread, setActiveThread] = useState<HopliteThread | null>(null);
   const [messages, setMessages] = useState<HopliteMessage[]>([]);
   const [drafts, setDrafts] = useState<Map<string, DraftEntry>>(() => new Map());
@@ -757,7 +761,7 @@ export function CustomHopliteView({
   // Escape layering owned by CustomHopliteView
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isSummitPopoverOpen()) return;
       if (showAuthModal) {
         e.preventDefault();
         setShowAuthModal(false);
@@ -878,7 +882,10 @@ export function CustomHopliteView({
       setNewThreadSpendUsd("");
       setNewThreadFiles([]);
       await loadThreads();
-      if (created.id) setSelectedThreadId(created.id);
+      if (created.id) {
+        setSelectedThreadId(created.id);
+        setPhoneShowsThread(true);
+      }
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -947,22 +954,22 @@ export function CustomHopliteView({
   const activeT3Link = selectedThreadId ? t3LinkMap.get(selectedThreadId) : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-background text-foreground">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
       {/* Top Bar */}
       <div
         className={cn(
-          "flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/15 px-3 py-2",
+          "flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/15 px-3 py-2 max-md:pl-13",
           !mainSidebarOpen && "pl-20",
         )}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 font-semibold text-sm">
             <ShieldAlertIcon className="size-4 text-sky-600 dark:text-sky-400" />
             <span>Hoplite</span>
           </div>
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]",
+              "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs whitespace-nowrap",
               sseStatus === "live" && isAuthReady
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                 : !isAuthReady
@@ -974,7 +981,7 @@ export function CustomHopliteView({
             {!isAuthReady ? "Not signed in" : config.liveStream ? sseStatus : "Stream off"}
           </span>
 
-          <div className="ml-2 flex items-center gap-1 rounded-lg border border-border/70 bg-background/60 p-0.5 text-xs">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-background/60 p-0.5 text-xs md:ml-2">
             {(
               [
                 ["threads", "Threads", MessageSquareIcon],
@@ -989,7 +996,7 @@ export function CustomHopliteView({
                 type="button"
                 onClick={() => setMainTab(id)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
+                  "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
                   mainTab === id
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -1007,7 +1014,7 @@ export function CustomHopliteView({
             type="button"
             onClick={() => setShowAuthModal(true)}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium",
+              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium",
               isAuthReady
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15"
                 : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20",
@@ -1072,7 +1079,7 @@ export function CustomHopliteView({
             Or paste a Personal API key (<code>hop_...</code>) in Auth Settings.
           </p>
           {cliCheckError && (
-            <div className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 font-mono text-[11px] text-rose-700 dark:text-rose-300">
+            <div className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 font-mono text-xs text-rose-700 dark:text-rose-300">
               {cliCheckError}
             </div>
           )}
@@ -1123,6 +1130,7 @@ export function CustomHopliteView({
           threads={threads}
           onOpenThread={(tid) => {
             setSelectedThreadId(tid);
+            setPhoneShowsThread(true);
             setMainTab("threads");
           }}
         />
@@ -1132,6 +1140,7 @@ export function CustomHopliteView({
           projects={projects}
           onOpenThread={(tid) => {
             setSelectedThreadId(tid);
+            setPhoneShowsThread(true);
             setMainTab("threads");
           }}
         />
@@ -1147,8 +1156,13 @@ export function CustomHopliteView({
         /* Threads Main Workspace */
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Left Thread List Rail */}
-          <div className="flex w-72 shrink-0 flex-col border-r border-border/70 bg-muted/10">
-            <div className="space-y-2 border-b border-border/70 p-2.5 text-xs">
+          <div
+            className={cn(
+              "flex w-72 shrink-0 flex-col border-r border-border bg-muted/10 max-md:w-full max-md:border-r-0",
+              phoneShowsThread && "max-md:hidden",
+            )}
+          >
+            <div className="space-y-2 border-b border-border p-2.5 text-xs">
               <div className="flex items-center gap-1.5">
                 <select
                   value={selectedProjectId}
@@ -1166,7 +1180,7 @@ export function CustomHopliteView({
                   type="button"
                   disabled={!isAuthReady}
                   onClick={() => setShowNewThreadModal(true)}
-                  className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
                 >
                   <PlusIcon className="size-3" /> New
                 </button>
@@ -1196,7 +1210,7 @@ export function CustomHopliteView({
                     type="button"
                     onClick={() => setThreadFilter(key)}
                     className={cn(
-                      "flex-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium",
+                      "flex-1 rounded px-1.5 py-0.5 text-2xs font-medium",
                       threadFilter === key
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:bg-accent/50",
@@ -1221,7 +1235,10 @@ export function CustomHopliteView({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setSelectedThreadId(t.id)}
+                      onClick={() => {
+                        setSelectedThreadId(t.id);
+                        setPhoneShowsThread(true);
+                      }}
                       className={cn(
                         "mb-1 flex w-full flex-col gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
                         selectedThreadId === t.id
@@ -1240,11 +1257,11 @@ export function CustomHopliteView({
                         <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                           {t.title || "Untitled thread"}
                         </span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-2xs text-muted-foreground">
                           {formatHopliteRelativeTime(t.lastActivityAt ?? t.updatedAt ?? t.createdAt)}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1 text-2xs text-muted-foreground">
                         {t.repoFullName && <span className="truncate font-mono">{t.repoFullName}</span>}
                         {t.pullRequest?.number && (
                           <span className="rounded border border-violet-500/35 bg-violet-500/10 px-1 text-violet-300">
@@ -1265,7 +1282,9 @@ export function CustomHopliteView({
           </div>
 
           {/* Center Thread Conversation & Composer */}
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            className={cn("flex min-w-0 flex-1 flex-col", !phoneShowsThread && "max-md:hidden")}
+          >
             {!selectedThreadId ? (
               <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
                 Select a Hoplite thread or create a new cloud thread.
@@ -1273,8 +1292,15 @@ export function CustomHopliteView({
             ) : (
               <>
                 {/* Thread Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPhoneShowsThread(false)}
+                      className="rounded-md px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground md:hidden"
+                    >
+                      All threads
+                    </button>
                     {renaming ? (
                       <div className="flex items-center gap-1">
                         <input
@@ -1326,7 +1352,7 @@ export function CustomHopliteView({
                     {activeThread?.status && (
                       <span
                         className={cn(
-                          "rounded-full border px-1.5 py-0.5 text-[10px]",
+                          "rounded-full border px-1.5 py-0.5 text-2xs",
                           threadStatusPill(activeThread.status).badge,
                         )}
                       >
@@ -1347,7 +1373,7 @@ export function CustomHopliteView({
                             },
                           });
                         }}
-                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/12 px-2 py-0.5 text-[10.5px] font-medium text-sky-300 hover:bg-sky-500/20"
+                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/12 px-2 py-0.5 text-2xs font-medium text-sky-300 hover:bg-sky-500/20"
                       >
                         Open in T3 <ArrowUpRightIcon className="size-3" />
                       </button>
@@ -1363,7 +1389,7 @@ export function CustomHopliteView({
                             loadThreadDetail(selectedThreadId),
                           )
                         }
-                        className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                        className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-xs text-rose-300 hover:bg-rose-500/20"
                       >
                         <SquareIcon className="size-3" /> Stop
                       </button>
@@ -1376,7 +1402,7 @@ export function CustomHopliteView({
                         )
                       }
                       title="Retry run"
-                      className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                      className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
                     >
                       <RotateCcwIcon className="size-3" /> Retry
                     </button>
@@ -1388,7 +1414,7 @@ export function CustomHopliteView({
                         )
                       }
                       title="Compact thread context"
-                      className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                      className="rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
                     >
                       Compact
                     </button>
@@ -1467,19 +1493,19 @@ export function CustomHopliteView({
                       return (
                         <details
                           key={msg.id}
-                          className="mr-4 rounded-lg border border-border/60 bg-muted/15 px-3 py-1.5 text-[11px]"
+                          className="mr-4 rounded-lg border border-border bg-muted/15 px-3 py-1.5 text-xs"
                         >
                           <summary className="flex cursor-pointer items-center justify-between gap-2 text-muted-foreground">
                             <span className="flex min-w-0 items-center gap-1.5 truncate">
                               <WrenchIcon className="size-3 shrink-0 text-sky-600 dark:text-sky-400" />
                               <span className="truncate text-foreground">{desc}</span>
                             </span>
-                            <span className="shrink-0 text-[10px]">
+                            <span className="shrink-0 text-2xs">
                               {formatHopliteRelativeTime(msg.createdAt)}
                             </span>
                           </summary>
                           {hasDetails && (
-                            <div className="mt-2 space-y-1.5 border-t border-border/50 pt-2 font-mono text-[10.5px]">
+                            <div className="mt-2 space-y-1.5 border-t border-border pt-2 font-mono text-2xs">
                               {meta.input !== undefined && (
                                 <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-background/70 p-2">
                                   {typeof meta.input === "string"
@@ -1509,17 +1535,17 @@ export function CustomHopliteView({
                         <div
                           key={msg.id}
                           className={cn(
-                            "mr-4 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11.5px]",
+                            "mr-4 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs",
                             isErr
                               ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                              : "border-border/60 bg-muted/20 text-muted-foreground",
+                              : "border-border bg-muted/20 text-muted-foreground",
                           )}
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
                             <AlertCircleIcon className="size-3.5 shrink-0" />
                             <span className="truncate">{text || String(meta.code ?? "System event")}</span>
                           </div>
-                          <span className="shrink-0 text-[10px] opacity-75">
+                          <span className="shrink-0 text-2xs opacity-75">
                             {formatHopliteRelativeTime(msg.createdAt)}
                           </span>
                         </div>
@@ -1537,17 +1563,17 @@ export function CustomHopliteView({
                           "rounded-xl border p-3",
                           isUser
                             ? "ml-6 border-sky-500/30 bg-sky-500/[0.06]"
-                            : "mr-4 border-border/70 bg-muted/15",
+                            : "mr-4 border-border bg-muted/15",
                         )}
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-foreground">
                               {isUser ? msg.author?.name || "You" : "Hoplite"}
                             </span>
-                            {msg.model && <span className="font-mono text-[10px]">{msg.model}</span>}
+                            {msg.model && <span className="font-mono text-2xs">{msg.model}</span>}
                             {msg.isDraft && (
-                              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] text-emerald-700 dark:text-emerald-400">
+                              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-3xs text-emerald-700 dark:text-emerald-400">
                                 <Loader2Icon className="size-2.5 animate-spin" /> streaming
                               </span>
                             )}
@@ -1596,7 +1622,7 @@ export function CustomHopliteView({
                             {msg.attachments.map((att, i) => (
                               <span
                                 key={att.id ?? att.artifactId ?? i}
-                                className="inline-flex items-center gap-1 rounded border border-border bg-background/70 px-2 py-0.5 font-mono text-[10px]"
+                                className="inline-flex items-center gap-1 rounded border border-border bg-background/70 px-2 py-0.5 font-mono text-2xs"
                               >
                                 <PaperclipIcon className="size-2.5" />
                                 {att.name ?? att.filename ?? "attachment"}
@@ -1611,7 +1637,7 @@ export function CustomHopliteView({
                   {/* Tool Activity for Latest Run */}
                   {activity.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <div className="text-2xs font-medium text-muted-foreground">
                         Latest Run Tool Activity ({activity.length})
                       </div>
                       {activity.map((tool, idx) => {
@@ -1665,7 +1691,7 @@ export function CustomHopliteView({
                                   setGlobalError(err instanceof Error ? err.message : String(err)),
                                 )
                             }
-                            className="rounded bg-rose-600 px-2 py-0.5 text-[11px] text-white"
+                            className="rounded bg-rose-600 px-2 py-0.5 text-xs text-white"
                           >
                             Retry run
                           </button>
@@ -1677,7 +1703,7 @@ export function CustomHopliteView({
                         </p>
                       )}
                       {runFailure.ledger && (
-                        <div className="mt-1.5 font-mono text-[10.5px] text-rose-700 dark:text-rose-200/75">
+                        <div className="mt-1.5 font-mono text-2xs text-rose-700 dark:text-rose-200/75">
                           Available: {formatMicrosUsd(runFailure.ledger.availableMicros)} · Shortfall:{" "}
                           {formatMicrosUsd(runFailure.ledger.shortfallMicros)}
                         </div>
@@ -1688,7 +1714,7 @@ export function CustomHopliteView({
 
                 {/* Above-Composer Banners: Approvals, Structured Questions, Shared Queue */}
                 {(permissions.length > 0 || questions.length > 0 || queue.length > 0) && (
-                  <div className="space-y-2 border-t border-border/70 bg-muted/20 px-3 py-2 text-xs">
+                  <div className="space-y-2 border-t border-border bg-muted/20 px-3 py-2 text-xs">
                     {permissions.map((perm) => (
                       <div
                         key={String(perm.requestId)}
@@ -1710,7 +1736,7 @@ export function CustomHopliteView({
                                 );
                               }}
                               className={cn(
-                                "rounded px-2 py-0.5 text-[11px] font-medium",
+                                "rounded px-2 py-0.5 text-xs font-medium",
                                 opt.kind?.includes("reject")
                                   ? "border border-rose-500/40 text-rose-300 hover:bg-rose-500/15"
                                   : "bg-emerald-600 text-white hover:bg-emerald-500",
@@ -1745,7 +1771,7 @@ export function CustomHopliteView({
                                       answer: opt.label,
                                     }).then(() => loadThreadDetail(selectedThreadId))
                                   }
-                                  className="rounded border border-sky-400/40 bg-background/70 px-2 py-1 text-[11px] hover:bg-sky-500/20"
+                                  className="rounded border border-sky-400/40 bg-background/70 px-2 py-1 text-xs hover:bg-sky-500/20"
                                 >
                                   {opt.label}
                                 </button>
@@ -1759,7 +1785,7 @@ export function CustomHopliteView({
                                 setQuestionFreeText((prev) => ({ ...prev, [q.id]: e.target.value }))
                               }
                               placeholder="Or type a custom answer…"
-                              className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                              className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
                             />
                             <button
                               type="button"
@@ -1772,7 +1798,7 @@ export function CustomHopliteView({
                                   void loadThreadDetail(selectedThreadId);
                                 })
                               }
-                              className="rounded bg-sky-600 px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-40"
+                              className="rounded bg-sky-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
                             >
                               Answer
                             </button>
@@ -1783,7 +1809,7 @@ export function CustomHopliteView({
                                   answers: null,
                                 }).then(() => loadThreadDetail(selectedThreadId))
                               }
-                              className="rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
+                              className="rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
                             >
                               Decline
                             </button>
@@ -1793,13 +1819,13 @@ export function CustomHopliteView({
                     })}
 
                     {queue.length > 0 && (
-                      <div className="space-y-1 rounded-lg border border-border/70 bg-background/60 p-2">
-                        <div className="flex items-center justify-between text-[11px] font-medium">
+                      <div className="space-y-1 rounded-lg border border-border bg-background/60 p-2">
+                        <div className="flex items-center justify-between text-xs font-medium">
                           <span>Queued messages ({queue.length})</span>
                           <button
                             type="button"
                             onClick={() => void acpClientRef.current?.runQueueNow(selectedThreadId)}
-                            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10.5px] text-amber-300"
+                            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-2xs text-amber-300"
                           >
                             <ZapIcon className="size-3" /> Interrupt &amp; run now
                           </button>
@@ -1807,7 +1833,7 @@ export function CustomHopliteView({
                         {queue.map((qm) => (
                           <div
                             key={qm.messageId}
-                            className="flex items-center justify-between gap-2 text-[11px]"
+                            className="flex items-center justify-between gap-2 text-xs"
                           >
                             <span className="truncate text-muted-foreground">{qm.text}</span>
                             <button
@@ -1830,9 +1856,9 @@ export function CustomHopliteView({
                 )}
 
                 {/* Composer */}
-                <div className="space-y-2 border-t border-border/70 bg-muted/10 p-3 text-xs">
+                <div className="space-y-2 border-t border-border bg-muted/10 p-3 text-xs">
                   {compactsWarning && (
-                    <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200">
+                    <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-200">
                       {compactsWarning}
                     </div>
                   )}
@@ -1842,7 +1868,7 @@ export function CustomHopliteView({
                       {pendingFiles.map((f, idx) => (
                         <span
                           key={`${f.name}-${idx}`}
-                          className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px]"
+                          className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-xs"
                         >
                           <PaperclipIcon className="size-3" />
                           {f.name}
@@ -1882,7 +1908,7 @@ export function CustomHopliteView({
                       <select
                         value={selectedModel}
                         onChange={(e) => void handleModelOrSettingChange("model", e.target.value)}
-                        className="max-w-[180px] rounded border border-border bg-background px-2 py-1 text-[11px]"
+                        className="max-w-[180px] rounded border border-border bg-background px-2 py-1 text-xs"
                       >
                         {(models.length > 0
                           ? models
@@ -1899,7 +1925,7 @@ export function CustomHopliteView({
                         onChange={(e) =>
                           void handleModelOrSettingChange("reasoning", e.target.value)
                         }
-                        className="rounded border border-border bg-background px-2 py-1 text-[11px]"
+                        className="rounded border border-border bg-background px-2 py-1 text-xs"
                       >
                         {["low", "medium", "high", "max"].map((lvl) => (
                           <option key={lvl} value={lvl}>
@@ -1911,7 +1937,7 @@ export function CustomHopliteView({
                       <select
                         value={selectedSpeed}
                         onChange={(e) => void handleModelOrSettingChange("speed", e.target.value)}
-                        className="rounded border border-border bg-background px-2 py-1 text-[11px]"
+                        className="rounded border border-border bg-background px-2 py-1 text-xs"
                       >
                         <option value="standard">Speed: standard</option>
                         <option value="fast">Speed: fast</option>
@@ -1925,7 +1951,7 @@ export function CustomHopliteView({
                               setComposerText((prev) => `/${e.target.value} ${prev}`);
                             }
                           }}
-                          className="rounded border border-border bg-background px-2 py-1 text-[11px]"
+                          className="rounded border border-border bg-background px-2 py-1 text-xs"
                         >
                           <option value="">/skills ({skills.length})</option>
                           {skills.map((sk) => (
@@ -1964,7 +1990,7 @@ export function CustomHopliteView({
                             type="button"
                             disabled={sending || !composerText.trim()}
                             onClick={() => void handleSendMessage("steer")}
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/25 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/25 disabled:opacity-40"
                           >
                             <ZapIcon className="size-3" /> Steer
                           </button>
@@ -1972,7 +1998,7 @@ export function CustomHopliteView({
                             type="button"
                             disabled={sending || !composerText.trim()}
                             onClick={() => void handleSendMessage("queue")}
-                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-accent disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-40"
                           >
                             Queue
                           </button>
@@ -1982,7 +2008,7 @@ export function CustomHopliteView({
                         type="button"
                         disabled={sending || (!composerText.trim() && pendingFiles.length === 0)}
                         onClick={() => void handleSendMessage()}
-                        className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                       >
                         {sending ? (
                           <Loader2Icon className="size-3.5 animate-spin" />
@@ -2000,8 +2026,8 @@ export function CustomHopliteView({
 
           {/* Right Collapsible Inspector Drawer (6 Sub-Tabs) */}
           {inspectorOpen && selectedThreadId && (
-            <div className="flex w-96 shrink-0 flex-col border-l border-border/70 bg-muted/10">
-              <div className="flex items-center gap-0.5 overflow-x-auto border-b border-border/70 p-1.5 text-[11px]">
+            <div className="flex w-96 shrink-0 flex-col border-l border-border bg-muted/10">
+              <div className="flex items-center gap-0.5 overflow-x-auto border-b border-border p-1.5 text-xs">
                 {(
                   [
                     ["diff", "Diff", FileDiffIcon],
@@ -2037,7 +2063,7 @@ export function CustomHopliteView({
                       <button
                         type="button"
                         onClick={() => void loadInspectorData(selectedThreadId, "diff")}
-                        className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-accent"
+                        className="rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
                       >
                         Refresh
                       </button>
@@ -2045,20 +2071,20 @@ export function CustomHopliteView({
                     {!diffData ? (
                       <div className="text-muted-foreground">No diff available yet.</div>
                     ) : diffData.unavailableReason ? (
-                      <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-muted-foreground">
+                      <div className="rounded-lg border border-border bg-background/60 p-3 text-muted-foreground">
                         {diffData.unavailableReason}
                       </div>
                     ) : diffData.files.length === 0 && !diffData.rawPatch ? (
-                      <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-muted-foreground">
+                      <div className="rounded-lg border border-border bg-background/60 p-3 text-muted-foreground">
                         Working tree is clean ({diffData.effectiveMode ?? diffData.mode ?? "uncommitted"} · 0 files changed).
                       </div>
                     ) : diffData.rawPatch ? (
-                      <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border/70 bg-background/80 p-2.5 font-mono text-[11px]">
+                      <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-background/80 p-2.5 font-mono text-xs">
                         {diffData.rawPatch}
                       </pre>
                     ) : (
                       <div className="space-y-2">
-                        <div className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                        <div className="flex items-center justify-between rounded border border-border bg-background/60 px-2.5 py-1 text-xs text-muted-foreground">
                           <span className="capitalize">
                             {diffData.effectiveMode ?? diffData.mode ?? "uncommitted"} ·{" "}
                             {diffData.stats?.files ?? diffData.files.length} file(s)
@@ -2076,13 +2102,13 @@ export function CustomHopliteView({
                           <details
                             key={file.path}
                             open={diffData.files.length <= 5}
-                            className="rounded-lg border border-border/70 bg-background/70"
+                            className="rounded-lg border border-border bg-background/70"
                           >
-                            <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 font-mono text-[11px] hover:bg-accent/40">
+                            <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 font-mono text-xs hover:bg-accent/40">
                               <span className="truncate font-medium">{file.path}</span>
-                              <span className="shrink-0 text-[10.5px]">
+                              <span className="shrink-0 text-2xs">
                                 {file.state && (
-                                  <span className="mr-1.5 rounded border border-border px-1 text-[9.5px] uppercase text-muted-foreground">
+                                  <span className="mr-1.5 rounded border border-border px-1 text-3xs uppercase text-muted-foreground">
                                     {file.state}
                                   </span>
                                 )}
@@ -2095,7 +2121,7 @@ export function CustomHopliteView({
                               </span>
                             </summary>
                             {file.patch ? (
-                              <pre className="max-h-80 overflow-auto border-t border-border/60 p-2 font-mono text-[10.5px] leading-relaxed">
+                              <pre className="max-h-80 overflow-auto border-t border-border p-2 font-mono text-2xs leading-relaxed">
                                 {file.patch.split("\n").map((line, i) => (
                                   <div
                                     key={i}
@@ -2114,7 +2140,7 @@ export function CustomHopliteView({
                                 ))}
                               </pre>
                             ) : file.truncated ? (
-                              <div className="border-t border-border/60 p-2 text-[11px] text-muted-foreground">
+                              <div className="border-t border-border p-2 text-xs text-muted-foreground">
                                 Patch truncated ({file.truncatedReason ?? "file too large"}).
                               </div>
                             ) : null}
@@ -2128,7 +2154,7 @@ export function CustomHopliteView({
                 {inspectorTab === "pr" && (
                   <div className="space-y-3 p-3 text-xs">
                     {!prStatus ? (
-                      <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-3">
+                      <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
                         <div className="font-semibold">No Pull Request yet</div>
                         <div className="flex gap-2">
                           <button
@@ -2157,13 +2183,13 @@ export function CustomHopliteView({
                       </div>
                     ) : (
                       <>
-                        <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-3">
+                        <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <div className="font-semibold">
                                 #{prStatus.number} {prStatus.title}
                               </div>
-                              <div className="font-mono text-[10.5px] text-muted-foreground">
+                              <div className="font-mono text-2xs text-muted-foreground">
                                 {prStatus.repoFullName} · {prStatus.headRef} → {prStatus.baseRef}
                               </div>
                             </div>
@@ -2179,7 +2205,7 @@ export function CustomHopliteView({
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-2xs">
                             <span className="rounded border border-border px-1.5 py-0.5">
                               {prStatus.draft ? "Draft" : prStatus.state ?? "Open"}
                             </span>
@@ -2199,7 +2225,7 @@ export function CustomHopliteView({
                                     loadInspectorData(selectedThreadId, "pr"),
                                   )
                                 }
-                                className="rounded border border-border px-2 py-1 text-[11px] hover:bg-accent"
+                                className="rounded border border-border px-2 py-1 text-xs hover:bg-accent"
                               >
                                 Mark Ready
                               </button>
@@ -2215,7 +2241,7 @@ export function CustomHopliteView({
                                     pullRequestId: prStatus.id,
                                   }).then(() => loadInspectorData(selectedThreadId, "pr"))
                                 }
-                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
+                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
                               >
                                 <GitMergeIcon className="size-3" /> Merge PR
                               </button>
@@ -2224,10 +2250,10 @@ export function CustomHopliteView({
                         </div>
 
                         {/* PR Auto-Fix & Auto-Merge Loop */}
-                        <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-3">
+                        <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
                           <div className="flex items-center justify-between font-semibold">
                             <span>PR Auto-Fix Review Loop</span>
-                            <span className="font-mono text-[10px] text-muted-foreground">
+                            <span className="font-mono text-2xs text-muted-foreground">
                               {reviewLoop?.status ?? "disabled"}
                             </span>
                           </div>
@@ -2240,7 +2266,7 @@ export function CustomHopliteView({
                                 }).then(setReviewLoop)
                               }
                               className={cn(
-                                "rounded border px-2 py-1 text-[11px]",
+                                "rounded border px-2 py-1 text-xs",
                                 reviewLoop?.enabled
                                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                                   : "border-border hover:bg-accent",
@@ -2256,7 +2282,7 @@ export function CustomHopliteView({
                                 }).then(setReviewLoop)
                               }
                               className={cn(
-                                "rounded border px-2 py-1 text-[11px]",
+                                "rounded border px-2 py-1 text-xs",
                                 reviewLoop?.autoMerge
                                   ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
                                   : "border-border hover:bg-accent",
@@ -2266,7 +2292,7 @@ export function CustomHopliteView({
                             </button>
                           </div>
                           {reviewLoop?.blockedReason && (
-                            <div className="text-[11px] text-amber-300">
+                            <div className="text-xs text-amber-300">
                               Blocked: {reviewLoop.blockedReason}
                             </div>
                           )}
@@ -2279,10 +2305,10 @@ export function CustomHopliteView({
                             {prStatus.checkRuns.map((cr, i) => (
                               <div
                                 key={`${cr.name}-${i}`}
-                                className="flex items-center justify-between rounded border border-border/60 bg-background/50 px-2 py-1"
+                                className="flex items-center justify-between rounded border border-border bg-background/50 px-2 py-1"
                               >
                                 <span className="truncate">{cr.name}</span>
-                                <span className="font-mono text-[10px] text-muted-foreground">
+                                <span className="font-mono text-2xs text-muted-foreground">
                                   {cr.conclusion ?? cr.status}
                                 </span>
                               </div>
@@ -2299,9 +2325,9 @@ export function CustomHopliteView({
                             {prComments.map((c) => (
                               <div
                                 key={c.id}
-                                className="space-y-1 rounded border border-border/60 bg-background/60 p-2"
+                                className="space-y-1 rounded border border-border bg-background/60 p-2"
                               >
-                                <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+                                <div className="flex items-center justify-between text-2xs text-muted-foreground">
                                   <span>
                                     {typeof c.author === "string"
                                       ? c.author
@@ -2321,7 +2347,7 @@ export function CustomHopliteView({
                                     Send to composer
                                   </button>
                                 </div>
-                                <div className="whitespace-pre-wrap text-[11px]">{c.body}</div>
+                                <div className="whitespace-pre-wrap text-xs">{c.body}</div>
                               </div>
                             ))}
                           </div>
@@ -2343,7 +2369,7 @@ export function CustomHopliteView({
                               setPreviewState,
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground"
+                          className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground"
                         >
                           <PlayIcon className="size-3" /> Start Preview
                         </button>
@@ -2357,7 +2383,7 @@ export function CustomHopliteView({
                       </div>
                     </div>
 
-                    <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-3">
+                    <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">Status</span>
                         <span className="font-mono font-medium">
@@ -2365,14 +2391,14 @@ export function CustomHopliteView({
                         </span>
                       </div>
                       {previewState?.reason && (
-                        <div className="text-[11px] text-amber-300">{previewState.reason}</div>
+                        <div className="text-xs text-amber-300">{previewState.reason}</div>
                       )}
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         <a
                           href={previewState?.webUrl || hopliteThreadWebUrl(selectedThreadId, "preview")}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-[11px] hover:bg-accent"
+                          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs hover:bg-accent"
                         >
                           Open in Hoplite Web <ExternalLinkIcon className="size-3" />
                         </a>
@@ -2381,7 +2407,7 @@ export function CustomHopliteView({
                             href={previewState.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-300 hover:bg-sky-500/20"
+                            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs text-sky-300 hover:bg-sky-500/20"
                           >
                             Open Signed URL (1h) <ExternalLinkIcon className="size-3" />
                           </a>
@@ -2395,7 +2421,7 @@ export function CustomHopliteView({
                         {previewState.ports.map((port) => (
                           <div
                             key={port.port}
-                            className="flex items-center justify-between rounded border border-border/60 bg-background/60 px-2.5 py-1.5"
+                            className="flex items-center justify-between rounded border border-border bg-background/60 px-2.5 py-1.5"
                           >
                             <div>
                               <span className="font-mono font-semibold">:{port.port}</span>{" "}
@@ -2428,13 +2454,13 @@ export function CustomHopliteView({
                           return (
                             <div
                               key={cid}
-                              className="flex items-center justify-between gap-2 rounded border border-border/60 bg-background/60 p-2"
+                              className="flex items-center justify-between gap-2 rounded border border-border bg-background/60 p-2"
                             >
                               <div className="min-w-0">
                                 <div className="truncate font-medium">
                                   {cp.preview || cp.summary || cid}
                                 </div>
-                                <div className="text-[10px] text-muted-foreground">
+                                <div className="text-2xs text-muted-foreground">
                                   {formatHopliteRelativeTime(cp.createdAt)}
                                 </div>
                               </div>
@@ -2446,7 +2472,7 @@ export function CustomHopliteView({
                                     () => loadThreadDetail(selectedThreadId),
                                   );
                                 }}
-                                className="shrink-0 rounded border border-amber-500/40 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-amber-500/15"
+                                className="shrink-0 rounded border border-amber-500/40 px-2 py-0.5 text-xs text-amber-300 hover:bg-amber-500/15"
                               >
                                 Restore
                               </button>
@@ -2456,9 +2482,9 @@ export function CustomHopliteView({
                       </div>
                     )}
 
-                    <div className="space-y-2 border-t border-border/60 pt-3">
+                    <div className="space-y-2 border-t border-border pt-3">
                       <div className="font-semibold">Workspace Recovery</div>
-                      <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-border/60 bg-background/60 p-2 font-mono text-[10.5px]">
+                      <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded border border-border bg-background/60 p-2 font-mono text-2xs">
                         {recoveryState ? JSON.stringify(recoveryState, null, 2) : "Workspace healthy"}
                       </pre>
                       <button
@@ -2469,7 +2495,7 @@ export function CustomHopliteView({
                             action: "recover",
                           }).then(() => loadInspectorData(selectedThreadId, "checkpoints"));
                         }}
-                        className="rounded border border-border px-2.5 py-1 text-[11px] hover:bg-accent"
+                        className="rounded border border-border px-2.5 py-1 text-xs hover:bg-accent"
                       >
                         Trigger Recovery
                       </button>
@@ -2489,10 +2515,10 @@ export function CustomHopliteView({
                 {inspectorTab === "usage" && (
                   <div className="space-y-3 p-3 text-xs">
                     <div className="font-semibold">Thread Context &amp; Spend</div>
-                    <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-3">
+                    <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
                       {threadUsage?.used !== undefined && threadUsage?.size ? (
                         <div>
-                          <div className="mb-1 flex justify-between text-[11px]">
+                          <div className="mb-1 flex justify-between text-xs">
                             <span>Context window</span>
                             <span className="font-mono">
                               {Math.round((100 * threadUsage.used) / threadUsage.size)}%
@@ -2509,9 +2535,9 @@ export function CustomHopliteView({
                         </div>
                       ) : null}
 
-                      <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+                      <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-xs">
                         <div>
-                          <div className="text-[10px] text-muted-foreground">Total</div>
+                          <div className="text-2xs text-muted-foreground">Total</div>
                           <div>
                             {threadUsage?.costBreakdown?.totalUsd !== undefined
                               ? `$${threadUsage.costBreakdown.totalUsd.toFixed(4)}`
@@ -2519,7 +2545,7 @@ export function CustomHopliteView({
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] text-muted-foreground">LLM / VM</div>
+                          <div className="text-2xs text-muted-foreground">LLM / VM</div>
                           <div>
                             {threadUsage?.costBreakdown?.llmUsd !== undefined
                               ? `$${threadUsage.costBreakdown.llmUsd.toFixed(3)} / $${(threadUsage.costBreakdown.vmUsd ?? 0).toFixed(3)}`
@@ -2531,14 +2557,14 @@ export function CustomHopliteView({
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/60 p-3">
+                    <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-3">
                       <div className="font-medium">Thread Spend Limit (USD)</div>
                       <div className="flex gap-1.5">
                         <input
                           value={spendLimitDraft}
                           onChange={(e) => setSpendLimitDraft(e.target.value)}
                           placeholder="e.g. 5.00 (blank = unlimited)"
-                          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px]"
+                          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-xs"
                         />
                         <button
                           type="button"
@@ -2549,7 +2575,7 @@ export function CustomHopliteView({
                                 Number.isFinite(n) && n > 0 ? Math.round(n * 1_000_000) : null,
                             }).then(() => loadThreadDetail(selectedThreadId));
                           }}
-                          className="rounded bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
+                          className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
                         >
                           Save
                         </button>
@@ -2695,12 +2721,12 @@ export function CustomHopliteView({
               </button>
             </div>
 
-            <div className="space-y-1 rounded-lg border border-border/70 bg-muted/20 p-2.5">
+            <div className="space-y-1 rounded-lg border border-border bg-muted/20 p-2.5">
               <div className="flex items-center justify-between font-medium">
                 <span>Local Hoplite CLI (`hoplite login`)</span>
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 text-[11px]",
+                    "inline-flex items-center gap-1 text-xs",
                     cliAuth?.configured
                       ? "text-emerald-700 dark:text-emerald-400"
                       : "text-amber-700 dark:text-amber-300",
@@ -2715,16 +2741,16 @@ export function CustomHopliteView({
                   )}
                 </span>
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 CLI installed: {cliAuth?.cliInstalled ? "yes" : "no"} · Terminal/Exec eligible:{" "}
                 {cliAuth?.terminalEligible ? "yes" : "no"}
               </div>
               {cliAuth?.credentialFormatError && (
-                <div className="text-[11px] text-rose-400">{cliAuth.credentialFormatError}</div>
+                <div className="text-xs text-rose-400">{cliAuth.credentialFormatError}</div>
               )}
               {cliAuth && cliAuth.workspaces.length > 1 && (
                 <div className="pt-1">
-                  <label className="block text-[10.5px] text-muted-foreground">Workspace</label>
+                  <label className="block text-2xs text-muted-foreground">Workspace</label>
                   <select
                     value={cliAuth.selectedOrgId ?? ""}
                     onChange={(e) =>
