@@ -6,6 +6,7 @@ Load this UI with **View → Use Custom Frontend…**. This guide describes the 
 
 - **Frontend-only guarantee**: No fork changes to `apps/desktop`, `apps/server`, `apps/mobile`, `apps/mobile-nitro`, or `packages/*`. Overlay code is `apps/web/src/custom/` plus a thin mount in `apps/web/src/components/AppSidebarLayout.tsx`. Release automation is `.github/workflows/custom-frontend.yml`. Overlay docs are this file, [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md), the README callout, the `AGENTS.md` fork note, and screenshots in [`docs/custom-frontend/`](./docs/custom-frontend/).
 - **Nightly checks**: GitHub Actions checks for a new upstream `v*-nightly.*` tag every six hours. It skips scheduled builds when the branch already includes the tag. After a successful rebase, typecheck and build, it publishes to [`custom-frontend-latest`](https://github.com/thelaggingway/t3code/releases/tag/custom-frontend-latest). Documentation-only pushes do not trigger a release.
+- **Summit design credit**: The Summit visual system and 5-layout architecture (`Ridge`, `Vista`, `Traverse`, `Drift`, `Horizon`) are based on the design methodology and interactive prototype shared by [Fayeque Peerzade (`@fayequepeerzade`)](https://x.com/fayequepeerzade), wired end-to-end across this custom frontend overlay on desktop and mobile.
 - **Rollback**: **View → Restore Bundled Frontend** unloads the overlay. **Stock** restores the native sidebar and chat while the custom build stays loaded. The installer below keeps the previous build in `~/.local/share/t3code-custom-frontend.prev`.
 
 See [`CUSTOM_FRONTEND_CHANGELOG.md`](./CUSTOM_FRONTEND_CHANGELOG.md) for the dated UI history.
@@ -38,6 +39,14 @@ Home starts a thread, shows what is blocked on you, and lists what is ready to r
 ![Home in the light theme](./docs/custom-frontend/home-light.png)
 
 ![New thread in the dark theme](./docs/custom-frontend/new-thread-dark.png)
+
+### 5 Summit Layouts & Top-Right Views Directory
+
+Switch between **Ridge**, **Vista**, **Traverse**, **Drift** and **Horizon** — or mix any sidebar with any Home layout — from the top-right **Layout** menu alongside the searchable **Views** directory.
+
+![Top-right Summit Layout switcher with Vista active](./docs/custom-frontend/layout-switcher.png)
+
+![Top-right searchable Views directory](./docs/custom-frontend/views-directory.png)
 
 ### Fleet Canvas (`Alt+C`) & Subscriptions Island
 
