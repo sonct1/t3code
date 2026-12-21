@@ -25,8 +25,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
 import { cn } from "../lib/utils";
-import { type GhosttyColor, type GhosttyTheme } from "../terminal/ghostty/core";
-import { GhosttyTerminalSurface } from "../terminal/ghostty/surface";
+import { type GhosttyColor, type GhosttyTheme } from "@t3tools/terminal-ghostty/core";
+import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
+import { webGhosttyHost } from "../terminal/ghostty/host";
 import {
   HopliteAcpSessionClient,
   HopliteApiError,
@@ -180,6 +181,7 @@ export function HopliteSandboxTerminal({
     };
 
     void GhosttyTerminalSurface.create(el, {
+      host: webGhosttyHost,
       theme: HOPLITE_TERMINAL_THEME,
       font: { size: 12 },
       onData: (data) => sendFrame(encodeTtydInput(data)),

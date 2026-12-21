@@ -41,10 +41,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
-import {
-  percentOf,
-  summarizeHostStorage,
-} from "../components/chat/ThreadDetailsMachineLoad.logic";
+import { percentOf, summarizeHostStorage } from "@t3tools/client-runtime/host-storage";
 import { PROVIDER_PRESENTATION } from "../components/usage/usageProviders";
 import { formatBytes } from "../lib/formatBytes";
 import { cn } from "../lib/utils";

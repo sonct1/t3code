@@ -41,8 +41,9 @@ import { useDeviceState } from "../state/device";
 import { useThreadProjection } from "../state/entities";
 import { terminalEnvironment } from "../state/terminal";
 import { vcsEnvironment } from "../state/vcs";
-import { type GhosttyColor, type GhosttyTheme } from "../terminal/ghostty/core";
-import { GhosttyTerminalSurface } from "../terminal/ghostty/surface";
+import { type GhosttyColor, type GhosttyTheme } from "@t3tools/terminal-ghostty/core";
+import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
+import { webGhosttyHost } from "../terminal/ghostty/host";
 import type {
   CanvasNoteTask,
   CanvasPinnedPanel,
@@ -208,6 +209,7 @@ export function CanvasTerminalPanel(props: {
     let created: GhosttyTerminalSurface | null = null;
 
     void GhosttyTerminalSurface.create(el, {
+      host: webGhosttyHost,
       theme: SHELL_THEMES[shellTheme],
       font: { size: 12 },
       onData: (data) => enqueueWrite(data),
