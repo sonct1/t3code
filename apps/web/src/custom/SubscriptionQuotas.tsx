@@ -228,7 +228,8 @@ export function useSubscriptionQuotas(options?: {
             stale,
           });
 
-          if (!stale) {
+          const isSecondaryModelQuota = /claude\s+and\s+gpt/i.test(winLabel);
+          if (!stale && !isSecondaryModelQuota) {
             accSeverity = maxQuotaSeverity(accSeverity, severity);
             if (rem < accTightest) {
               accTightest = rem;

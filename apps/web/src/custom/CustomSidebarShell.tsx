@@ -920,7 +920,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
       filteredKeySet.has(c.key),
     );
     const hasChildren = showChildren && children.length > 0;
-    const isCollapsed = Boolean(collapsedParents[t.key]);
+    const isCollapsed = collapsedParents[t.key] ?? true;
     const isSelected = t.isDemo
       ? selectedDemoThreadKey === t.key
       : t.key === routeThreadKey;
@@ -1092,8 +1092,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 toggleParentCollapsed(t.key);
               }}
               className={cn(
-                "summit-num flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
-                compact ? "mt-0.25" : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
+                "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
+                compact ? "relative mt-0.25" : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
               )}
               title={isCollapsed ? "Expand child threads" : "Collapse child threads"}
             >
@@ -1107,7 +1107,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           {/* Quick actions float over the timestamp, so a row at rest gives its title the full width. */}
           <div
             className={cn(
-              "absolute top-1 right-1 z-2 flex items-center rounded-lg border border-border bg-popover p-0.5 shadow-sm transition-opacity pointer-coarse:hidden",
+              "absolute top-1 z-2 flex items-center rounded-lg border border-border bg-popover p-0.5 shadow-sm transition-opacity pointer-coarse:hidden",
+              hasChildren ? "right-11" : "right-1",
               isMenuOpen
                 ? "opacity-100"
                 : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
@@ -1359,7 +1360,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             Custom View
           </button>
         </div>
-        <div className="min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <ThreadSidebar routeReveal={routeReveal} />
         </div>
       </div>

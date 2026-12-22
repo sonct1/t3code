@@ -1099,7 +1099,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         set((state) => ({
           collapsedParents: {
             ...state.collapsedParents,
-            [parentKey]: !state.collapsedParents[parentKey],
+            [parentKey]: !(state.collapsedParents[parentKey] ?? true),
           },
         })),
 
