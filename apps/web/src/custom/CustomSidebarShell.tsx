@@ -80,6 +80,7 @@ import { SidebarMenu } from "../components/ui/sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
 import { cn } from "../lib/utils";
 import { BulkActionConfirmModal } from "./BulkActionConfirmModal";
+import { SummitTooltip } from "./SummitTooltip";
 import { useCustomViewSignals } from "./customViews";
 import { extractCouncilThreadKeys, formatCouncilPhaseLabel } from "./councilEngine";
 import { extractSwarmOrchestratorKeys, formatSwarmPhaseLabel } from "./swarmEngine";
@@ -1103,26 +1104,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           </button>
 
           {hasChildren ? (
-            <button
-              type="button"
-              aria-expanded={!isCollapsed}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleParentCollapsed(t.key);
-              }}
-              className={cn(
-                "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
-                compact || !(state || place || threadLabelItems.length > 0)
-                  ? "relative mt-0.25"
-                  : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
-              )}
-              title={isCollapsed ? "Expand child threads" : "Collapse child threads"}
-            >
-              <ChevronRightIcon
-                className={cn("size-3 transition-transform", !isCollapsed && "rotate-90")}
-              />
-              {children.length}
-            </button>
+            <SummitTooltip content={isCollapsed ? "Expand child threads" : "Collapse child threads"}>
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleParentCollapsed(t.key);
+                }}
+                className={cn(
+                  "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
+                  compact || !(state || place || threadLabelItems.length > 0)
+                    ? "relative mt-0.25"
+                    : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
+                )}
+              >
+                <ChevronRightIcon
+                  className={cn("size-3 transition-transform", !isCollapsed && "rotate-90")}
+                />
+                {children.length}
+              </button>
+            </SummitTooltip>
           ) : null}
 
           {/* Quick actions float over the timestamp, so a row at rest gives its title the full width. */}
@@ -1135,67 +1137,71 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
             )}
           >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openThread(t, { asTab: true });
-              }}
-              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
-              title="Open in Tab (or Ctrl+Click / Middle-click)"
-            >
-              <PanelTopIcon className="size-3" />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!t.isDemo) {
-                  setPendingNewChildParentKey(t.key);
-                  startNativeNewThread();
-                } else {
-                  setNewThreadEnvId(t.environmentId);
-                  setNewThreadModal({
-                    open: true,
-                    parentKey: t.key,
-                    groupId: currentGroupId,
-                  });
-                }
-              }}
-              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
-              title="New nested child thread"
-            >
-              <PlusIcon className="size-3" />
-            </button>
-            {t.status !== "archived" ? (
+            <SummitTooltip content="Open in Tab (or Ctrl+Click / Middle-click)">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openThread(t, { asTab: true });
+                }}
+                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+              >
+                <PanelTopIcon className="size-3" />
+              </button>
+            </SummitTooltip>
+            <SummitTooltip content="New nested child thread">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!t.isDemo) {
-                    const ref = scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId);
-                    void archiveThread(ref);
+                    setPendingNewChildParentKey(t.key);
+                    startNativeNewThread();
+                  } else {
+                    setNewThreadEnvId(t.environmentId);
+                    setNewThreadModal({
+                      open: true,
+                      parentKey: t.key,
+                      groupId: currentGroupId,
+                    });
                   }
-                  setStatusNotice(`Archived "${t.title}"`);
-                  setTimeout(() => setStatusNotice(null), 2200);
                 }}
-                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-amber-500"
-                title="Archive thread"
+                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
               >
-                <ArchiveIcon className="size-3" />
+                <PlusIcon className="size-3" />
               </button>
+            </SummitTooltip>
+            {t.status !== "archived" ? (
+              <SummitTooltip content="Archive thread">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!t.isDemo) {
+                      const ref = scopeThreadRef(t.environmentId as EnvironmentId, t.id as ThreadId);
+                      void archiveThread(ref);
+                    }
+                    setStatusNotice(`Archived "${t.title}"`);
+                    setTimeout(() => setStatusNotice(null), 2200);
+                  }}
+                  className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-amber-500"
+                >
+                  <ArchiveIcon className="size-3" />
+                </button>
+              </SummitTooltip>
             ) : null}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuThreadKey(isMenuOpen ? null : t.key);
-              }}
-              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
-              title="Organize thread (group, label, nest, pin)"
-            >
-              <MoreHorizontalIcon className="size-3.5" />
-            </button>
+            <SummitTooltip content="Organize thread (group, label, nest, pin)">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuThreadKey(isMenuOpen ? null : t.key);
+                }}
+                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+              >
+                <MoreHorizontalIcon className="size-3.5" />
+              </button>
+            </SummitTooltip>
           </div>
           <button
             type="button"
@@ -1658,29 +1664,31 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   : "bg-primary text-primary-foreground shadow-[inset_0_1px_rgb(255_255_255/15%),0_2px_4px_rgb(22_77_203/12%)]",
               )}
             >
-              <button
-                type="button"
-                onClick={beginNewThread}
-                title="New thread"
-                className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]!"
-              >
-                <SquarePenIcon className="size-4 shrink-0" />
-                New thread
-              </button>
-              <button
-                type="button"
-                aria-label="More ways to start"
-                aria-haspopup="menu"
-                aria-expanded={newMenu.anchor !== null}
-                title="Launch a swarm or council, add a group or project"
-                onClick={(event) => newMenu.toggle(event.currentTarget)}
-                className={cn(
-                  "flex w-8.5 items-center justify-center border-l transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]! max-sm:w-11",
-                  isDrift || isHorizon ? "border-(--summit-accent)/18" : "border-white/20",
-                )}
-              >
-                <ChevronDownIcon className="size-4" />
-              </button>
+              <SummitTooltip content="New thread" side="bottom">
+                <button
+                  type="button"
+                  onClick={beginNewThread}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]!"
+                >
+                  <SquarePenIcon className="size-4 shrink-0" />
+                  New thread
+                </button>
+              </SummitTooltip>
+              <SummitTooltip content="Launch a swarm or council, add a group or project" side="bottom">
+                <button
+                  type="button"
+                  aria-label="More ways to start"
+                  aria-haspopup="menu"
+                  aria-expanded={newMenu.anchor !== null}
+                  onClick={(event) => newMenu.toggle(event.currentTarget)}
+                  className={cn(
+                    "flex w-8.5 items-center justify-center border-l transition-colors hover:bg-black/8 focus-visible:outline-offset-[-2px]! max-sm:w-11",
+                    isDrift || isHorizon ? "border-(--summit-accent)/18" : "border-white/20",
+                  )}
+                >
+                  <ChevronDownIcon className="size-4" />
+                </button>
+              </SummitTooltip>
             </div>
             {isDrift || isHorizon || compact || isMobile ? (
               <SidebarViewStrip signals={viewSignals} onNavigate={closeMobileIfOpen} />
@@ -1718,26 +1726,27 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 </button>
               ) : null}
             </label>
-            <button
-              type="button"
-              aria-label="Filters"
-              aria-expanded={filtersExpanded}
-              title="Toggle filters"
-              onClick={() => setFiltersExpanded(!filtersExpanded)}
-              className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:size-10",
-                filtersExpanded || activeFilterCount > 0
-                  ? "bg-(--summit-soft) text-(--summit-accent)"
-                  : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
-              )}
-            >
-              <SlidersHorizontalIcon className="size-4" />
-              {activeFilterCount > 0 ? (
-                <span className="summit-num absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-semibold text-primary-foreground">
-                  {activeFilterCount}
-                </span>
-              ) : null}
-            </button>
+            <SummitTooltip content="Toggle filters" side="bottom">
+              <button
+                type="button"
+                aria-label="Filters"
+                aria-expanded={filtersExpanded}
+                onClick={() => setFiltersExpanded(!filtersExpanded)}
+                className={cn(
+                  "relative flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:size-10",
+                  filtersExpanded || activeFilterCount > 0
+                    ? "bg-(--summit-soft) text-(--summit-accent)"
+                    : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
+                )}
+              >
+                <SlidersHorizontalIcon className="size-4" />
+                {activeFilterCount > 0 ? (
+                  <span className="summit-num absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-semibold text-primary-foreground">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
+              </button>
+            </SummitTooltip>
           </div>
 
           <div
@@ -1753,21 +1762,21 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 ["stock", "Stock", "Switch back to the stock T3 Code sidebar"],
               ] as const
             ).map(([mode, label, title]) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={sidebarMode === mode}
-                onClick={() => setSidebarMode(mode)}
-                title={title}
-                className={cn(
-                  "min-w-0 flex-auto rounded-md px-1 py-1 transition-colors max-sm:py-2",
-                  sidebarMode === mode
-                    ? "bg-(--summit-field) text-foreground shadow-[0_1px_3px_rgb(23_48_99/12%)] dark:bg-(--summit-soft)"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-              </button>
+              <SummitTooltip key={mode} content={title} side="bottom">
+                <button
+                  type="button"
+                  aria-pressed={sidebarMode === mode}
+                  onClick={() => setSidebarMode(mode)}
+                  className={cn(
+                    "min-w-0 flex-auto rounded-md px-1 py-1 transition-colors max-sm:py-2",
+                    sidebarMode === mode
+                      ? "bg-(--summit-field) text-foreground shadow-[0_1px_3px_rgb(23_48_99/12%)] dark:bg-(--summit-soft)"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              </SummitTooltip>
             ))}
           </div>
         </div>
@@ -2593,96 +2602,102 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       {totalCount}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => moveGroup(group.id, -1)}
-                    disabled={groupIndex === 0}
-                    className={GROUP_ACTION_CLASS}
-                    title="Move group up"
-                  >
-                    <ArrowUpIcon className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveGroup(group.id, 1)}
-                    disabled={groupIndex === sortedGroupSections.length - 1}
-                    className={GROUP_ACTION_CLASS}
-                    title="Move group down"
-                  >
-                    <ArrowDownIcon className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleGroupNoteOpen(group.id)}
-                    className={cn(
-                      groupNotes[group.id]?.trim() || openGroupNotes[group.id]
-                        ? "flex size-5 shrink-0 items-center justify-center rounded text-amber-500 hover:bg-foreground/8"
-                        : GROUP_ACTION_CLASS,
-                    )}
-                    title={`Notes, auto-routing & parent settings for ${group.name}`}
-                  >
-                    <StickyNoteIcon className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      openSpace(group.id);
-                      closeMobileIfOpen();
-                    }}
-                    className={cn(
-                      activeSurface.kind === "space" && activeSurface.groupId === group.id
-                        ? "flex size-5 shrink-0 items-center justify-center rounded text-(--summit-accent)"
-                        : GROUP_ACTION_CLASS,
-                      "pointer-coarse:flex pointer-coarse:size-8",
-                    )}
-                    title={`Open ${group.name} Space overview`}
-                  >
-                    <LayoutGridIcon className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (showDemo) {
-                        setNewThreadModal({
-                          open: true,
-                          parentKey: null,
-                          groupId: group.id,
-                        });
-                      } else {
-                        setPendingNewGroup(group.id, false);
-                        closeSurface();
+                  <SummitTooltip content="Move group up">
+                    <button
+                      type="button"
+                      onClick={() => moveGroup(group.id, -1)}
+                      disabled={groupIndex === 0}
+                      className={GROUP_ACTION_CLASS}
+                    >
+                      <ArrowUpIcon className="size-3" />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content="Move group down">
+                    <button
+                      type="button"
+                      onClick={() => moveGroup(group.id, 1)}
+                      disabled={groupIndex === sortedGroupSections.length - 1}
+                      className={GROUP_ACTION_CLASS}
+                    >
+                      <ArrowDownIcon className="size-3" />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content={`Notes, auto-routing & parent settings for ${group.name}`}>
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupNoteOpen(group.id)}
+                      className={cn(
+                        groupNotes[group.id]?.trim() || openGroupNotes[group.id]
+                          ? "flex size-5 shrink-0 items-center justify-center rounded text-amber-500 hover:bg-foreground/8"
+                          : GROUP_ACTION_CLASS,
+                      )}
+                    >
+                      <StickyNoteIcon className="size-3" />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content={`Open ${group.name} Space overview`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openSpace(group.id);
                         closeMobileIfOpen();
-                        startNativeNewThread();
-                      }
-                    }}
-                    className={cn(GROUP_ACTION_CLASS, "pointer-coarse:flex pointer-coarse:size-8")}
-                    title={`New thread in ${group.name}`}
-                  >
-                    <PlusIcon className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (
-                        totalCount > 0 &&
-                        !window.confirm(
-                          `Delete group "${group.name}"? Its ${totalCount} thread(s) will move back to Ungrouped.`,
-                        )
-                      ) {
-                        return;
-                      }
-                      deleteGroup(group.id);
-                      setStatusNotice(`Deleted group "${group.name}"`);
-                      setTimeout(() => setStatusNotice(null), 2200);
-                    }}
-                    className={cn(
-                      GROUP_ACTION_CLASS,
-                      "hover:text-destructive pointer-coarse:flex pointer-coarse:size-8",
-                    )}
-                    title={`Delete group ${group.name}`}
-                  >
-                    <Trash2Icon className="size-3" />
-                  </button>
+                      }}
+                      className={cn(
+                        activeSurface.kind === "space" && activeSurface.groupId === group.id
+                          ? "flex size-5 shrink-0 items-center justify-center rounded text-(--summit-accent)"
+                          : GROUP_ACTION_CLASS,
+                        "pointer-coarse:flex pointer-coarse:size-8",
+                      )}
+                    >
+                      <LayoutGridIcon className="size-3" />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content={`New thread in ${group.name}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (showDemo) {
+                          setNewThreadModal({
+                            open: true,
+                            parentKey: null,
+                            groupId: group.id,
+                          });
+                        } else {
+                          setPendingNewGroup(group.id, false);
+                          closeSurface();
+                          closeMobileIfOpen();
+                          startNativeNewThread();
+                        }
+                      }}
+                      className={cn(GROUP_ACTION_CLASS, "pointer-coarse:flex pointer-coarse:size-8")}
+                    >
+                      <PlusIcon className="size-3" />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content={`Delete group ${group.name}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          totalCount > 0 &&
+                          !window.confirm(
+                            `Delete group "${group.name}"? Its ${totalCount} thread(s) will move back to Ungrouped.`,
+                          )
+                        ) {
+                          return;
+                        }
+                        deleteGroup(group.id);
+                        setStatusNotice(`Deleted group "${group.name}"`);
+                        setTimeout(() => setStatusNotice(null), 2200);
+                      }}
+                      className={cn(
+                        GROUP_ACTION_CLASS,
+                        "hover:text-destructive pointer-coarse:flex pointer-coarse:size-8",
+                      )}
+                    >
+                      <Trash2Icon className="size-3" />
+                    </button>
+                  </SummitTooltip>
                 </div>
 
                 {openGroupNotes[group.id] ? (
@@ -2994,18 +3009,19 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <section className="space-y-1">
             <div className="flex h-7 items-center justify-between pr-1 pl-2">
               <h2 className="text-xs font-medium text-muted-foreground">Projects</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMobileIfOpen();
-                  openCommandPalette({ open: "add-project" });
-                }}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
-                title="Add a project or repository"
-              >
-                <PlusIcon className="size-3" />
-                Project
-              </button>
+              <SummitTooltip content="Add a project or repository" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileIfOpen();
+                    openCommandPalette({ open: "add-project" });
+                  }}
+                  className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+                >
+                  <PlusIcon className="size-3" />
+                  Project
+                </button>
+              </SummitTooltip>
             </div>
             {sortedProjectSections.map(({ proj, roots, envLabels }) => {
               const secKey = `proj:${proj.id}`;
@@ -3033,18 +3049,19 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     <span className="summit-num shrink-0 text-2xs text-muted-foreground">
                       {roots.length}
                     </span>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        startNewThreadForProject(proj.id);
-                      }}
-                      title={`New thread in ${proj.name}`}
-                      aria-label={`New thread in ${proj.name}`}
-                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-opacity hover:bg-accent hover:text-foreground group-hover/project-row:opacity-100 focus-visible:opacity-100"
-                    >
-                      <SquarePenIcon className="size-3.5" />
-                    </button>
+                    <SummitTooltip content={`New thread in ${proj.name}`} side="right">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          startNewThreadForProject(proj.id);
+                        }}
+                        aria-label={`New thread in ${proj.name}`}
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-opacity hover:bg-accent hover:text-foreground group-hover/project-row:opacity-100 focus-visible:opacity-100"
+                      >
+                        <SquarePenIcon className="size-3.5" />
+                      </button>
+                    </SummitTooltip>
                   </div>
                   {!isCollapsed ? (
                     <div className="ml-3.25 space-y-px border-l border-border pl-1">
@@ -3068,18 +3085,19 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <section className="space-y-1">
             <div className="flex h-7 items-center justify-between pr-1 pl-2">
               <h2 className="text-xs font-medium text-muted-foreground">Machines</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMobileIfOpen();
-                  openCommandPalette({ open: "add-project" });
-                }}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
-                title="Add a project to a machine"
-              >
-                <PlusIcon className="size-3" />
-                Project
-              </button>
+              <SummitTooltip content="Add a project to a machine" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileIfOpen();
+                    openCommandPalette({ open: "add-project" });
+                  }}
+                  className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+                >
+                  <PlusIcon className="size-3" />
+                  Project
+                </button>
+              </SummitTooltip>
             </div>
             {sortedEnvSections.map(({ env, roots }) => {
               const secKey = `env:${env.id}`;

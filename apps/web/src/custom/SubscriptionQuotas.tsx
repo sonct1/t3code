@@ -32,6 +32,7 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { useClientSettings } from "../hooks/useSettings";
 import { useMessages } from "gt-react";
 import { cn } from "../lib/utils";
+import { SummitTooltip } from "./SummitTooltip";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { serverEnvironment } from "../state/server";
@@ -602,34 +603,21 @@ export function BottomBarSubscriptionQuotas() {
           const displayPct = Math.round(usageLimitDisplayPercent(p.tightestRemaining, showUsed));
           const fillPct = Math.max(0, Math.min(100, displayPct));
           return (
-            <button
+            <SummitTooltip
               key={p.id}
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-medium transition-colors",
-                open ? "border-primary/60 bg-primary/15 text-foreground" : severityPillClasses(p.severity),
-              )}
-              title={`${p.label}: ${displayPct}% ${showUsed ? "used" : "left"}${p.tightestResetLabel ? ` · ${p.tightestResetLabel}` : ""} — click for subscription limits`}
+              content={`${p.label}: ${displayPct}% ${showUsed ? "used" : "left"}${p.tightestResetLabel ? ` · ${p.tightestResetLabel}` : ""} — click for subscription limits`}
             >
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{
-                  backgroundColor:
-                    p.severity === "locked"
-                      ? "#f43f5e"
-                      : p.severity === "low" || p.severity === "overPace"
-                        ? "#f59e0b"
-                        : p.color,
-                }}
-              />
-              <span className="max-w-14 truncate">{p.shortLabel}</span>
-              <span className="font-mono tabular-nums">{displayPct}%</span>
-              <span className="hidden h-1 w-5 overflow-hidden rounded-full bg-secondary lg:inline-block">
+              <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-medium transition-colors",
+                  open ? "border-primary/60 bg-primary/15 text-foreground" : severityPillClasses(p.severity),
+                )}
+              >
                 <span
-                  className="block h-full rounded-full"
+                  className="size-1.5 shrink-0 rounded-full"
                   style={{
-                    width: `${fillPct}%`,
                     backgroundColor:
                       p.severity === "locked"
                         ? "#f43f5e"
@@ -638,19 +626,36 @@ export function BottomBarSubscriptionQuotas() {
                           : p.color,
                   }}
                 />
-              </span>
-            </button>
+                <span className="max-w-14 truncate">{p.shortLabel}</span>
+                <span className="font-mono tabular-nums">{displayPct}%</span>
+                <span className="hidden h-1 w-5 overflow-hidden rounded-full bg-secondary lg:inline-block">
+                  <span
+                    className="block h-full rounded-full"
+                    style={{
+                      width: `${fillPct}%`,
+                      backgroundColor:
+                        p.severity === "locked"
+                          ? "#f43f5e"
+                          : p.severity === "low" || p.severity === "overPace"
+                            ? "#f59e0b"
+                            : p.color,
+                    }}
+                  />
+                </span>
+              </button>
+            </SummitTooltip>
           );
         })}
         {overflowCount > 0 ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="rounded-full border border-border bg-background/50 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Show all subscription limits"
-          >
-            +{overflowCount}
-          </button>
+          <SummitTooltip content="Show all subscription limits">
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="rounded-full border border-border bg-background/50 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              +{overflowCount}
+            </button>
+          </SummitTooltip>
         ) : null}
       </div>
 
@@ -667,23 +672,25 @@ export function BottomBarSubscriptionQuotas() {
                   <span>Subscription Quotas</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => void refreshNow()}
-                    disabled={refreshing}
-                    className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-                    title="Refresh subscription quotas"
-                  >
-                    <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                    title="Close"
-                  >
-                    <XIcon className="size-3.5" />
-                  </button>
+                  <SummitTooltip content="Refresh subscription quotas">
+                    <button
+                      type="button"
+                      onClick={() => void refreshNow()}
+                      disabled={refreshing}
+                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                    >
+                      <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
+                    </button>
+                  </SummitTooltip>
+                  <SummitTooltip content="Close">
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      <XIcon className="size-3.5" />
+                    </button>
+                  </SummitTooltip>
                 </div>
               </div>
               <CompactSubscriptionQuotas providers={providers} showUsed={showUsed} />
@@ -734,25 +741,27 @@ export function CanvasQuotasTileCard({
           <span className="truncate">Subscription Quotas</span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => void refreshNow()}
-            disabled={refreshing}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-            title="Refresh subscription quotas"
-          >
-            <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
-          </button>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onUnpin}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Unpin from canvas"
-          >
-            <PinOffIcon className="size-3" />
-          </button>
+          <SummitTooltip content="Refresh subscription quotas">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => void refreshNow()}
+              disabled={refreshing}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+            >
+              <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
+            </button>
+          </SummitTooltip>
+          <SummitTooltip content="Unpin from canvas">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onUnpin}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <PinOffIcon className="size-3" />
+            </button>
+          </SummitTooltip>
         </div>
       </div>
 

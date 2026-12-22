@@ -12,6 +12,7 @@ import { ProjectFavicon } from "../components/ProjectFavicon";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import type { SidebarRepository } from "./SidebarPanels";
 import { cn } from "../lib/utils";
+import { SummitTooltip } from "./SummitTooltip";
 import {
   CUSTOM_VIEWS,
   type CustomViewDefinition,
@@ -52,34 +53,34 @@ export function SidebarViewList({ signals, onNavigate }: SidebarViewsProps) {
       {CUSTOM_VIEWS.filter(isShown).map((view) => {
         const active = view.kind === activeKind;
         return (
-          <button
-            key={view.kind}
-            type="button"
-            aria-current={active ? "page" : undefined}
-            onClick={() => {
-              toggleCustomView(view.kind);
-              onNavigate();
-            }}
-            title={`${view.description} (${view.shortcut})`}
-            className={cn(
-              "group/view flex h-7.5 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[0.8125rem] font-medium transition-colors",
-              active
-                ? "bg-(--summit-soft) text-(--summit-accent)"
-                : "text-foreground/85 hover:bg-sidebar-row-hover hover:text-foreground",
-            )}
-          >
-            <view.Icon
-              className={cn("size-4 shrink-0", active ? "text-(--summit-accent)" : view.iconClass)}
-            />
-            <span className="min-w-0 flex-1 truncate">{view.label}</span>
-            {signals[view.kind] ? (
-              <ViewSignalBadge signal={signals[view.kind]} />
-            ) : (
-              <kbd className="font-sans text-3xs text-muted-foreground opacity-0 transition-opacity group-hover/view:opacity-100">
-                {view.shortcut}
-              </kbd>
-            )}
-          </button>
+          <SummitTooltip key={view.kind} content={`${view.description} (${view.shortcut})`} side="right">
+            <button
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => {
+                toggleCustomView(view.kind);
+                onNavigate();
+              }}
+              className={cn(
+                "group/view flex h-7.5 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[0.8125rem] font-medium transition-colors",
+                active
+                  ? "bg-(--summit-soft) text-(--summit-accent)"
+                  : "text-foreground/85 hover:bg-sidebar-row-hover hover:text-foreground",
+              )}
+            >
+              <view.Icon
+                className={cn("size-4 shrink-0", active ? "text-(--summit-accent)" : view.iconClass)}
+              />
+              <span className="min-w-0 flex-1 truncate">{view.label}</span>
+              {signals[view.kind] ? (
+                <ViewSignalBadge signal={signals[view.kind]} />
+              ) : (
+                <kbd className="font-sans text-3xs text-muted-foreground opacity-0 transition-opacity group-hover/view:opacity-100">
+                  {view.shortcut}
+                </kbd>
+              )}
+            </button>
+          </SummitTooltip>
         );
       })}
       {expanded || hiddenCount > 0 ? (
@@ -107,29 +108,29 @@ export function SidebarViewStrip({ signals, onNavigate }: SidebarViewsProps) {
       {CUSTOM_VIEWS.map((view) => {
         const active = view.kind === activeKind;
         return (
-          <button
-            key={view.kind}
-            type="button"
-            aria-label={view.label}
-            aria-current={active ? "page" : undefined}
-            onClick={() => {
-              toggleCustomView(view.kind);
-              onNavigate();
-            }}
-            title={`${view.label} (${view.shortcut})`}
-            className={cn(
-              "relative flex h-8 items-center justify-center rounded-lg transition-colors max-sm:h-10",
-              active ? "bg-(--summit-soft)" : "hover:bg-sidebar-row-hover",
-            )}
-          >
-            <view.Icon
+          <SummitTooltip key={view.kind} content={`${view.label} (${view.shortcut})`} side="bottom">
+            <button
+              type="button"
+              aria-label={view.label}
+              aria-current={active ? "page" : undefined}
+              onClick={() => {
+                toggleCustomView(view.kind);
+                onNavigate();
+              }}
               className={cn(
-                "size-4 max-sm:size-4.5",
-                active ? "text-(--summit-accent)" : view.iconClass,
+                "relative flex h-8 items-center justify-center rounded-lg transition-colors max-sm:h-10",
+                active ? "bg-(--summit-soft)" : "hover:bg-sidebar-row-hover",
               )}
-            />
-            <StripSignal signal={signals[view.kind]} />
-          </button>
+            >
+              <view.Icon
+                className={cn(
+                  "size-4 max-sm:size-4.5",
+                  active ? "text-(--summit-accent)" : view.iconClass,
+                )}
+              />
+              <StripSignal signal={signals[view.kind]} />
+            </button>
+          </SummitTooltip>
         );
       })}
     </nav>
@@ -352,22 +353,23 @@ export function SidebarIconButton({
   onClick: (anchor: HTMLButtonElement) => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active || undefined}
-      onClick={(event) => onClick(event.currentTarget)}
-      className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:size-9 [&_svg]:size-3.75",
-        active
-          ? "bg-(--summit-soft) text-(--summit-accent)"
-          : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <SummitTooltip content={label} side="bottom">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active || undefined}
+        onClick={(event) => onClick(event.currentTarget)}
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:size-9 [&_svg]:size-3.75",
+          active
+            ? "bg-(--summit-soft) text-(--summit-accent)"
+            : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
+          className,
+        )}
+      >
+        {children}
+      </button>
+    </SummitTooltip>
   );
 }
 

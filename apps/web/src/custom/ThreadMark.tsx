@@ -1,6 +1,7 @@
 import type { SidebarProviderEntry } from "../components/sidebar/SidebarThreadRow";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { cn } from "../lib/utils";
+import { SummitTooltip } from "./SummitTooltip";
 import type { CustomThreadItem } from "./types";
 
 export function threadStateLabel(
@@ -45,29 +46,28 @@ export function ThreadMark({
     );
   }
   return (
-    <span
-      className="relative inline-flex shrink-0 items-center"
-      title={provider.displayName}
-    >
-      <ProviderInstanceIcon
-        driverKind={provider.driverKind}
-        displayName={provider.displayName}
-        accentColor={provider.accentColor}
-        acpRegistryAgentId={provider.acpRegistryAgentId}
-        acpRegistryIconUrl={provider.acpRegistryIconUrl}
-        showBadge={showBadge}
-        size="compact"
-        iconClassName="opacity-75"
-      />
-      {stateClass ? (
-        <span
-          className={cn(
-            "absolute -bottom-0.5 -left-0.5 size-2 rounded-full ring-2 ring-sidebar",
-            stateClass,
-            live && !thread.hasPendingApproval && "motion-safe:animate-status-pulse",
-          )}
+    <SummitTooltip content={provider.displayName} side="right">
+      <span className="relative inline-flex shrink-0 items-center">
+        <ProviderInstanceIcon
+          driverKind={provider.driverKind}
+          displayName={provider.displayName}
+          accentColor={provider.accentColor}
+          acpRegistryAgentId={provider.acpRegistryAgentId}
+          acpRegistryIconUrl={provider.acpRegistryIconUrl}
+          showBadge={showBadge}
+          size="compact"
+          iconClassName="opacity-75"
         />
-      ) : null}
-    </span>
+        {stateClass ? (
+          <span
+            className={cn(
+              "absolute -bottom-0.5 -left-0.5 size-2 rounded-full ring-2 ring-sidebar",
+              stateClass,
+              live && !thread.hasPendingApproval && "motion-safe:animate-status-pulse",
+            )}
+          />
+        ) : null}
+      </span>
+    </SummitTooltip>
   );
 }

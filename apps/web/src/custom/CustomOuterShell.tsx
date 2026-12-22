@@ -41,6 +41,7 @@ import { PromptTemplateAutocomplete } from "./PromptTemplateAutocomplete";
 import { PromptTemplatesModal } from "./PromptTemplatesModal";
 import { useAnchor } from "./SidebarViews";
 import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
+import { SummitTooltip } from "./SummitTooltip";
 import { SummitLandingRecents } from "./SummitLanding";
 import { isSummitPopoverOpen } from "./SummitPopover";
 import { clearScenery, publishScenery } from "./summitScenery";
@@ -525,39 +526,42 @@ export function CustomOuterShell() {
       {/* Floating 1-tap Return to Canvas pill when a full thread was opened from Fleet Canvas */}
       {!zenMode && activeSurface.kind === "chat" && returnToCanvasAvailable ? (
         <div className="fixed right-3 top-[calc(var(--workspace-topbar-height,52px)+env(safe-area-inset-top)+0.45rem)] z-40 inline-flex items-center overflow-hidden rounded-full border border-primary/50 bg-popover/95 text-xs font-semibold text-foreground shadow-lg backdrop-blur">
-          <button
-            type="button"
-            onClick={() => openCanvas()}
-            className="inline-flex items-center gap-1.5 py-1.5 pl-3 pr-2 hover:bg-accent active:bg-accent"
-            title="Return to Fleet Canvas"
-          >
-            <ArrowLeftIcon className="size-3.5 text-primary" />
-            <NetworkIcon className="size-3.5 text-primary" />
-            <span>Canvas</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setReturnToCanvasAvailable(false)}
-            className="inline-flex items-center justify-center border-l border-border px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            aria-label="Dismiss return to canvas"
-            title="Dismiss"
-          >
-            <XIcon className="size-3.5" />
-          </button>
+          <SummitTooltip content="Return to Fleet Canvas" side="bottom">
+            <button
+              type="button"
+              onClick={() => openCanvas()}
+              className="inline-flex items-center gap-1.5 py-1.5 pl-3 pr-2 hover:bg-accent active:bg-accent"
+            >
+              <ArrowLeftIcon className="size-3.5 text-primary" />
+              <NetworkIcon className="size-3.5 text-primary" />
+              <span>Canvas</span>
+            </button>
+          </SummitTooltip>
+          <SummitTooltip content="Dismiss" side="bottom">
+            <button
+              type="button"
+              onClick={() => setReturnToCanvasAvailable(false)}
+              className="inline-flex items-center justify-center border-l border-border px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label="Dismiss return to canvas"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </SummitTooltip>
         </div>
       ) : null}
 
       {/* Floating Exit Zen pill when Zen Mode is active */}
       {zenMode ? (
-        <button
-          type="button"
-          onClick={() => setZenMode(false)}
-          className="fixed right-3 bottom-3 z-40 inline-flex items-center gap-1.5 rounded-full border border-border bg-popover/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg backdrop-blur hover:bg-accent"
-          title="Exit Zen Mode (Alt+Z)"
-        >
-          <Minimize2Icon className="size-3" />
-          Exit Zen (Alt+Z)
-        </button>
+        <SummitTooltip content="Exit Zen Mode (Alt+Z)" side="top">
+          <button
+            type="button"
+            onClick={() => setZenMode(false)}
+            className="fixed right-3 bottom-3 z-40 inline-flex items-center gap-1.5 rounded-full border border-border bg-popover/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg backdrop-blur hover:bg-accent"
+          >
+            <Minimize2Icon className="size-3" />
+            Exit Zen (Alt+Z)
+          </button>
+        </SummitTooltip>
       ) : (
         /* Quiet Docked Bottom Status Bar (responsive & scrollable on mobile) */
         <div className="summit-shell flex h-11 shrink-0 items-center justify-between gap-2 border-t border-border bg-sidebar px-2 text-xs text-muted-foreground select-none sm:h-8 sm:px-3 sm:text-2xs">
@@ -571,39 +575,40 @@ export function CustomOuterShell() {
             className="hidden min-w-0 items-center gap-1 overflow-x-auto sm:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {routeThreadKey && !hasOpenTabs ? (
-              <button
-                type="button"
-                onClick={() => openTab(routeThreadKey)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-accent hover:text-foreground"
-                title="Keep this thread as a tab (or Ctrl+Click any thread in the sidebar)"
-              >
-                <PinIcon className="size-3" />
-                Pin tab
-              </button>
+              <SummitTooltip content="Keep this thread as a tab (or Ctrl+Click any thread in the sidebar)">
+                <button
+                  type="button"
+                  onClick={() => openTab(routeThreadKey)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <PinIcon className="size-3" />
+                  Pin tab
+                </button>
+              </SummitTooltip>
             ) : null}
             {environments.map((env) => {
               const active = filters.environmentIds.includes(env.id);
               return (
-                <button
-                  key={env.id}
-                  type="button"
-                  onClick={() => toggleArrayFilter("environmentIds", env.id)}
-                  className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors",
-                    active
-                      ? "bg-(--summit-soft) text-(--summit-accent)"
-                      : "hover:bg-accent hover:text-foreground",
-                  )}
-                  title={`${env.device} — click to filter`}
-                >
-                  <span
+                <SummitTooltip key={env.id} content={`${env.device} — click to filter`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleArrayFilter("environmentIds", env.id)}
                     className={cn(
-                      "size-1.5 rounded-full",
-                      env.connected ? "bg-emerald-500" : "bg-muted-foreground/40",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors",
+                      active
+                        ? "bg-(--summit-soft) text-(--summit-accent)"
+                        : "hover:bg-accent hover:text-foreground",
                     )}
-                  />
-                  <span className="max-w-36 truncate">{env.label}</span>
-                </button>
+                  >
+                    <span
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        env.connected ? "bg-emerald-500" : "bg-muted-foreground/40",
+                      )}
+                    />
+                    <span className="max-w-36 truncate">{env.label}</span>
+                  </button>
+                </SummitTooltip>
               );
             })}
           </div>
@@ -617,65 +622,68 @@ export function CustomOuterShell() {
             </div>
 
             {/* Working count */}
-            <button
-              type="button"
-              onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
-              className={cn(
-                "summit-num inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-medium transition-colors hover:bg-accent sm:py-0.5",
-                workingCount > 0 && "text-(--summit-live)",
-              )}
-              title="Open Fleet Canvas (Alt+C)"
-            >
-              <span
+            <SummitTooltip content="Open Fleet Canvas (Alt+C)">
+              <button
+                type="button"
+                onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
                 className={cn(
-                  "size-1.5 rounded-full",
-                  workingCount > 0 ? "bg-(--summit-live)" : "bg-muted-foreground/45",
+                  "summit-num inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-medium transition-colors hover:bg-accent sm:py-0.5",
+                  workingCount > 0 && "text-(--summit-live)",
                 )}
-              />
-              <span>{workingCount}</span>
-              <span className="hidden sm:inline">working</span>
-            </button>
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    workingCount > 0 ? "bg-(--summit-live)" : "bg-muted-foreground/45",
+                  )}
+                />
+                <span>{workingCount}</span>
+                <span className="hidden sm:inline">working</span>
+              </button>
+            </SummitTooltip>
 
             {/* Pending approval alert pill */}
             {pendingApprovalThreads.length > 0 ? (
-              <button
-                type="button"
-                onClick={jumpToNextApproval}
-                className="inline-flex shrink-0 items-center gap-1 summit-num rounded-md bg-amber-500/18 px-2 py-1 sm:py-0.5 font-semibold text-(--summit-wait) hover:bg-amber-500/28"
-                title="Jump to thread waiting for approval"
-              >
-                <AlertCircleIcon className="size-3" />
-                <span>{pendingApprovalThreads.length}</span>
-                <span className="hidden sm:inline">need you</span>
-              </button>
+              <SummitTooltip content="Jump to thread waiting for approval">
+                <button
+                  type="button"
+                  onClick={jumpToNextApproval}
+                  className="inline-flex shrink-0 items-center gap-1 summit-num rounded-md bg-amber-500/18 px-2 py-1 sm:py-0.5 font-semibold text-(--summit-wait) hover:bg-amber-500/28"
+                >
+                  <AlertCircleIcon className="size-3" />
+                  <span>{pendingApprovalThreads.length}</span>
+                  <span className="hidden sm:inline">need you</span>
+                </button>
+              </SummitTooltip>
             ) : null}
 
             <span className="hidden sm:inline-block h-3 w-px bg-border" />
 
             {/* Views directory. On phones this bar is also where the layout switcher lives. */}
-            <button
-              type="button"
-              onClick={(event) => {
-                layoutMenu.close();
-                viewsMenu.toggle(event.currentTarget);
-              }}
-              aria-haspopup="dialog"
-              aria-expanded={viewsMenu.anchor !== null}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors max-sm:h-9 max-sm:px-2.5 sm:py-1",
-                activeView || activeSurface.kind === "space" || viewsMenu.anchor
-                  ? "bg-(--summit-soft) text-(--summit-accent)"
-                  : "hover:bg-accent hover:text-foreground",
-              )}
-              title="All views and pages"
-            >
-              <TriggerIcon className="size-4 sm:size-3.5" />
-              {activeView?.shortLabel ?? (activeSurface.kind === "space" ? "Space" : "Views")}
-              <ViewSignalBadge signal={viewSignals.swarm ?? viewSignals.council} />
-              <ChevronUpIcon
-                className={cn("size-3 transition-transform", viewsMenu.anchor && "rotate-180")}
-              />
-            </button>
+            <SummitTooltip content="All views and pages">
+              <button
+                type="button"
+                onClick={(event) => {
+                  layoutMenu.close();
+                  viewsMenu.toggle(event.currentTarget);
+                }}
+                aria-haspopup="dialog"
+                aria-expanded={viewsMenu.anchor !== null}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors max-sm:h-9 max-sm:px-2.5 sm:py-1",
+                  activeView || activeSurface.kind === "space" || viewsMenu.anchor
+                    ? "bg-(--summit-soft) text-(--summit-accent)"
+                    : "hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <TriggerIcon className="size-4 sm:size-3.5" />
+                {activeView?.shortLabel ?? (activeSurface.kind === "space" ? "Space" : "Views")}
+                <ViewSignalBadge signal={viewSignals.swarm ?? viewSignals.council} />
+                <ChevronUpIcon
+                  className={cn("size-3 transition-transform", viewsMenu.anchor && "rotate-180")}
+                />
+              </button>
+            </SummitTooltip>
 
             {customMode ? (
               <button
@@ -706,33 +714,35 @@ export function CustomOuterShell() {
             ) : null}
 
             {/* Prompt Templates Toolbox button */}
-            <button
-              type="button"
-              onClick={() => openPromptTemplatesModal()}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors max-sm:h-9 max-sm:px-2.5 sm:py-1",
-                promptTemplatesModalOpen
-                  ? "bg-(--summit-soft) text-(--summit-accent)"
-                  : "hover:bg-accent hover:text-foreground",
-              )}
-              title="Prompt Templates (:: or Alt+P)"
-            >
-              <BookMarkedIcon className="size-4 sm:size-3.5" />
-              <span>Prompts</span>
-            </button>
+            <SummitTooltip content="Prompt Templates (:: or Alt+P)">
+              <button
+                type="button"
+                onClick={() => openPromptTemplatesModal()}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors max-sm:h-9 max-sm:px-2.5 sm:py-1",
+                  promptTemplatesModalOpen
+                    ? "bg-(--summit-soft) text-(--summit-accent)"
+                    : "hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <BookMarkedIcon className="size-4 sm:size-3.5" />
+                <span>Prompts</span>
+              </button>
+            </SummitTooltip>
 
             {/* Attach Group Context button (kept separate as a composer action) */}
-            <button
-              type="button"
-              onClick={() =>
-                openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
-              }
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors hover:bg-accent hover:text-foreground max-sm:h-9 max-sm:px-2.5 sm:py-1"
-              title="Attach Group Context to composer (Alt+G)"
-            >
-              <LayersIcon className="size-4 sm:size-3.5" />
-              <span>Group</span>
-            </button>
+            <SummitTooltip content="Attach Group Context to composer (Alt+G)">
+              <button
+                type="button"
+                onClick={() =>
+                  openGroupContextPicker(activeSurface.kind === "space" ? activeSurface.groupId : null)
+                }
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors hover:bg-accent hover:text-foreground max-sm:h-9 max-sm:px-2.5 sm:py-1"
+              >
+                <LayersIcon className="size-4 sm:size-3.5" />
+                <span>Group</span>
+              </button>
+            </SummitTooltip>
           </div>
         </div>
       )}
