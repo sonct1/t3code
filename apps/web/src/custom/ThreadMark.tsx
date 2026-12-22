@@ -16,7 +16,7 @@ export function threadStateLabel(thread: CustomThreadItem): ThreadStateInfo | nu
     return { text: "Needs you", className: "text-warning-foreground", icon: "approval" };
   }
   if (thread.isWaiting) {
-    return { text: "Waiting", className: "text-info-foreground", icon: "waiting" };
+    return { text: "Waiting", className: "text-muted-foreground", icon: "waiting" };
   }
   if (thread.status === "working") {
     return {
@@ -66,9 +66,9 @@ export function ThreadMark({
   const stateClass = thread.hasPendingApproval
     ? "bg-amber-500"
     : waiting
-      ? "bg-info-foreground"
+      ? "bg-muted-foreground/75"
       : live
-        ? "bg-(--summit-live)"
+        ? "bg-info-foreground"
         : null;
   if (asNode || !provider) {
     return (
