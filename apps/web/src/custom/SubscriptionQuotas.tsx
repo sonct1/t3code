@@ -394,24 +394,15 @@ export function useSubscriptionQuotas(options?: {
   };
 }
 
-function severityPillClasses(severity: QuotaSeverity): string {
-  switch (severity) {
-    case "locked":
-      return "border-rose-500/50 bg-rose-500/15 text-rose-400";
-    case "low":
-      return "border-amber-500/50 bg-amber-500/15 text-amber-400";
-    case "overPace":
-      return "border-amber-400/40 bg-amber-400/10 text-amber-400";
-    default:
-      return "border-border bg-background/50 text-muted-foreground hover:bg-accent hover:text-foreground";
+// Match ThreadDetailsUsage tones using remaining quota even in "used" mode.
+export function quotaColors(remaining: number, severity: QuotaSeverity) {
+  if (remaining <= 10) {
+    return { value: "text-error-foreground light:brightness-85", fill: "bg-error/15" };
   }
-}
-
-function barFillColor(win: QuotaWindowItem, providerColor: string): string {
-  if (win.stale) return "var(--muted-foreground)";
-  if (win.severity === "locked") return "#f43f5e";
-  if (win.severity === "low" || win.severity === "overPace") return "#f59e0b";
-  return providerColor;
+  if (remaining <= 20 || severity === "overPace") {
+    return { value: "text-warning-foreground light:brightness-85", fill: "bg-warning/15" };
+  }
+  return { value: "text-foreground", fill: "bg-foreground/10" };
 }
 
 /**
@@ -453,17 +444,17 @@ export function CompactSubscriptionQuotas({
               </span>
             </div>
             {provider.severity === "locked" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-1.5 py-0.5 text-3xs font-semibold text-rose-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-foreground/5 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
                 <LockKeyholeIcon className="size-2.5" />
                 Locked
               </span>
             ) : provider.severity === "low" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-3xs font-semibold text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-foreground/5 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
                 <AlertTriangleIcon className="size-2.5" />
                 Low
               </span>
             ) : provider.severity === "overPace" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 px-1.5 py-0.5 text-3xs font-semibold text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-foreground/5 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
                 <TrendingUpIcon className="size-2.5" />
                 Over pace
               </span>
@@ -491,7 +482,7 @@ export function CompactSubscriptionQuotas({
                     win.timeLeft !== null
                       ? Math.max(0, Math.min(100, usageLimitDisplayPercent(win.timeLeft, showUsed)))
                       : null;
-                  const fill = barFillColor(win, provider.color);
+                  const colors = quotaColors(win.remaining, win.severity);
 
                   return (
                     <div key={win.id} className="space-y-0.5">
@@ -500,12 +491,8 @@ export function CompactSubscriptionQuotas({
                         <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                           <span
                             className={cn(
-                              "font-semibold",
-                              win.severity === "locked"
-                                ? "text-rose-400"
-                                : win.severity === "low" || win.severity === "overPace"
-                                  ? "text-amber-400"
-                                  : "text-foreground",
+                              "font-medium",
+                              win.stale ? "text-muted-foreground" : colors.value,
                             )}
                           >
                             {Math.round(displayPct)}% {showUsed ? "used" : "left"}
@@ -519,10 +506,9 @@ export function CompactSubscriptionQuotas({
                       </div>
                       <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-secondary/85">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className={cn("h-full rounded-full transition-all", colors.fill)}
                           style={{
                             width: `${fillPct}%`,
-                            backgroundColor: fill,
                             opacity: win.stale ? 0.45 : 0.9,
                           }}
                         />
@@ -600,6 +586,7 @@ export function BottomBarSubscriptionQuotas() {
     <>
       <div ref={triggerRef} className="inline-flex items-center gap-1">
         {visiblePills.map((p) => {
+          const colors = quotaColors(p.tightestRemaining, p.severity);
           const displayPct = Math.round(usageLimitDisplayPercent(p.tightestRemaining, showUsed));
           const fillPct = Math.max(0, Math.min(100, displayPct));
           return (
@@ -611,36 +598,19 @@ export function BottomBarSubscriptionQuotas() {
                 type="button"
                 onClick={() => setOpen((v) => !v)}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-medium transition-colors",
-                  open ? "border-primary/60 bg-primary/15 text-foreground" : severityPillClasses(p.severity),
+                  "relative isolate inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-md bg-foreground/[0.035] px-2 py-0.5 text-2xs text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground dark:bg-foreground/[0.055] dark:hover:bg-foreground/10",
+                  open && "bg-foreground/10 dark:bg-foreground/10",
                 )}
               >
                 <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor:
-                      p.severity === "locked"
-                        ? "#f43f5e"
-                        : p.severity === "low" || p.severity === "overPace"
-                          ? "#f59e0b"
-                          : p.color,
-                  }}
+                  aria-hidden="true"
+                  className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)}
+                  style={{ width: `${fillPct}%` }}
                 />
                 <span className="max-w-14 truncate">{p.shortLabel}</span>
-                <span className="font-mono tabular-nums">{displayPct}%</span>
-                <span className="hidden h-1 w-5 overflow-hidden rounded-full bg-secondary lg:inline-block">
-                  <span
-                    className="block h-full rounded-full"
-                    style={{
-                      width: `${fillPct}%`,
-                      backgroundColor:
-                        p.severity === "locked"
-                          ? "#f43f5e"
-                          : p.severity === "low" || p.severity === "overPace"
-                            ? "#f59e0b"
-                            : p.color,
-                    }}
-                  />
+                <span className={cn("inline-flex items-center gap-0.5 font-medium tabular-nums", colors.value)}>
+                  {p.severity === "overPace" ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+                  {displayPct}%
                 </span>
               </button>
             </SummitTooltip>

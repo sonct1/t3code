@@ -8,7 +8,7 @@ import { ChevronsUpDownIcon, FolderGit2Icon, FolderIcon, GaugeIcon } from "lucid
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { cn } from "../lib/utils";
 import { useAnchor } from "./SidebarViews";
-import { useSubscriptionQuotas } from "./SubscriptionQuotas";
+import { quotaColors, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { SUMMIT_FLYOUT_ATTRIBUTE, SummitMenu } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
@@ -142,7 +142,7 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const percent = bottleneck
     ? Math.round(usageLimitDisplayPercent(bottleneck.tightestRemaining, showUsed))
     : null;
-  const tight = bottleneck !== null && bottleneck.severity !== "ok";
+  const colors = bottleneck ? quotaColors(bottleneck.tightestRemaining, bottleneck.severity) : null;
 
   return (
     <button
@@ -162,12 +162,8 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
         </span>
         <span
           className={cn(
-            "summit-num shrink-0 font-semibold",
-            percent === null
-              ? "font-normal text-muted-foreground"
-              : tight
-                ? "text-(--summit-wait)"
-                : "text-foreground",
+            "summit-num shrink-0",
+            colors ? ["font-medium", colors.value] : "text-muted-foreground",
           )}
         >
           {percent === null ? "None reported" : `${percent}% ${showUsed ? "used" : "left"}`}
@@ -175,10 +171,7 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
       </span>
       <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-(--summit-soft)">
         <span
-          className={cn(
-            "block h-full rounded-full",
-            tight ? "bg-amber-500" : "bg-(--summit-accent)",
-          )}
+          className={cn("block h-full rounded-full", colors?.fill)}
           style={{ width: `${Math.max(0, Math.min(100, percent ?? 0))}%` }}
         />
       </span>
