@@ -1776,8 +1776,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           >
             {(
               [
-                ["groups", "Groups", "Custom groups across machines"],
                 ["projects", "Projects", "Repositories and folders"],
+                ["groups", "Groups", "Custom groups across machines"],
                 ["environments", "Envs", "Machines and servers"],
                 ["stock", "Stock", "Switch back to the stock T3 Code sidebar"],
               ] as const
