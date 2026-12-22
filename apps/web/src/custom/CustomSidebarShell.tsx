@@ -757,7 +757,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     [filteredThreads, effectiveParentOf, filteredKeySet],
   );
 
+  const hoistWorkingThreads = useCustomWorkspaceStore((s) => s.hoistWorkingThreads);
+
   const workingThreads = useMemo(() => {
+    if (!hoistWorkingThreads) return [];
     const rawWorking = filteredThreads.filter((t) => !t.pinned && t.status === "working");
     const rawSet = new Set(rawWorking.map((t) => t.key));
     return rawWorking
@@ -766,7 +769,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
         return !parent || !rawSet.has(parent);
       })
       .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  }, [filteredThreads, effectiveParentOf]);
+  }, [hoistWorkingThreads, filteredThreads, effectiveParentOf]);
 
   const workingKeySet = useMemo(() => new Set(workingThreads.map((t) => t.key)), [workingThreads]);
   const pinnedKeySet = useMemo(() => new Set(pinnedThreads.map((t) => t.key)), [pinnedThreads]);

@@ -117,6 +117,7 @@ interface CustomWorkspaceState {
   promptTemplatesModalOpen: boolean;
   promptTemplates: PromptTemplate[];
   hidePresetPromptTemplates: boolean;
+  hoistWorkingThreads: boolean;
   councilLaunchModalOpen: boolean;
   councilLaunchGroupId: string | null;
   councilLaunchContextRefs: CouncilContextRef[];
@@ -169,6 +170,7 @@ interface CustomWorkspaceState {
   openPromptTemplatesModal: () => void;
   closePromptTemplatesModal: () => void;
   setHidePresetPromptTemplates: (hide: boolean) => void;
+  setHoistWorkingThreads: (hoist: boolean) => void;
   savePromptTemplate: (template: Omit<PromptTemplate, "id" | "updatedAt"> & { id?: string }) => PromptTemplate;
   deletePromptTemplate: (id: string) => void;
   importPromptTemplates: (templates: readonly PromptTemplate[]) => void;
@@ -373,11 +375,13 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       promptTemplatesModalOpen: false,
       promptTemplates: [],
       hidePresetPromptTemplates: false,
+      hoistWorkingThreads: false,
 
       openPromptTemplatesModal: () => set({ promptTemplatesModalOpen: true }),
       closePromptTemplatesModal: () => set({ promptTemplatesModalOpen: false }),
       setHidePresetPromptTemplates: (hidePresetPromptTemplates) =>
         set({ hidePresetPromptTemplates }),
+      setHoistWorkingThreads: (hoistWorkingThreads) => set({ hoistWorkingThreads }),
       savePromptTemplate: (input) => {
         const cleanName = sanitizeTemplateName(input.name) || "template";
         const next: PromptTemplate = {
@@ -1396,6 +1400,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             ? persisted.promptTemplates
             : currentState.promptTemplates,
           hidePresetPromptTemplates: Boolean(persisted.hidePresetPromptTemplates),
+          hoistWorkingThreads: Boolean(persisted.hoistWorkingThreads),
         };
       },
       partialize: (state) => ({
@@ -1410,6 +1415,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         favoritePresets: state.favoritePresets,
         promptTemplates: state.promptTemplates,
         hidePresetPromptTemplates: state.hidePresetPromptTemplates,
+        hoistWorkingThreads: state.hoistWorkingThreads,
         groups: state.groups,
         labels: state.labels,
         threadLabels: state.threadLabels,

@@ -110,6 +110,8 @@ export function SummitAppearanceMenu({
   const setDensity = useCustomWorkspaceStore((s) => s.setSummitDensity);
   const scenery = useCustomWorkspaceStore((s) => s.summitScenery);
   const setScenery = useCustomWorkspaceStore((s) => s.setSummitScenery);
+  const hoistWorkingThreads = useCustomWorkspaceStore((s) => s.hoistWorkingThreads);
+  const setHoistWorkingThreads = useCustomWorkspaceStore((s) => s.setHoistWorkingThreads);
   const { appearanceMode, setAppearanceMode } = useTheme();
   const listRef = useRef<HTMLDivElement | null>(null);
   const mixed = layout !== home;
@@ -197,6 +199,20 @@ export function SummitAppearanceMenu({
             type="checkbox"
             checked={scenery}
             onChange={(event) => setScenery(event.target.checked)}
+            className="size-4 cursor-pointer accent-primary max-md:size-5"
+          />
+        </label>
+        <label className="mt-2.5 flex cursor-pointer items-center justify-between gap-3 text-xs font-medium max-md:min-h-9">
+          <span>
+            Separate Working section
+            <span className="block text-2xs font-normal text-muted-foreground">
+              Move working threads to top of sidebar
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={hoistWorkingThreads}
+            onChange={(event) => setHoistWorkingThreads(event.target.checked)}
             className="size-4 cursor-pointer accent-primary max-md:size-5"
           />
         </label>
