@@ -1,6 +1,8 @@
-# T3 Code — Custom Frontend Fork
+# Summit
 
-This is a **personal frontend overlay** for T3 Code Desktop (`thelaggingway/t3code`, branch `custom-frontend`). It sits on top of stock [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code). Nothing underneath changes: same desktop binary, same server, same mobile apps, same contracts, same providers.
+**An unofficial custom frontend for T3 Code: run every agent from one workspace.** Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+
+Summit is a **personal frontend overlay** for T3 Code Desktop (`thelaggingway/t3code`, branch `custom-frontend`). It sits on top of stock [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code). Nothing underneath changes: same desktop binary, same server, same mobile apps, same contracts, same providers.
 
 Load this UI with **View → Use Custom Frontend…**. This guide describes the branch. The downloadable build can lag behind it. Check the release `VERSION` against your desktop version before installing. Only load a build you trust: it runs with desktop permissions.
 
@@ -183,6 +185,21 @@ Desktop uses `http://127.0.0.1:3774/...`. Pages on port 3774 use same-origin `/a
 - Hoplite cannot use the companion's CLI credentials or terminal relay.
 
 Amp PATs/M2M tokens are **never** written into workspace sync.
+
+---
+
+## Network access
+
+The overlay talks to services outside T3 Code only for these optional parts:
+
+| Part        | Talks to                                                                              | When                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Companion   | `127.0.0.1:3774` on your own machine, or the page's own host when served on port 3774 | At startup, when your groups or layout change, and when you open Capy or Hoplite. Without the companion the call fails and is ignored. |
+| Amp Threads | `ampcode.com`, or the Amp address you enter                                           | Only after you add an Amp token.                                                                                                       |
+| Capy        | `api.capy.ai`                                                                         | Only after you add a Capy API key.                                                                                                     |
+| Hoplite     | `api.hoplite.sh`                                                                      | Only after you add a Hoplite key or sign in with the Hoplite CLI.                                                                      |
+
+Amp, Capy and Hoplite requests go through the companion when it is running. Attachments you add in those views upload to the storage address that service returns.
 
 ---
 

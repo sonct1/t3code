@@ -25,6 +25,11 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 - Agent Feed cards showed raw Markdown such as `**bold**` and `##`. They now render it, in the preview and in the full thread.
 - With demo data on, **New thread** on a phone closed the drawer that held its form.
 
+### Documentation
+
+- The overlay is now called **Summit**. The branch, install path and release tag keep their names, so existing installs update as before.
+- The guide has a **Network access** section: which outside services the overlay can reach, and when.
+
 ## 2026-12-21
 
 ### Added

@@ -1,4 +1,4 @@
-# Custom frontend screenshots
+# Summit screenshots
 
 Privacy-safe live captures of the overlay. Feature guide: [`CUSTOM_FRONTEND.md`](../../CUSTOM_FRONTEND.md). Changelog: [`CUSTOM_FRONTEND_CHANGELOG.md`](../../CUSTOM_FRONTEND_CHANGELOG.md).
 
