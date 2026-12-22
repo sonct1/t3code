@@ -35,6 +35,8 @@ import {
   GitPullRequestIcon,
   LayersIcon,
   LayoutGridIcon,
+  ListIcon,
+  ListTreeIcon,
   type LucideIcon,
   MonitorIcon,
   MoreHorizontalIcon,
@@ -768,6 +770,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   );
 
   const hoistWorkingThreads = useCustomWorkspaceStore((s) => s.hoistWorkingThreads);
+  const projectsViewMode = useCustomWorkspaceStore((s) => s.projectsViewMode);
+  const setProjectsViewMode = useCustomWorkspaceStore((s) => s.setProjectsViewMode);
 
   const workingThreads = useMemo(() => {
     if (!hoistWorkingThreads) return [];
@@ -858,16 +862,28 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
 
   // Projects sorted by most recent activity (repos/folders across environments)
   const sortedProjectSections = useMemo(() => {
+    const source =
+      projectsViewMode === "flat"
+        ? filteredThreads.filter((t) => !pinnedKeySet.has(t.key) && !workingKeySet.has(t.key))
+        : remainingRootThreads;
     return distinctProjects
       .map((proj) => {
-        const roots = remainingRootThreads.filter((t) => t.projectId === proj.id);
+        const roots = source.filter((t) => t.projectId === proj.id);
         const latestMs = roots.reduce((max, t) => Math.max(max, t.updatedAtMs), 0);
         const envLabels = Array.from(new Set(roots.map((t) => t.environmentLabel)));
         return { proj, roots, latestMs, envLabels };
       })
       .filter((s) => s.roots.length > 0 || activeFilterCount === 0)
       .sort((a, b) => b.latestMs - a.latestMs);
-  }, [distinctProjects, remainingRootThreads, activeFilterCount]);
+  }, [
+    distinctProjects,
+    filteredThreads,
+    pinnedKeySet,
+    workingKeySet,
+    remainingRootThreads,
+    projectsViewMode,
+    activeFilterCount,
+  ]);
 
   const allCollapsibleKeys = useMemo(
     () => [
@@ -1515,13 +1531,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
   const focusRepository = (id: string | null) => setFilter("projectIds", id ? [id] : []);
 
   // Horizon keeps every section short and opens the rest on request.
-  const renderThreadList = (key: string, threads: readonly CustomThreadItem[]) => {
+  const renderThreadList = (
+    key: string,
+    threads: readonly CustomThreadItem[],
+    opts?: { flat?: boolean },
+  ) => {
     const expanded = !isHorizon || expandedLists.has(key) || filters.query.trim() !== "";
     const hidden = expanded ? 0 : Math.max(0, threads.length - PROGRESSIVE_ROWS);
     return (
       <>
         {(hidden > 0 ? threads.slice(0, PROGRESSIVE_ROWS) : threads).map((t) =>
-          renderThreadRow(t, 0, true),
+          renderThreadRow(t, 0, !opts?.flat),
         )}
         {hidden > 0 || (isHorizon && expandedLists.has(key)) ? (
           <button
@@ -3009,19 +3029,55 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <section className="space-y-1">
             <div className="flex h-7 items-center justify-between pr-1 pl-2">
               <h2 className="text-xs font-medium text-muted-foreground">Projects</h2>
-              <SummitTooltip content="Add a project or repository" side="bottom">
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeMobileIfOpen();
-                    openCommandPalette({ open: "add-project" });
-                  }}
-                  className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+              <div className="flex items-center gap-0.5">
+                <SummitTooltip
+                  content={
+                    projectsViewMode === "flat"
+                      ? "Flat view (all threads in project) — click to switch to Tree"
+                      : "Tree view (grouped by parent/child) — click to switch to Flat"
+                  }
+                  side="bottom"
                 >
-                  <PlusIcon className="size-3" />
-                  Project
-                </button>
-              </SummitTooltip>
+                  <button
+                    type="button"
+                    aria-pressed={projectsViewMode === "flat"}
+                    onClick={() =>
+                      setProjectsViewMode(projectsViewMode === "flat" ? "tree" : "flat")
+                    }
+                    className={cn(
+                      "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium transition-colors",
+                      projectsViewMode === "flat"
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
+                    )}
+                  >
+                    {projectsViewMode === "flat" ? (
+                      <>
+                        <ListIcon className="size-3" />
+                        Flat
+                      </>
+                    ) : (
+                      <>
+                        <ListTreeIcon className="size-3" />
+                        Tree
+                      </>
+                    )}
+                  </button>
+                </SummitTooltip>
+                <SummitTooltip content="Add a project or repository" side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobileIfOpen();
+                      openCommandPalette({ open: "add-project" });
+                    }}
+                    className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground"
+                  >
+                    <PlusIcon className="size-3" />
+                    Project
+                  </button>
+                </SummitTooltip>
+              </div>
             </div>
             {sortedProjectSections.map(({ proj, roots, envLabels }) => {
               const secKey = `proj:${proj.id}`;
@@ -3066,7 +3122,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   {!isCollapsed ? (
                     <div className="ml-3.25 space-y-px border-l border-border pl-1">
                       {roots.length > 0 ? (
-                        renderThreadList(secKey, roots)
+                        renderThreadList(secKey, roots, { flat: projectsViewMode === "flat" })
                       ) : (
                         <div className="px-6 py-1 text-2xs text-muted-foreground">
                           {envLabels.length > 0 ? envLabels.join(", ") : "No idle threads"}

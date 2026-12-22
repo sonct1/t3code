@@ -154,6 +154,7 @@ interface CustomWorkspaceState {
   promptTemplates: PromptTemplate[];
   hidePresetPromptTemplates: boolean;
   hoistWorkingThreads: boolean;
+  projectsViewMode: "tree" | "flat";
   modelQuickslots: ModelQuickslot[];
   councilLaunchModalOpen: boolean;
   councilLaunchGroupId: string | null;
@@ -208,6 +209,7 @@ interface CustomWorkspaceState {
   closePromptTemplatesModal: () => void;
   setHidePresetPromptTemplates: (hide: boolean) => void;
   setHoistWorkingThreads: (hoist: boolean) => void;
+  setProjectsViewMode: (mode: "tree" | "flat") => void;
   addModelQuickslot: (input: {
     providerInstanceId: string;
     modelId: string;
@@ -424,6 +426,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       promptTemplates: [],
       hidePresetPromptTemplates: false,
       hoistWorkingThreads: false,
+      projectsViewMode: "tree",
       modelQuickslots: [],
 
       openPromptTemplatesModal: () => set({ promptTemplatesModalOpen: true }),
@@ -431,6 +434,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       setHidePresetPromptTemplates: (hidePresetPromptTemplates) =>
         set({ hidePresetPromptTemplates }),
       setHoistWorkingThreads: (hoistWorkingThreads) => set({ hoistWorkingThreads }),
+      setProjectsViewMode: (projectsViewMode) => set({ projectsViewMode }),
       addModelQuickslot: (input) => {
         const providerInstanceId = input.providerInstanceId.trim();
         const modelId = input.modelId.trim();
@@ -1545,6 +1549,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             : currentState.promptTemplates,
           hidePresetPromptTemplates: Boolean(persisted.hidePresetPromptTemplates),
           hoistWorkingThreads: Boolean(persisted.hoistWorkingThreads),
+          projectsViewMode: persisted.projectsViewMode === "flat" ? "flat" : "tree",
           modelQuickslots: normalizeModelQuickslots(persisted.modelQuickslots),
         };
       },
@@ -1561,6 +1566,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         promptTemplates: state.promptTemplates,
         hidePresetPromptTemplates: state.hidePresetPromptTemplates,
         hoistWorkingThreads: state.hoistWorkingThreads,
+        projectsViewMode: state.projectsViewMode,
         modelQuickslots: state.modelQuickslots,
         groups: state.groups,
         labels: state.labels,
