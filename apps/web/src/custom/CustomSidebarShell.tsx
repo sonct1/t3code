@@ -1096,7 +1096,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               }}
               className={cn(
                 "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
-                compact ? "relative mt-0.25" : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
+                compact || !(state || place || threadLabelItems.length > 0)
+                  ? "relative mt-0.25"
+                  : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
               )}
               title={isCollapsed ? "Expand child threads" : "Collapse child threads"}
             >
