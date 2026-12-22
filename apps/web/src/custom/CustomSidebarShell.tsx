@@ -104,7 +104,7 @@ import {
 import { useStartNewThread } from "./useStartNewThread";
 import { routeSegments } from "./threadRoute";
 import { shouldShowInstanceBadge } from "../providerInstances";
-import { ThreadMark, threadStateLabel } from "./ThreadMark";
+import { ThreadMark, ThreadStateBadge, threadStateLabel } from "./ThreadMark";
 import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
 import { SummitMenu, type SummitMenuItem } from "./SummitPopover";
 import { createInitialDemoEnvironments } from "./demoData";
@@ -1111,9 +1111,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   hasChildren && "pr-9",
                 )}
               >
-                {state ? (
-                  <span className={cn("shrink-0 font-medium", state.className)}>{state.text}</span>
-                ) : null}
+                {state ? <ThreadStateBadge state={state} /> : null}
                 {place ? <span className="min-w-0 truncate">{place}</span> : null}
                 {threadLabelItems.map((label) => (
                   <span

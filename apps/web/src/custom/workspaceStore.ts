@@ -367,7 +367,7 @@ interface CustomWorkspaceState {
 export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
   persist(
     (set, get) => ({
-      sidebarMode: "groups",
+      sidebarMode: "projects",
       summitLayout: "ridge",
       summitHome: "ridge",
       summitDensity: "comfortable",
