@@ -628,13 +628,13 @@ export function CustomOuterShell() {
                 onClick={() => (activeSurface.kind === "canvas" ? closeSurface() : openCanvas())}
                 className={cn(
                   "summit-num inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 font-medium transition-colors hover:bg-accent sm:py-0.5",
-                  workingCount > 0 && "text-(--summit-live)",
+                  workingCount > 0 && "text-info-foreground",
                 )}
               >
                 <span
                   className={cn(
                     "size-1.5 rounded-full",
-                    workingCount > 0 ? "bg-(--summit-live)" : "bg-muted-foreground/45",
+                    workingCount > 0 ? "bg-info-foreground" : "bg-muted-foreground/45",
                   )}
                 />
                 <span>{workingCount}</span>
