@@ -538,6 +538,9 @@ export type ComposerContextInsertionHandler = (
 ) => boolean;
 const contextInsertionHandlers = new Map<string, ComposerContextInsertionHandler>();
 
+export type ComposerTextInsertionHandler = (text: string) => boolean;
+const textInsertionHandlers = new Map<string, ComposerTextInsertionHandler>();
+
 export interface ComposerThreadDraftState {
   prompt: string;
   images: ComposerImageAttachment[];
@@ -842,6 +845,11 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     handler: ComposerContextInsertionHandler | null,
   ) => (() => void) | undefined;
+  setTextInsertionHandler: (
+    threadRef: ComposerThreadTarget,
+    handler: ComposerTextInsertionHandler | null,
+  ) => (() => void) | undefined;
+  insertTextAtCaret: (threadRef: ComposerThreadTarget, text: string) => boolean;
   setReviewComments: (
     threadRef: ComposerThreadTarget,
     comments: ReadonlyArray<ReviewCommentContext>,
@@ -4510,6 +4518,38 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               contextInsertionHandlers.delete(threadKey);
             }
           };
+        },
+        setTextInsertionHandler: (threadRef, handler) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          if (handler) textInsertionHandlers.set(threadKey, handler);
+          else textInsertionHandlers.delete(threadKey);
+          return () => {
+            if (textInsertionHandlers.get(threadKey) === handler) {
+              textInsertionHandlers.delete(threadKey);
+            }
+          };
+        },
+        insertTextAtCaret: (threadRef, text) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return false;
+          if (textInsertionHandlers.get(threadKey)?.(text)) {
+            return true;
+          }
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const needsSpace = existing.prompt.length > 0 && !/\s$/.test(existing.prompt);
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...existing,
+                  prompt: `${existing.prompt}${needsSpace ? " " : ""}${text}`,
+                },
+              },
+            };
+          });
+          return true;
         },
         setReviewComments: (threadRef, comments) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);

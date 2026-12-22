@@ -83,6 +83,42 @@ export interface FavoriteModelPreset {
   effortHint?: string;
 }
 
+export interface ModelQuickslot {
+  id: string;
+  providerInstanceId: string;
+  modelId: string;
+  label?: string;
+}
+
+function normalizeModelQuickslots(raw: unknown): ModelQuickslot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ModelQuickslot[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Partial<ModelQuickslot>;
+    const providerInstanceId =
+      typeof record.providerInstanceId === "string" ? record.providerInstanceId.trim() : "";
+    const modelId = typeof record.modelId === "string" ? record.modelId.trim() : "";
+    if (!providerInstanceId || !modelId) continue;
+    const dedupeKey = `${providerInstanceId}/${modelId}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const id =
+      typeof record.id === "string" && record.id.trim()
+        ? record.id.trim()
+        : `qs-${providerInstanceId}-${modelId}`;
+    const label = typeof record.label === "string" ? record.label.trim() : "";
+    out.push({
+      id,
+      providerInstanceId,
+      modelId,
+      ...(label ? { label } : {}),
+    });
+  }
+  return out;
+}
+
 const SUMMIT_LAYOUTS: readonly SummitLayout[] = ["ridge", "vista", "traverse", "drift", "horizon"];
 
 function readSummitLayout(value: unknown, fallback: SummitLayout): SummitLayout {
@@ -118,6 +154,7 @@ interface CustomWorkspaceState {
   promptTemplates: PromptTemplate[];
   hidePresetPromptTemplates: boolean;
   hoistWorkingThreads: boolean;
+  modelQuickslots: ModelQuickslot[];
   councilLaunchModalOpen: boolean;
   councilLaunchGroupId: string | null;
   councilLaunchContextRefs: CouncilContextRef[];
@@ -171,6 +208,17 @@ interface CustomWorkspaceState {
   closePromptTemplatesModal: () => void;
   setHidePresetPromptTemplates: (hide: boolean) => void;
   setHoistWorkingThreads: (hoist: boolean) => void;
+  addModelQuickslot: (input: {
+    providerInstanceId: string;
+    modelId: string;
+    label?: string;
+  }) => void;
+  updateModelQuickslot: (id: string, patch: { label?: string }) => void;
+  removeModelQuickslot: (id: string) => void;
+  moveModelQuickslot: (id: string, delta: -1 | 1) => void;
+  importFavoriteQuickslots: (
+    entries: ReadonlyArray<{ providerInstanceId: string; modelId: string; label?: string }>,
+  ) => number;
   savePromptTemplate: (template: Omit<PromptTemplate, "id" | "updatedAt"> & { id?: string }) => PromptTemplate;
   deletePromptTemplate: (id: string) => void;
   importPromptTemplates: (templates: readonly PromptTemplate[]) => void;
@@ -376,12 +424,104 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       promptTemplates: [],
       hidePresetPromptTemplates: false,
       hoistWorkingThreads: false,
+      modelQuickslots: [],
 
       openPromptTemplatesModal: () => set({ promptTemplatesModalOpen: true }),
       closePromptTemplatesModal: () => set({ promptTemplatesModalOpen: false }),
       setHidePresetPromptTemplates: (hidePresetPromptTemplates) =>
         set({ hidePresetPromptTemplates }),
       setHoistWorkingThreads: (hoistWorkingThreads) => set({ hoistWorkingThreads }),
+      addModelQuickslot: (input) => {
+        const providerInstanceId = input.providerInstanceId.trim();
+        const modelId = input.modelId.trim();
+        if (!providerInstanceId || !modelId) return;
+        const label = input.label?.trim() ?? "";
+        set((state) => {
+          const existingIdx = state.modelQuickslots.findIndex(
+            (slot) =>
+              slot.providerInstanceId === providerInstanceId && slot.modelId === modelId,
+          );
+          if (existingIdx >= 0) {
+            if (!label) return state;
+            return {
+              modelQuickslots: state.modelQuickslots.map((slot, idx) =>
+                idx === existingIdx ? { ...slot, label } : slot,
+              ),
+            };
+          }
+          const id = `qs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+          const next: ModelQuickslot = {
+            id,
+            providerInstanceId,
+            modelId,
+            ...(label ? { label } : {}),
+          };
+          return { modelQuickslots: [...state.modelQuickslots, next] };
+        });
+      },
+      updateModelQuickslot: (id, patch) => {
+        set((state) => ({
+          modelQuickslots: state.modelQuickslots.map((slot) => {
+            if (slot.id !== id) return slot;
+            const trimmed = patch.label?.trim() ?? "";
+            const next: ModelQuickslot = {
+              id: slot.id,
+              providerInstanceId: slot.providerInstanceId,
+              modelId: slot.modelId,
+              ...(trimmed ? { label: trimmed } : {}),
+            };
+            return next;
+          }),
+        }));
+      },
+      removeModelQuickslot: (id) => {
+        set((state) => ({
+          modelQuickslots: state.modelQuickslots.filter((slot) => slot.id !== id),
+        }));
+      },
+      moveModelQuickslot: (id, delta) => {
+        set((state) => {
+          const idx = state.modelQuickslots.findIndex((slot) => slot.id === id);
+          if (idx < 0) return state;
+          const targetIdx = idx + delta;
+          if (targetIdx < 0 || targetIdx >= state.modelQuickslots.length) return state;
+          const next = [...state.modelQuickslots];
+          const current = next[idx];
+          const target = next[targetIdx];
+          if (!current || !target) return state;
+          next[idx] = target;
+          next[targetIdx] = current;
+          return { modelQuickslots: next };
+        });
+      },
+      importFavoriteQuickslots: (entries) => {
+        let addedCount = 0;
+        set((state) => {
+          const seen = new Set(
+            state.modelQuickslots.map((slot) => `${slot.providerInstanceId}/${slot.modelId}`),
+          );
+          const additions: ModelQuickslot[] = [];
+          for (const entry of entries) {
+            const providerInstanceId = entry.providerInstanceId.trim();
+            const modelId = entry.modelId.trim();
+            if (!providerInstanceId || !modelId) continue;
+            const key = `${providerInstanceId}/${modelId}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const label = entry.label?.trim() ?? "";
+            additions.push({
+              id: `qs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+              providerInstanceId,
+              modelId,
+              ...(label ? { label } : {}),
+            });
+          }
+          addedCount = additions.length;
+          if (additions.length === 0) return state;
+          return { modelQuickslots: [...state.modelQuickslots, ...additions] };
+        });
+        return addedCount;
+      },
       savePromptTemplate: (input) => {
         const cleanName = sanitizeTemplateName(input.name) || "template";
         const next: PromptTemplate = {
@@ -1285,6 +1425,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             swarms: s.swarms,
             sharedSwarmLaneLimits: s.sharedSwarmLaneLimits,
             favoritePresets: s.favoritePresets,
+            modelQuickslots: s.modelQuickslots,
           },
           null,
           2,
@@ -1324,6 +1465,9 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
               parsed.favoritePresets && typeof parsed.favoritePresets === "object"
                 ? parsed.favoritePresets
                 : state.favoritePresets,
+            modelQuickslots: Array.isArray(parsed.modelQuickslots)
+              ? normalizeModelQuickslots(parsed.modelQuickslots)
+              : state.modelQuickslots,
           }));
           return true;
         } catch {
@@ -1401,6 +1545,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
             : currentState.promptTemplates,
           hidePresetPromptTemplates: Boolean(persisted.hidePresetPromptTemplates),
           hoistWorkingThreads: Boolean(persisted.hoistWorkingThreads),
+          modelQuickslots: normalizeModelQuickslots(persisted.modelQuickslots),
         };
       },
       partialize: (state) => ({
@@ -1416,6 +1561,7 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         promptTemplates: state.promptTemplates,
         hidePresetPromptTemplates: state.hidePresetPromptTemplates,
         hoistWorkingThreads: state.hoistWorkingThreads,
+        modelQuickslots: state.modelQuickslots,
         groups: state.groups,
         labels: state.labels,
         threadLabels: state.threadLabels,

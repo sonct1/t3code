@@ -1,4 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
+import { ModelQuickslotsBar } from "../../custom/ModelQuickslotsBar";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
@@ -4322,6 +4323,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return setContextInsertionHandler(composerDraftTarget, insertContextReferencesAtCaretStable);
   }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler]);
 
+  const insertPlainTextAtCaretStable = useStableCallback((text: string): boolean =>
+    insertComposerText(text, "cursor", { ensureLeadingBoundary: true }),
+  );
+  const setTextInsertionHandler = useComposerDraftStore((store) => store.setTextInsertionHandler);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this composer's text insertion handler in the draft store for the current target
+  useEffect(() => {
+    return setTextInsertionHandler(composerDraftTarget, insertPlainTextAtCaretStable);
+  }, [composerDraftTarget, insertPlainTextAtCaretStable, setTextInsertionHandler]);
+
   // Capture drops before the editor; mention handlers own native propagation and moves.
   const composerMentionDragHandlers = makeComposerMentionDragHandlers({
     insertMentionAtEnd: (text) =>
@@ -5555,6 +5565,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           </div>
         </div>
       </div>
+      {!isComposerCollapsedMobile ? (
+        <ModelQuickslotsBar environmentId={environmentId} target={composerDraftTarget} />
+      ) : null}
     </form>
   );
   return (
