@@ -316,6 +316,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     setCustomHours,
     resetFilters,
     createGroup,
+    deleteGroup,
     toggleGroupCollapsed,
     reorderGroup,
     moveGroup,
@@ -2663,6 +2664,29 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     title={`New thread in ${group.name}`}
                   >
                     <PlusIcon className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        totalCount > 0 &&
+                        !window.confirm(
+                          `Delete group "${group.name}"? Its ${totalCount} thread(s) will move back to Ungrouped.`,
+                        )
+                      ) {
+                        return;
+                      }
+                      deleteGroup(group.id);
+                      setStatusNotice(`Deleted group "${group.name}"`);
+                      setTimeout(() => setStatusNotice(null), 2200);
+                    }}
+                    className={cn(
+                      GROUP_ACTION_CLASS,
+                      "hover:text-destructive pointer-coarse:flex pointer-coarse:size-8",
+                    )}
+                    title={`Delete group ${group.name}`}
+                  >
+                    <Trash2Icon className="size-3" />
                   </button>
                 </div>
 
