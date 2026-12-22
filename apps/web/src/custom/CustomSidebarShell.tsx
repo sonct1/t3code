@@ -442,6 +442,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     );
   };
 
+  const startNewThreadForProject = (projectId: string) => {
+    closeMobileIfOpen();
+    const matched =
+      realProjects.find((p) => String(p.id) === projectId && p.archivedAt == null) ?? null;
+    startNewThread(matched ? scopeProjectRef(matched.environmentId, matched.id) : null);
+  };
+
   const showDemo = demoMode;
 
   const environments: CustomEnvironmentItem[] = useMemo(() => {
@@ -3005,26 +3012,40 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               const isCollapsed = Boolean(collapsedSections[secKey]);
               return (
                 <div key={proj.id} className="space-y-px">
-                  <button
-                    type="button"
-                    onClick={() => toggleSectionCollapsed(secKey)}
-                    aria-expanded={!isCollapsed}
-                    className="flex h-7.5 w-full items-center gap-1.5 rounded-lg px-2 text-left transition-colors hover:bg-sidebar-row-hover max-sm:h-10"
-                  >
-                    <ChevronRightIcon
-                      className={cn(
-                        "size-3 shrink-0 text-muted-foreground transition-transform",
-                        !isCollapsed && "rotate-90",
-                      )}
-                    />
-                    <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate text-[0.8125rem] font-semibold text-foreground">
-                      {proj.name}
-                    </span>
-                    <span className="summit-num ml-auto text-2xs text-muted-foreground">
+                  <div className="group/project-row flex h-7.5 items-center gap-1 rounded-lg px-2 transition-colors hover:bg-sidebar-row-hover max-sm:h-10">
+                    <button
+                      type="button"
+                      onClick={() => toggleSectionCollapsed(secKey)}
+                      aria-expanded={!isCollapsed}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <ChevronRightIcon
+                        className={cn(
+                          "size-3 shrink-0 text-muted-foreground transition-transform",
+                          !isCollapsed && "rotate-90",
+                        )}
+                      />
+                      <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate text-[0.8125rem] font-semibold text-foreground">
+                        {proj.name}
+                      </span>
+                    </button>
+                    <span className="summit-num shrink-0 text-2xs text-muted-foreground">
                       {roots.length}
                     </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        startNewThreadForProject(proj.id);
+                      }}
+                      title={`New thread in ${proj.name}`}
+                      aria-label={`New thread in ${proj.name}`}
+                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-opacity hover:bg-accent hover:text-foreground group-hover/project-row:opacity-100 focus-visible:opacity-100"
+                    >
+                      <SquarePenIcon className="size-3.5" />
+                    </button>
+                  </div>
                   {!isCollapsed ? (
                     <div className="ml-3.25 space-y-px border-l border-border pl-1">
                       {roots.length > 0 ? (
