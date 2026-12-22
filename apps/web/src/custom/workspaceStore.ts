@@ -9,6 +9,7 @@ import {
   type CouncilPreset,
   type CouncilRoom,
 } from "./councilEngine";
+import { sanitizeTemplateName, type PromptTemplate } from "./promptTemplates";
 import {
   clampLaneCap,
   DEFAULT_SWARM_PRESETS,
@@ -113,6 +114,9 @@ interface CustomWorkspaceState {
   canvasSyncSidebarFilters: boolean;
   groupContextPickerOpen: boolean;
   groupContextPickerGroupId: string | null;
+  promptTemplatesModalOpen: boolean;
+  promptTemplates: PromptTemplate[];
+  hidePresetPromptTemplates: boolean;
   councilLaunchModalOpen: boolean;
   councilLaunchGroupId: string | null;
   councilLaunchContextRefs: CouncilContextRef[];
@@ -162,6 +166,12 @@ interface CustomWorkspaceState {
   setFavoritePreset: (modelKey: string, patch: FavoriteModelPreset | null) => void;
   setActiveSurface: (surface: CustomSurface) => void;
   openHome: () => void;
+  openPromptTemplatesModal: () => void;
+  closePromptTemplatesModal: () => void;
+  setHidePresetPromptTemplates: (hide: boolean) => void;
+  savePromptTemplate: (template: Omit<PromptTemplate, "id" | "updatedAt"> & { id?: string }) => PromptTemplate;
+  deletePromptTemplate: (id: string) => void;
+  importPromptTemplates: (templates: readonly PromptTemplate[]) => void;
   openFeed: () => void;
   openCanvas: () => void;
   openAmp: (threadId?: string | null) => void;
@@ -360,6 +370,60 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
       collapsedSections: {},
       pinnedOverrides: {},
       demoThreads: createInitialDemoThreads(),
+      promptTemplatesModalOpen: false,
+      promptTemplates: [],
+      hidePresetPromptTemplates: false,
+
+      openPromptTemplatesModal: () => set({ promptTemplatesModalOpen: true }),
+      closePromptTemplatesModal: () => set({ promptTemplatesModalOpen: false }),
+      setHidePresetPromptTemplates: (hidePresetPromptTemplates) =>
+        set({ hidePresetPromptTemplates }),
+      savePromptTemplate: (input) => {
+        const cleanName = sanitizeTemplateName(input.name) || "template";
+        const next: PromptTemplate = {
+          id:
+            input.id && !input.id.startsWith("preset:")
+              ? input.id
+              : `tpl:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+          name: cleanName,
+          description: input.description.trim() || cleanName,
+          ...(input.argumentHint?.trim() ? { argumentHint: input.argumentHint.trim() } : {}),
+          tags: input.tags.map((t) => t.trim()).filter(Boolean),
+          ...(input.color ? { color: input.color } : {}),
+          body: input.body,
+          isPreset: false,
+          updatedAt: Date.now(),
+        };
+        set((state) => {
+          const exists = state.promptTemplates.some((t) => t.id === next.id);
+          return {
+            promptTemplates: exists
+              ? state.promptTemplates.map((t) => (t.id === next.id ? next : t))
+              : [next, ...state.promptTemplates],
+          };
+        });
+        return next;
+      },
+      deletePromptTemplate: (id) =>
+        set((state) => ({
+          promptTemplates: state.promptTemplates.filter((t) => t.id !== id),
+        })),
+      importPromptTemplates: (incoming) =>
+        set((state) => {
+          const byName = new Map(state.promptTemplates.map((t) => [t.name, t]));
+          for (const tpl of incoming) {
+            const cleanName = sanitizeTemplateName(tpl.name) || "template";
+            const existing = byName.get(cleanName);
+            byName.set(cleanName, {
+              ...tpl,
+              id: existing?.id ?? tpl.id,
+              name: cleanName,
+              isPreset: false,
+              updatedAt: Date.now(),
+            });
+          }
+          return { promptTemplates: Array.from(byName.values()) };
+        }),
 
       setSidebarMode: (sidebarMode) => set({ sidebarMode }),
       setSummitLayout: (layout) => set({ summitLayout: layout, summitHome: layout }),
@@ -1328,6 +1392,10 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
           swarmPresets: normalizeSwarmPresets(persisted.swarmPresets),
           swarms: normalizeSwarmRooms(persisted.swarms),
           sharedSwarmLaneLimits: normalizeSharedLaneLimits(persisted.sharedSwarmLaneLimits),
+          promptTemplates: Array.isArray(persisted.promptTemplates)
+            ? persisted.promptTemplates
+            : currentState.promptTemplates,
+          hidePresetPromptTemplates: Boolean(persisted.hidePresetPromptTemplates),
         };
       },
       partialize: (state) => ({
@@ -1340,6 +1408,8 @@ export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
         demoMode: state.demoMode,
         customModelPickerEnabled: state.customModelPickerEnabled,
         favoritePresets: state.favoritePresets,
+        promptTemplates: state.promptTemplates,
+        hidePresetPromptTemplates: state.hidePresetPromptTemplates,
         groups: state.groups,
         labels: state.labels,
         threadLabels: state.threadLabels,

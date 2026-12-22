@@ -5,6 +5,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
+  BookMarkedIcon,
   ChevronUpIcon,
   LayersIcon,
   LayoutGridIcon,
@@ -36,6 +37,8 @@ import {
   ViewSignalBadge,
 } from "./customViews";
 import { GroupContextPickerModal } from "./GroupContextPickerModal";
+import { PromptTemplateAutocomplete } from "./PromptTemplateAutocomplete";
+import { PromptTemplatesModal } from "./PromptTemplatesModal";
 import { useAnchor } from "./SidebarViews";
 import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
 import { SummitLandingRecents } from "./SummitLanding";
@@ -99,6 +102,9 @@ export function CustomOuterShell() {
   const groupContextPickerOpen = useCustomWorkspaceStore((s) => s.groupContextPickerOpen);
   const openGroupContextPicker = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
   const closeGroupContextPicker = useCustomWorkspaceStore((s) => s.closeGroupContextPicker);
+  const promptTemplatesModalOpen = useCustomWorkspaceStore((s) => s.promptTemplatesModalOpen);
+  const openPromptTemplatesModal = useCustomWorkspaceStore((s) => s.openPromptTemplatesModal);
+  const closePromptTemplatesModal = useCustomWorkspaceStore((s) => s.closePromptTemplatesModal);
   const sidebarMode = useCustomWorkspaceStore((s) => s.sidebarMode);
   const zenMode = useCustomWorkspaceStore((s) => s.zenMode);
   const setZenMode = useCustomWorkspaceStore((s) => s.setZenMode);
@@ -251,6 +257,12 @@ export function CustomOuterShell() {
           closeCouncilLaunchModal();
           return;
         }
+        if (promptTemplatesModalOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closePromptTemplatesModal();
+          return;
+        }
         if (groupContextPickerOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -288,6 +300,13 @@ export function CustomOuterShell() {
       const code = e.code;
 
       // Surface & modal toggles work even when the chat composer is focused (outside terminal)
+      if (lower === "p" || code === "KeyP") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (promptTemplatesModalOpen) closePromptTemplatesModal();
+        else openPromptTemplatesModal();
+        return;
+      }
       if (lower === "g" || code === "KeyG") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -450,6 +469,9 @@ export function CustomOuterShell() {
     closeSurface,
     openGroupContextPicker,
     closeGroupContextPicker,
+    promptTemplatesModalOpen,
+    openPromptTemplatesModal,
+    closePromptTemplatesModal,
     setZenMode,
     toggleArrayFilter,
     resetFilters,
@@ -490,6 +512,8 @@ export function CustomOuterShell() {
   return (
     <>
       <GroupContextPickerModal />
+      <PromptTemplatesModal />
+      <PromptTemplateAutocomplete />
       <CouncilLaunchModal />
       <SwarmLaunchModal />
       <CouncilAutoRunner />
@@ -680,6 +704,22 @@ export function CustomOuterShell() {
                 />
               </button>
             ) : null}
+
+            {/* Prompt Templates Toolbox button */}
+            <button
+              type="button"
+              onClick={() => openPromptTemplatesModal()}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors max-sm:h-9 max-sm:px-2.5 sm:py-1",
+                promptTemplatesModalOpen
+                  ? "bg-(--summit-soft) text-(--summit-accent)"
+                  : "hover:bg-accent hover:text-foreground",
+              )}
+              title="Prompt Templates (/prompt or Alt+P)"
+            >
+              <BookMarkedIcon className="size-4 sm:size-3.5" />
+              <span>Prompts</span>
+            </button>
 
             {/* Attach Group Context button (kept separate as a composer action) */}
             <button
