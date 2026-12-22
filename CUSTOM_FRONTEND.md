@@ -1,8 +1,8 @@
-# Summit
+# Ascend
 
 **An unofficial custom frontend for T3 Code: run every agent from one workspace.** Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-Summit is a **personal frontend overlay** for T3 Code Desktop (`thelaggingway/t3code`, branch `custom-frontend`). It sits on top of stock [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code). Nothing underneath changes: same desktop binary, same server, same mobile apps, same contracts, same providers.
+Ascend is a **personal frontend overlay** for T3 Code Desktop (`thelaggingway/t3code`, branch `custom-frontend`). It sits on top of stock [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code). Nothing underneath changes: same desktop binary, same server, same mobile apps, same contracts, same providers.
 
 Load this UI with **View → Use Custom Frontend…**. This guide describes the branch. The downloadable build can lag behind it. Check the release `VERSION` against your desktop version before installing. Only load a build you trust: it runs with desktop permissions.
 

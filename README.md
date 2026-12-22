@@ -1,11 +1,11 @@
 > [!NOTE]
-> **Summit, an unofficial custom frontend for T3 Code (`thelaggingway/t3code`, branch `custom-frontend`)**: Not affiliated with T3 Tools, Inc. This personal overlay keeps the upstream desktop app, server, mobile apps and contracts. The branch adds the **Summit UI/UX redesign** (design concept & 5-layout methodology by [Fayeque Peerzade](https://x.com/fayequepeerzade): Ridge, Vista, Traverse, Drift, Horizon + Sidebar × Home mix-and-match, top-right **Views** directory & **Layout** menu, light/dark tokens and mobile parity) alongside Fleet Canvas, Agent Swarm, Advisory Council, Agent Feed, Amp Threads (`Alt+A`), Capy (`Alt+Y`), Hoplite (`Alt+O`) and a unified model picker.
+> **Ascend, an unofficial custom frontend for T3 Code (`thelaggingway/t3code`, branch `custom-frontend`)**: Not affiliated with T3 Tools, Inc. This personal overlay keeps the upstream desktop app, server, mobile apps and contracts. The branch adds the **Summit UI/UX redesign** (design concept & 5-layout methodology by [Fayeque Peerzade](https://x.com/fayequepeerzade): Ridge, Vista, Traverse, Drift, Horizon + Sidebar × Home mix-and-match, top-right **Views** directory & **Layout** menu, light/dark tokens and mobile parity) alongside Fleet Canvas, Agent Swarm, Advisory Council, Agent Feed, Amp Threads (`Alt+A`), Capy (`Alt+Y`), Hoplite (`Alt+O`) and a unified model picker.
 >
 > See the [guide](./CUSTOM_FRONTEND.md) for installation, shortcuts, the optional `:3774` companion and rollback. The [latest build](https://github.com/thelaggingway/t3code/releases/tag/custom-frontend-latest) can lag behind the [changelog](./CUSTOM_FRONTEND_CHANGELOG.md). See also [screenshots](./docs/custom-frontend/) and [fork guidance](./AGENTS.md). The rest of this README describes upstream T3 Code.
 
 <p align="center">
   <a href="./CUSTOM_FRONTEND.md#visual-tour">
-    <img src="./docs/custom-frontend/home-light.png" width="100%" alt="Summit Home: composer over ridgeline scenery, threads ready for review, and the grouped thread sidebar" />
+    <img src="./docs/custom-frontend/home-light.png" width="100%" alt="Ascend Home: composer over ridgeline scenery, threads ready for review, and the grouped thread sidebar" />
   </a>
 </p>
 

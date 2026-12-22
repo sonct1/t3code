@@ -27,7 +27,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
 ### Documentation
 
-- The overlay is now called **Summit**. The branch, install path and release tag keep their names, so existing installs update as before.
+- The overlay is now called **Ascend**. Summit remains the name of its visual system and layouts. The branch, install path and release tag keep their names, so existing installs update as before.
 - The guide has a **Network access** section: which outside services the overlay can reach, and when.
 
 ## 2026-12-21
