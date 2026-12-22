@@ -2567,8 +2567,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setDraggingGroupId(null);
                     setDropTarget(null);
                   }}
-                  style={{ backgroundColor: `color-mix(in srgb, ${group.color} 11%, transparent)` }}
-                  className="group/hdr flex h-7.5 cursor-grab items-center gap-1 rounded-lg pr-1.5 pl-2 transition-colors active:cursor-grabbing max-sm:h-10"
+                  className="group/hdr flex h-7.5 cursor-grab items-center gap-1 rounded-lg pr-1.5 pl-2 transition-colors hover:bg-sidebar-row-hover active:cursor-grabbing max-sm:h-10"
                 >
                   <button
                     type="button"

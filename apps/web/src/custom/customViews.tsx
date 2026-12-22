@@ -65,7 +65,7 @@ export const CUSTOM_VIEWS: readonly CustomViewDefinition[] = [
     description: "One orchestrator, many workers",
     shortcut: "Alt+S",
     Icon: WorkflowIcon,
-    iconClass: "text-sky-500",
+    iconClass: "text-muted-foreground",
   },
   {
     kind: "council",
@@ -74,7 +74,7 @@ export const CUSTOM_VIEWS: readonly CustomViewDefinition[] = [
     description: "Several models debate one question",
     shortcut: "Alt+K",
     Icon: UsersIcon,
-    iconClass: "text-violet-500",
+    iconClass: "text-muted-foreground",
   },
   {
     kind: "amp",
@@ -83,7 +83,7 @@ export const CUSTOM_VIEWS: readonly CustomViewDefinition[] = [
     description: "Threads and orbs from Amp",
     shortcut: "Alt+A",
     Icon: ZapIcon,
-    iconClass: "text-orange-500",
+    iconClass: "text-muted-foreground",
   },
   {
     kind: "capy",
@@ -92,7 +92,7 @@ export const CUSTOM_VIEWS: readonly CustomViewDefinition[] = [
     description: "Captains, docks, issues and reviews",
     shortcut: "Alt+Y",
     Icon: SparklesIcon,
-    iconClass: "text-emerald-500",
+    iconClass: "text-muted-foreground",
   },
   {
     kind: "hoplite",
@@ -101,7 +101,7 @@ export const CUSTOM_VIEWS: readonly CustomViewDefinition[] = [
     description: "Cloud threads, PR fixes and terminal",
     shortcut: "Alt+O",
     Icon: ShieldAlertIcon,
-    iconClass: "text-sky-500",
+    iconClass: "text-muted-foreground",
   },
 ];
 
