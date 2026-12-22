@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
+import { ComposerControl } from "../components/chat/ComposerControl";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../composerDraftStore";
 import { useEnvironmentModelPreferences, useEnvironmentSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
@@ -224,51 +226,62 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
         const mentionText = formatComposerModelMention(slot.providerInstanceId, slot.modelId);
 
         return (
-          <button
-            key={slot.id}
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => handleInsertQuickslot(slot.providerInstanceId, slot.modelId)}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              setManagerAnchor(event.currentTarget);
-            }}
-            title={mentionText}
-            className="inline-flex h-6 max-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border/70 bg-muted/35 px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
-          >
-            {entry ? (
-              <ProviderInstanceIcon
-                driverKind={entry.driverKind}
-                displayName={entry.displayName}
-                accentColor={entry.accentColor}
-                acpRegistryAgentId={entry.acpRegistryAgentId}
-                acpRegistryIconUrl={entry.acpRegistryIconUrl}
-                showBadge={shouldShowInstanceBadge(entry, providerEntries)}
-                size="compact"
-                iconClassName="opacity-85"
-              />
-            ) : (
-              <SparklesIcon className="size-3 shrink-0 opacity-70" />
-            )}
-            <span className="max-w-24 truncate">{displayLabel}</span>
-          </button>
+          <Tooltip key={slot.id}>
+            <TooltipTrigger
+              render={
+                <ComposerControl
+                  size="xs"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => handleInsertQuickslot(slot.providerInstanceId, slot.modelId)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setManagerAnchor(event.currentTarget);
+                  }}
+                  className="max-w-36 gap-1.5"
+                >
+                  {entry ? (
+                    <ProviderInstanceIcon
+                      driverKind={entry.driverKind}
+                      displayName={entry.displayName}
+                      accentColor={entry.accentColor}
+                      acpRegistryAgentId={entry.acpRegistryAgentId}
+                      acpRegistryIconUrl={entry.acpRegistryIconUrl}
+                      showBadge={shouldShowInstanceBadge(entry, providerEntries)}
+                      size="compact"
+                    />
+                  ) : (
+                    <SparklesIcon className="size-3.5 shrink-0 opacity-70" />
+                  )}
+                  <span data-composer-label className="max-w-24 truncate">
+                    {displayLabel}
+                  </span>
+                </ComposerControl>
+              }
+            />
+            <TooltipPopup side="top">{mentionText}</TooltipPopup>
+          </Tooltip>
         );
       })}
 
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => handleOpenManager(event.currentTarget)}
-        aria-label="Quản lý Model Quickslots"
-        title="Thêm / quản lý Model Quickslots"
-        className={cn(
-          "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border/60 bg-transparent px-1.5 text-2xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground",
-          managerAnchor && "border-border bg-accent text-foreground",
-        )}
-      >
-        <PlusIcon className="size-3 shrink-0" />
-        {modelQuickslots.length === 0 ? <span>Quickslots</span> : null}
-      </button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ComposerControl
+              size="xs"
+              aria-label="Quản lý Model Quickslots"
+              aria-pressed={managerAnchor !== null}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => handleOpenManager(event.currentTarget)}
+            >
+              <PlusIcon className="size-3.5 shrink-0" />
+              {modelQuickslots.length === 0 ? (
+                <span data-composer-label>Quickslots</span>
+              ) : null}
+            </ComposerControl>
+          }
+        />
+        <TooltipPopup side="top">Thêm / quản lý Model Quickslots</TooltipPopup>
+      </Tooltip>
 
       {managerAnchor ? (
         <SummitPopover
