@@ -715,7 +715,7 @@ export function CustomOuterShell() {
                   ? "bg-(--summit-soft) text-(--summit-accent)"
                   : "hover:bg-accent hover:text-foreground",
               )}
-              title="Prompt Templates (/prompt or Alt+P)"
+              title="Prompt Templates (:: or Alt+P)"
             >
               <BookMarkedIcon className="size-4 sm:size-3.5" />
               <span>Prompts</span>

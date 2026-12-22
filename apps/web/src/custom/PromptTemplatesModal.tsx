@@ -119,7 +119,7 @@ export function PromptTemplatesModal() {
   }, [allTemplates]);
 
   const filteredTemplates = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^\/+/, "");
+    const q = query.trim().toLowerCase().replace(/^[:/]+/, "");
     return allTemplates.filter((tpl) => {
       if (activeTag === "custom" && tpl.isPreset) return false;
       if (activeTag !== "all" && activeTag !== "custom" && !tpl.tags.includes(activeTag)) {
@@ -207,7 +207,7 @@ export function PromptTemplatesModal() {
       body: editBody,
     });
     setEditing(false);
-    setNotice(`Saved /${cleanName}`);
+    setNotice(`Saved ::${cleanName}`);
   };
 
   const handleImportFiles = async (files: FileList | null) => {
@@ -307,8 +307,9 @@ export function PromptTemplatesModal() {
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold">Prompt Templates</h2>
               <p className="truncate text-2xs text-muted-foreground">
-                Type <code className="font-mono text-foreground">/name [args]</code> or{" "}
-                <code className="font-mono text-foreground">/prompt</code> in composer, then press{" "}
+                Type <code className="font-mono text-foreground">::</code> or{" "}
+                <code className="font-mono text-foreground">::name [args]</code> in composer, then
+                press{" "}
                 <kbd className="rounded border border-border px-1 font-mono text-3xs">Tab</kbd>
               </p>
             </div>
@@ -386,9 +387,9 @@ export function PromptTemplatesModal() {
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-medium text-muted-foreground">Command name (slash)</span>
+                <span className="font-medium text-muted-foreground">Trigger name (::name)</span>
                 <div className="flex items-center rounded-lg border border-border bg-background px-2.5">
-                  <span className="font-mono text-muted-foreground">/</span>
+                  <span className="font-mono text-muted-foreground">::</span>
                   <input
                     type="text"
                     value={editName}
@@ -508,7 +509,7 @@ export function PromptTemplatesModal() {
                   className="size-2.5 rounded-full"
                   style={{ backgroundColor: argTemplate.color ?? "#38bdf8" }}
                 />
-                <code className="font-mono text-sm font-semibold">/{argTemplate.name}</code>
+                <code className="font-mono text-sm font-semibold">::{argTemplate.name}</code>
                 {argTemplate.argumentHint ? (
                   <span className="font-mono text-xs text-muted-foreground">
                     {argTemplate.argumentHint}
@@ -581,7 +582,7 @@ export function PromptTemplatesModal() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search /command, description, tag, or content..."
+                  placeholder="Search ::name, description, tag, or content..."
                   className="w-full bg-transparent text-xs outline-none"
                   autoFocus
                 />
@@ -682,7 +683,7 @@ export function PromptTemplatesModal() {
                             style={{ backgroundColor: tpl.color ?? "#38bdf8" }}
                           />
                           <code className="font-mono text-xs font-semibold text-foreground">
-                            /{tpl.name}
+                            ::{tpl.name}
                           </code>
                           {tpl.argumentHint ? (
                             <span className="font-mono text-2xs text-muted-foreground">

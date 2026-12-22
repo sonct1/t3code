@@ -130,11 +130,11 @@ export const PRESET_PROMPT_TEMPLATES: readonly PromptTemplate[] = [
   },
 ];
 
-/** Sanitize a command name into a clean slash slug (lowercase, letters/digits/-/_/.). */
+/** Sanitize a command name into a clean trigger slug (lowercase, letters/digits/-/_/.). */
 export function sanitizeTemplateName(raw: string): string {
   return raw
     .trim()
-    .replace(/^\/+/, "")
+    .replace(/^[:/]+/, "")
     .toLowerCase()
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9._-]/g, "");
