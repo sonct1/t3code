@@ -17,10 +17,12 @@ export function threadStateLabel(
 export function ThreadMark({
   thread,
   provider,
+  showBadge = false,
   asNode,
 }: {
   thread: CustomThreadItem;
   provider: SidebarProviderEntry | null;
+  showBadge?: boolean;
   asNode: boolean;
 }) {
   const live = thread.status === "working";
@@ -43,20 +45,24 @@ export function ThreadMark({
     );
   }
   return (
-    <span className="relative flex size-4 shrink-0 items-center justify-center">
+    <span
+      className="relative inline-flex shrink-0 items-center"
+      title={provider.displayName}
+    >
       <ProviderInstanceIcon
         driverKind={provider.driverKind}
         displayName={provider.displayName}
         accentColor={provider.accentColor}
         acpRegistryAgentId={provider.acpRegistryAgentId}
         acpRegistryIconUrl={provider.acpRegistryIconUrl}
-        showBadge
-        className="size-4"
+        showBadge={showBadge}
+        size="compact"
+        iconClassName="opacity-75"
       />
       {stateClass ? (
         <span
           className={cn(
-            "absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-sidebar",
+            "absolute -bottom-0.5 -left-0.5 size-2 rounded-full ring-2 ring-sidebar",
             stateClass,
             live && !thread.hasPendingApproval && "motion-safe:animate-status-pulse",
           )}

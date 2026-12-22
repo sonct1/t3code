@@ -100,6 +100,7 @@ import {
 } from "./SidebarPanels";
 import { useStartNewThread } from "./useStartNewThread";
 import { routeSegments } from "./threadRoute";
+import { shouldShowInstanceBadge } from "../providerInstances";
 import { ThreadMark, threadStateLabel } from "./ThreadMark";
 import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
 import { SummitMenu, type SummitMenuItem } from "./SummitPopover";
@@ -932,11 +933,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     const currentGroupId = groupOfThread.get(t.key) ?? null;
     const currentParentKey = effectiveParentOf.get(t.key) ?? null;
     const isMenuOpen = menuThreadKey === t.key;
+    const envProviderMap = providerEntriesByEnv.get(t.environmentId);
     const provider =
-      (t.providerInstanceId
-        ? providerEntriesByEnv.get(t.environmentId)?.get(t.providerInstanceId as never)
-        : null) ?? null;
-    const providerAccountName = provider?.displayName?.trim() || null;
+      (t.providerInstanceId ? envProviderMap?.get(t.providerInstanceId as never) : null) ?? null;
+    const showProviderBadge = Boolean(
+      provider && envProviderMap && shouldShowInstanceBadge(provider, envProviderMap.values()),
+    );
     const state = threadStateLabel(t);
     // Skip what the surrounding section, or a single machine, already says.
     const place = [
@@ -1006,7 +1008,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           )}
         >
           <span className="relative z-1 mt-0.5">
-            <ThreadMark thread={t} provider={provider} asNode={asNode} />
+            <ThreadMark
+              thread={t}
+              provider={provider}
+              showBadge={showProviderBadge}
+              asNode={asNode}
+            />
           </span>
 
           {selectMode ? (
@@ -1059,21 +1066,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     />
                   ))
                 : null}
-              {compact && providerAccountName ? (
-                <span
-                  className="max-w-20 shrink-0 truncate rounded bg-muted/70 px-1 text-3xs font-medium text-muted-foreground"
-                  title={providerAccountName}
-                >
-                  {providerAccountName}
-                </span>
-              ) : null}
               <time className="shrink-0 text-2xs text-muted-foreground">
                 {formatRelativeTime(t.updatedAtMs)}
               </time>
             </div>
 
-            {compact ||
-            !(state || providerAccountName || place || threadLabelItems.length > 0) ? null : (
+            {compact || !(state || place || threadLabelItems.length > 0) ? null : (
               <div
                 className={cn(
                   "flex min-w-0 items-center gap-1.5 overflow-hidden text-2xs leading-4 text-muted-foreground",
@@ -1082,14 +1080,6 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               >
                 {state ? (
                   <span className={cn("shrink-0 font-medium", state.className)}>{state.text}</span>
-                ) : null}
-                {providerAccountName ? (
-                  <span
-                    className="max-w-28 shrink-0 truncate rounded bg-muted/70 px-1 text-3xs font-medium text-muted-foreground"
-                    title={providerAccountName}
-                  >
-                    {providerAccountName}
-                  </span>
                 ) : null}
                 {place ? <span className="min-w-0 truncate">{place}</span> : null}
                 {threadLabelItems.map((label) => (
@@ -1115,8 +1105,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               }}
               className={cn(
                 "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
-                compact ||
-                  !(state || providerAccountName || place || threadLabelItems.length > 0)
+                compact || !(state || place || threadLabelItems.length > 0)
                   ? "relative mt-0.25"
                   : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
               )}
