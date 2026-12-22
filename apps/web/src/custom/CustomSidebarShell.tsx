@@ -509,6 +509,14 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               : null;
         const basePinned = Boolean(s.pinnedAt);
         const pinned = key in pinnedOverrides ? Boolean(pinnedOverrides[key]) : basePinned;
+        const status = deriveCustomThreadStatus(s);
+        const isWaiting =
+          status !== "archived" &&
+          status !== "settled" &&
+          Boolean(
+            (s.runtime?.status === "running" && s.blockedOnThreadWait === true) ||
+              s.runtime?.status === "idle",
+          );
         return {
           key,
           id: String(s.id),
@@ -522,7 +530,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             String(s.projectId),
           title: s.title || "Untitled thread",
           branch: s.branch,
-          status: deriveCustomThreadStatus(s),
+          status,
+          isWaiting,
           hasPendingApproval: s.hasPendingApprovals || s.hasPendingUserInput,
           pinned,
           updatedAtMs: resolveThreadActivityMs(s),

@@ -8,6 +8,7 @@ export function threadStateLabel(
   thread: CustomThreadItem,
 ): { text: string; className: string } | null {
   if (thread.hasPendingApproval) return { text: "Needs you", className: "text-(--summit-wait)" };
+  if (thread.isWaiting) return { text: "Waiting", className: "text-info-foreground" };
   if (thread.status === "working") return { text: "Working", className: "text-(--summit-live)" };
   if (thread.status === "settled") return { text: "Settled", className: "text-muted-foreground" };
   if (thread.status === "archived") return { text: "Archived", className: "text-muted-foreground" };
@@ -27,11 +28,14 @@ export function ThreadMark({
   asNode: boolean;
 }) {
   const live = thread.status === "working";
+  const waiting = Boolean(thread.isWaiting);
   const stateClass = thread.hasPendingApproval
     ? "bg-amber-500"
-    : live
-      ? "bg-(--summit-live)"
-      : null;
+    : waiting
+      ? "bg-info-foreground"
+      : live
+        ? "bg-(--summit-live)"
+        : null;
   if (asNode || !provider) {
     return (
       <span className="flex size-4 shrink-0 items-center justify-center">

@@ -52,6 +52,7 @@ export interface CustomThreadItem {
   branch: string | null;
   cwd?: string | null;
   status: CustomThreadStatus;
+  isWaiting?: boolean;
   hasPendingApproval: boolean;
   pinned: boolean;
   updatedAtMs: number;
