@@ -214,7 +214,7 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
   return (
     <div
       data-custom-model-quickslots="true"
-      className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 px-1"
+      className="me-2 flex min-w-0 shrink flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {modelQuickslots.map((slot) => {
         const entry = entryById.get(slot.providerInstanceId);
@@ -234,7 +234,7 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
               setManagerAnchor(event.currentTarget);
             }}
             title={mentionText}
-            className="inline-flex h-6 max-w-36 items-center gap-1.5 rounded-md border border-border/70 bg-muted/35 px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
+            className="inline-flex h-6 max-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border/70 bg-muted/35 px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
           >
             {entry ? (
               <ProviderInstanceIcon
@@ -262,7 +262,7 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
         aria-label="Quản lý Model Quickslots"
         title="Thêm / quản lý Model Quickslots"
         className={cn(
-          "inline-flex h-6 items-center gap-1 rounded-md border border-border/60 bg-transparent px-1.5 text-2xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground",
+          "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border/60 bg-transparent px-1.5 text-2xs text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground",
           managerAnchor && "border-border bg-accent text-foreground",
         )}
       >

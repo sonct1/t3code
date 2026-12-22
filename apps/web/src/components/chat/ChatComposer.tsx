@@ -5472,6 +5472,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       : gt`Secure all (${{ count: keys.length }})`}
                   </Button>
                 ) : null}
+                <ModelQuickslotsBar environmentId={environmentId} target={composerDraftTarget} />
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
@@ -5565,9 +5566,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           </div>
         </div>
       </div>
-      {!isComposerCollapsedMobile ? (
-        <ModelQuickslotsBar environmentId={environmentId} target={composerDraftTarget} />
-      ) : null}
     </form>
   );
   return (
