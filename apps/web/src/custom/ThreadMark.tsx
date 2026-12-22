@@ -50,6 +50,7 @@ export function ThreadMark({
         accentColor={provider.accentColor}
         acpRegistryAgentId={provider.acpRegistryAgentId}
         acpRegistryIconUrl={provider.acpRegistryIconUrl}
+        showBadge
         className="size-4"
       />
       {stateClass ? (
