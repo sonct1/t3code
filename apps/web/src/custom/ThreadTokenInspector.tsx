@@ -2,37 +2,18 @@ import { useMemo, useState } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 
+import { ComposerControl } from "../components/chat/ComposerControl";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "../components/chat/ThreadDetailsUsage";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
-import { useThreadProjection } from "../state/entities";
+import { useQuietThreadVisibleTurnItems, useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
+import { deriveThreadTokenStats, type DerivedThreadTokenStats } from "./threadTokenStats";
 import { formatCacheHit } from "./tokenCache";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 
-interface NormalizedTokenStats {
-  threadTitle: string;
-  environmentLabel: string;
-  branch: string | null;
-  usedTokens: number;
-  maxTokens: number | null;
-  totalProcessedTokens: number | null;
-  inputTokens: number | null;
-  cachedInputTokens: number | null;
-  uncachedInputTokens: number | null;
-  outputTokens: number | null;
-  reasoningOutputTokens: number | null;
-  lastUsedTokens: number | null;
-  lastInputTokens: number | null;
-  lastCachedInputTokens: number | null;
-  lastUncachedInputTokens: number | null;
-  lastOutputTokens: number | null;
-  lastReasoningOutputTokens: number | null;
-  toolUses: number | null;
-  durationMs: number | null;
-  autoCompactThreshold: number | null;
-  costLabel: string | null;
-  isDemo: boolean;
+interface NormalizedTokenStats extends DerivedThreadTokenStats {
+  readonly isDemo: boolean;
 }
 
 function fmtTokens(n: number | null | undefined): string {
@@ -73,139 +54,21 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
 
   const { allThreads } = useCustomThreadsData();
   const projection = useThreadProjection(threadRef);
+  const visibleTurnItems = useQuietThreadVisibleTurnItems(threadRef);
   const key = `${threadRef.environmentId}:${threadRef.threadId}`;
   const activeItem = allThreads.find((thread) => thread.key === key);
 
   const stats: NormalizedTokenStats | null = useMemo(() => {
     if (!activeItem || (!projection && !activeItem.isDemo && !previewSample)) return null;
 
-    // 1. Real thread projection with live contextUsage (unless user toggled sample preview)
     if (!activeItem.isDemo && !previewSample && projection) {
-      const proj = projection.projection;
-      const activeProviderThread =
-        proj.providerThreads.find((pt) => pt.id === proj.thread.activeProviderThreadId) ??
-        proj.providerThreads.at(-1) ??
-        null;
-      const u = activeProviderThread?.contextUsage ?? null;
-
-      // Always compute turn-level aggregation so partial contextUsage (e.g. ACP reporting only
-      // usedTokens/maxTokens) still falls back to turn.tokenUsage when available.
-      const turns = proj.providerTurns ?? [];
-      let sumIn = 0;
-      let sumCached = 0;
-      let hasInput = false;
-      let cacheComplete = true;
-      let sumOut = 0;
-      let sumReason = 0;
-      let turnLastIn: number | null = null;
-      let turnLastCached: number | null = null;
-      let turnLastOut: number | null = null;
-      let turnLastReason: number | null = null;
-      let hasAnyTurnUsage = false;
-      for (const turn of turns) {
-        const tu = turn.tokenUsage;
-        if (tu) {
-          hasAnyTurnUsage = true;
-          if (tu.inputTokens != null) hasInput = true;
-          if (tu.inputTokens == null || (tu.inputTokens > 0 && tu.cachedInputTokens == null)) {
-            cacheComplete = false;
-          }
-          sumIn += tu.inputTokens ?? 0;
-          sumCached += tu.cachedInputTokens ?? 0;
-          sumOut += tu.outputTokens ?? 0;
-          sumReason += tu.reasoningOutputTokens ?? 0;
-          turnLastIn = tu.inputTokens ?? null;
-          turnLastCached = tu.cachedInputTokens ?? null;
-          turnLastOut = tu.outputTokens ?? null;
-          turnLastReason = tu.reasoningOutputTokens ?? null;
-        }
-      }
-
-      if (u || hasAnyTurnUsage) {
-        // Keep both counts on the same basis. A context-only report can omit both.
-        const input = u?.inputTokens ?? (hasInput ? sumIn : null);
-        const cached = u?.inputTokens != null
-          ? u.cachedInputTokens ?? null
-          : hasInput && cacheComplete ? sumCached : null;
-        const uncached =
-          input != null && cached != null && input >= cached ? input - cached : null;
-        const output = u?.outputTokens ?? (hasAnyTurnUsage ? sumOut : null);
-        const reasoning =
-          u?.reasoningOutputTokens ?? (hasAnyTurnUsage && sumReason > 0 ? sumReason : null);
-        const totalProcessed =
-          u?.totalProcessedTokens ??
-          (input != null || output != null ? (input ?? 0) + (output ?? 0) : null);
-
-        const lastInput = u?.lastInputTokens ?? (hasAnyTurnUsage ? turnLastIn : null);
-        const lastCached = u?.lastInputTokens != null
-          ? u.lastCachedInputTokens ?? null
-          : turnLastCached;
-        const lastUncached =
-          lastInput != null && lastCached != null && lastInput >= lastCached
-            ? lastInput - lastCached
-            : null;
-        const lastOutput = u?.lastOutputTokens ?? (hasAnyTurnUsage ? turnLastOut : null);
-        const lastReasoning =
-          u?.lastReasoningOutputTokens ?? (hasAnyTurnUsage ? turnLastReason : null);
-
-        return {
-          threadTitle: activeItem.title,
-          environmentLabel: activeItem.environmentLabel,
-          branch: activeItem.branch,
-          usedTokens: u?.usedTokens ?? (hasAnyTurnUsage ? sumIn + sumOut : 0),
-          maxTokens: u?.maxTokens ?? null,
-          totalProcessedTokens: totalProcessed,
-          inputTokens: input,
-          cachedInputTokens: cached,
-          uncachedInputTokens: uncached,
-          outputTokens: output,
-          reasoningOutputTokens: reasoning,
-          lastUsedTokens:
-            u?.lastUsedTokens ??
-            (lastInput != null || lastOutput != null
-              ? (lastInput ?? 0) + (lastOutput ?? 0)
-              : null),
-          lastInputTokens: lastInput,
-          lastCachedInputTokens: lastCached,
-          lastUncachedInputTokens: lastUncached,
-          lastOutputTokens: lastOutput,
-          lastReasoningOutputTokens: lastReasoning,
-          toolUses: u?.toolUses ?? null,
-          durationMs: u?.durationMs ?? null,
-          autoCompactThreshold: u?.autoCompactThreshold ?? null,
-          costLabel: u?.cost
-            ? `${u.cost.currency === "USD" ? "$" : ""}${u.cost.amount.toFixed(4)}`
-            : null,
-          isDemo: false,
-        };
-      }
       return {
-        threadTitle: activeItem.title,
-        environmentLabel: activeItem.environmentLabel,
-        branch: activeItem.branch,
-        usedTokens: 0,
-        maxTokens: null,
-        totalProcessedTokens: null,
-        inputTokens: null,
-        cachedInputTokens: null,
-        uncachedInputTokens: null,
-        outputTokens: null,
-        reasoningOutputTokens: null,
-        lastUsedTokens: null,
-        lastInputTokens: null,
-        lastCachedInputTokens: null,
-        lastUncachedInputTokens: null,
-        lastOutputTokens: null,
-        lastReasoningOutputTokens: null,
-        toolUses: null,
-        durationMs: null,
-        autoCompactThreshold: null,
-        costLabel: null,
+        ...deriveThreadTokenStats(projection.projection, visibleTurnItems ?? []),
         isDemo: false,
       };
     }
 
-    // 2. Demo thread realistic telemetry (refreshes when simulating a turn)
+    // Demo thread / sample preview telemetry
     const seed = activeItem.key.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
     const bump = demoTurnBump * 6_400;
     const maxTokens = 200_000;
@@ -214,25 +77,21 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
     const uncached = Math.max(0, usedTokens - cached);
     const output = 4_200 + (seed % 19) * 320 + demoTurnBump * 1_150;
     const reasoning = Math.round(output * 0.35);
-    const totalProcessed = usedTokens + output + demoTurnBump * 12_000;
     const lastCached = 18_400 + (seed % 9) * 900 + demoTurnBump * 2_200;
     const lastUncached = 2_100 + (seed % 7) * 240;
     const lastOutput = 980 + (seed % 5) * 180;
     const lastReasoning = Math.round(lastOutput * 0.32);
 
     return {
-      threadTitle: activeItem.title,
-      environmentLabel: activeItem.environmentLabel,
-      branch: activeItem.branch,
       usedTokens,
       maxTokens,
-      totalProcessedTokens: totalProcessed,
+      usedPercentage: Math.round((usedTokens / maxTokens) * 100),
       inputTokens: usedTokens,
       cachedInputTokens: cached,
       uncachedInputTokens: uncached,
       outputTokens: output,
       reasoningOutputTokens: reasoning,
-      lastUsedTokens: lastCached + lastUncached + lastOutput,
+      activeTurnCount: 3 + (seed % 5) + demoTurnBump,
       lastInputTokens: lastCached + lastUncached,
       lastCachedInputTokens: lastCached,
       lastUncachedInputTokens: lastUncached,
@@ -241,19 +100,16 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       toolUses: 4 + (seed % 8) + demoTurnBump * 2,
       durationMs: 3_400 + (seed % 6) * 850,
       autoCompactThreshold: 160_000,
-      costLabel: `$${((uncached * 0.000003) + (cached * 0.0000003) + (output * 0.000015)).toFixed(4)}`,
+      costLabel: `$${(uncached * 0.000003 + cached * 0.0000003 + output * 0.000015).toFixed(4)}`,
       isDemo: true,
     };
-  }, [activeItem, projection, demoTurnBump, previewSample]);
+  }, [activeItem, projection, visibleTurnItems, demoTurnBump, previewSample]);
 
   if (!stats) return null;
 
   const cacheHit = formatCacheHit(stats.inputTokens, stats.cachedInputTokens);
   const lastHit = formatCacheHit(stats.lastInputTokens, stats.lastCachedInputTokens);
-  const pct =
-    stats.maxTokens && stats.maxTokens > 0
-      ? Math.min(100, Math.round((stats.usedTokens / stats.maxTokens) * 100))
-      : null;
+  const pct = stats.usedPercentage;
   const tone = contextTone(pct);
   const ringOffset =
     RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, pct ?? 0)) / 100);
@@ -266,11 +122,18 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       ? (stats.autoCompactThreshold / stats.maxTokens) * 100
       : null;
   const hasDetailedUsage =
-    stats.totalProcessedTokens != null ||
     stats.inputTokens != null ||
     stats.outputTokens != null ||
     stats.lastInputTokens != null ||
     stats.lastOutputTokens != null;
+  const activeTurnsMeta = [
+    stats.activeTurnCount > 0
+      ? `${stats.activeTurnCount} ${stats.activeTurnCount === 1 ? "turn" : "turns"}`
+      : null,
+    stats.costLabel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const lastTurnMeta = [
     stats.toolUses != null ? `${stats.toolUses} tools` : null,
     stats.durationMs != null ? fmtDuration(stats.durationMs) : null,
@@ -284,13 +147,16 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         openOnHover
         delay={0}
         closeDelay={120}
-        render={<button type="button" data-composer-token-inspector />}
-        className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors",
-          open
-            ? "bg-accent text-foreground"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )}
+        render={
+          <ComposerControl
+            size="sm"
+            data-composer-token-inspector=""
+            className={cn(
+              "px-1.5 tabular-nums",
+              open ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          />
+        }
         aria-label={[
           `Thread tokens: ${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`,
           cacheHit ? `${cacheHit} cached` : null,
@@ -299,7 +165,8 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
           .join(" · ")}
       >
         <svg
-          className="size-3.5 shrink-0 -rotate-90"
+          data-composer-control-icon=""
+          className="size-4 shrink-0 -rotate-90"
           viewBox="0 0 16 16"
           aria-hidden="true"
         >
@@ -332,8 +199,9 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
           />
         </svg>
         <span
+          data-composer-control-label=""
           className={cn(
-            "hidden @min-[34rem]/composer-footer:inline",
+            "hidden tabular-nums @min-[34rem]/composer-footer:inline",
             tone === "error"
               ? "text-error-foreground light:brightness-85"
               : tone === "warning"
@@ -345,6 +213,14 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
             ? `${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`
             : "Tokens"}
         </span>
+        {cacheHit ? (
+          <span
+            data-composer-control-label=""
+            className="hidden text-muted-foreground tabular-nums @min-[40rem]/composer-footer:inline"
+          >
+            · {cacheHit}
+          </span>
+        ) : null}
       </PopoverTrigger>
 
       <PopoverPopup
@@ -381,7 +257,12 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                 }
                 description={
                   pct !== null
-                    ? [`${pct}% used`, stats.autoCompactThreshold ? `Auto-compact at ${fmtTokens(stats.autoCompactThreshold)}` : ""].filter(Boolean)
+                    ? [
+                        `${pct}% used`,
+                        stats.autoCompactThreshold
+                          ? `Auto-compact at ${fmtTokens(stats.autoCompactThreshold)}`
+                          : "",
+                      ].filter(Boolean)
                     : []
                 }
                 tooltip={
@@ -407,17 +288,29 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                 }
               />
             </div>
+            {pct !== null || stats.autoCompactThreshold !== null ? (
+              <div className="flex items-center justify-between gap-2 px-2.5 pt-1 text-2xs text-muted-foreground tabular-nums">
+                <span>{pct !== null ? `${pct}% used` : ""}</span>
+                <span>
+                  {stats.autoCompactThreshold
+                    ? `Auto-compact at ${fmtTokens(stats.autoCompactThreshold)}`
+                    : !hasDetailedUsage
+                      ? "Context window only"
+                      : ""}
+                </span>
+              </div>
+            ) : null}
           </ThreadDetailsSection>
 
           {hasDetailedUsage ? (
             <>
               <ThreadDetailsSection
                 headingId="thread-token-totals-heading"
-                title="Thread totals"
+                title="Active provider turns"
                 actions={
-                  stats.costLabel ? (
+                  activeTurnsMeta ? (
                     <span className="font-mono text-2xs text-muted-foreground tabular-nums">
-                      {stats.costLabel}
+                      {activeTurnsMeta}
                     </span>
                   ) : undefined
                 }
@@ -429,18 +322,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                     tone={null}
                     value={cacheHit ?? "—"}
                     tooltip={<RowTooltip label="Cache hit" value={cacheHit ?? "—"} />}
-                  />
-                  <UsageRow
-                    label="Total processed"
-                    fill={null}
-                    tone={null}
-                    value={fmtTokens(stats.totalProcessedTokens)}
-                    tooltip={
-                      <RowTooltip
-                        label="Total processed"
-                        value={fmtTokens(stats.totalProcessedTokens)}
-                      />
-                    }
                   />
                   <UsageRow
                     label="Cached input"
@@ -473,18 +354,20 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                     value={fmtTokens(stats.outputTokens)}
                     tooltip={<RowTooltip label="Output" value={fmtTokens(stats.outputTokens)} />}
                   />
-                  <UsageRow
-                    label="Reasoning"
-                    fill={null}
-                    tone={null}
-                    value={fmtTokens(stats.reasoningOutputTokens)}
-                    tooltip={
-                      <RowTooltip
-                        label="Reasoning"
-                        value={fmtTokens(stats.reasoningOutputTokens)}
-                      />
-                    }
-                  />
+                  {stats.reasoningOutputTokens != null && stats.reasoningOutputTokens > 0 ? (
+                    <UsageRow
+                      label="Reasoning"
+                      fill={null}
+                      tone={null}
+                      value={fmtTokens(stats.reasoningOutputTokens)}
+                      tooltip={
+                        <RowTooltip
+                          label="Reasoning"
+                          value={fmtTokens(stats.reasoningOutputTokens)}
+                        />
+                      }
+                    />
+                  ) : null}
                 </div>
               </ThreadDetailsSection>
 
@@ -508,18 +391,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                     tooltip={<RowTooltip label="Last turn cache hit" value={lastHit ?? "—"} />}
                   />
                   <UsageRow
-                    label="Uncached in"
-                    fill={null}
-                    tone={null}
-                    value={fmtTokens(stats.lastUncachedInputTokens)}
-                    tooltip={
-                      <RowTooltip
-                        label="Last turn uncached in"
-                        value={fmtTokens(stats.lastUncachedInputTokens)}
-                      />
-                    }
-                  />
-                  <UsageRow
                     label="Cached in"
                     fill={null}
                     tone={null}
@@ -528,6 +399,18 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                       <RowTooltip
                         label="Last turn cached in"
                         value={fmtTokens(stats.lastCachedInputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Uncached in"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.lastUncachedInputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Last turn uncached in"
+                        value={fmtTokens(stats.lastUncachedInputTokens)}
                       />
                     }
                   />
@@ -543,18 +426,21 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                       />
                     }
                   />
-                  <UsageRow
-                    label="Reasoning"
-                    fill={null}
-                    tone={null}
-                    value={fmtTokens(stats.lastReasoningOutputTokens)}
-                    tooltip={
-                      <RowTooltip
-                        label="Last turn reasoning"
-                        value={fmtTokens(stats.lastReasoningOutputTokens)}
-                      />
-                    }
-                  />
+                  {stats.lastReasoningOutputTokens != null &&
+                  stats.lastReasoningOutputTokens > 0 ? (
+                    <UsageRow
+                      label="Reasoning"
+                      fill={null}
+                      tone={null}
+                      value={fmtTokens(stats.lastReasoningOutputTokens)}
+                      tooltip={
+                        <RowTooltip
+                          label="Last turn reasoning"
+                          value={fmtTokens(stats.lastReasoningOutputTokens)}
+                        />
+                      }
+                    />
+                  ) : null}
                 </div>
               </ThreadDetailsSection>
             </>
@@ -565,8 +451,8 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
               showHeading={false}
             >
               <div className="px-2.5 py-1 text-2xs text-muted-foreground">
-                Detailed input/output/cache breakdown is not reported by this provider
-                (context window only).
+                Active provider reports context window usage only (no per-turn input/output/cache
+                breakdown).
               </div>
             </ThreadDetailsSection>
           )}

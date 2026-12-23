@@ -5,7 +5,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 ## 2026-12-23
 
 - Added opt-in local Markdown sync for custom prompt templates, with first-run migration, conflict copies and sync status in Prompts.
-- **Composer thread token meter** now matches T3 Code's Usage styling: a neutral 14px progress ring beside the context count (warning at 80% used, error at 90%), with cache removed from the chip and the popup using stock-style rows while keeping Thread totals and Last turn details.
+- **Composer thread token meter** now uses stock `ComposerControl` alignment (matching the model picker's baseline and optical cap-height), shows compact `· XX%` cache hit rate when available for the active provider, derives context via stock `deriveLatestContextWindowSnapshot` (fixing stale/missing `maxTokens`, `/compact`, and `rolled_back` runs), scopes turn breakdowns to the active provider thread, and displays `% used` and `Auto-compact` directly inside the `ThreadDetailsSection` popup.
 
 ## 2026-12-22
 
