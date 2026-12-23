@@ -149,10 +149,10 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         closeDelay={120}
         render={
           <ComposerControl
-            size="xs"
+            size="sm"
             data-composer-token-inspector=""
             className={cn(
-              "gap-1.5 px-1.5 tabular-nums",
+              "gap-1.5 px-1.5 font-normal tabular-nums",
               open ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           />
@@ -206,7 +206,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
               ? "text-error-foreground light:brightness-85"
               : tone === "warning"
                 ? "text-warning-foreground light:brightness-85"
-                : "text-foreground/80",
+                : "text-muted-foreground",
           )}
         >
           {stats.usedTokens > 0
