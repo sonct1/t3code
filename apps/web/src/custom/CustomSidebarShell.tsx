@@ -1179,8 +1179,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           {/* Quick actions float over the right side, so a row at rest gives its title the full width. */}
           <div
             className={cn(
-              "absolute top-1/2 z-2 flex -translate-y-1/2 items-center rounded-lg border border-border bg-popover shadow-sm transition-opacity pointer-coarse:hidden",
-              compact ? "p-0.5" : "gap-0.5 p-1",
+              "absolute top-1/2 z-2 flex -translate-y-1/2 items-center rounded-lg border border-border bg-popover p-0.5 shadow-sm transition-opacity pointer-coarse:hidden",
+              !compact && "gap-0.5",
               hasChildren ? "right-11" : "right-1.5",
               isMenuOpen
                 ? "opacity-100"
@@ -1196,10 +1196,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 }}
                 className={cn(
                   "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
-                  compact ? "size-5.5" : "size-7",
+                  compact ? "size-5" : "size-6",
                 )}
               >
-                <PanelTopIcon className={compact ? "size-3" : "size-3.5"} />
+                <PanelTopIcon className={compact ? "size-3" : "size-3.25"} />
               </button>
             </SummitTooltip>
             <SummitTooltip content="New nested child thread">
@@ -1221,10 +1221,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 }}
                 className={cn(
                   "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
-                  compact ? "size-5.5" : "size-7",
+                  compact ? "size-5" : "size-6",
                 )}
               >
-                <PlusIcon className={compact ? "size-3" : "size-3.5"} />
+                <PlusIcon className={compact ? "size-3" : "size-3.25"} />
               </button>
             </SummitTooltip>
             {t.status !== "archived" ? (
@@ -1242,10 +1242,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }}
                   className={cn(
                     "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-amber-500",
-                    compact ? "size-5.5" : "size-7",
+                    compact ? "size-5" : "size-6",
                   )}
                 >
-                  <ArchiveIcon className={compact ? "size-3" : "size-3.5"} />
+                  <ArchiveIcon className={compact ? "size-3" : "size-3.25"} />
                 </button>
               </SummitTooltip>
             ) : null}
@@ -1258,10 +1258,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 }}
                 className={cn(
                   "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
-                  compact ? "size-5.5" : "size-7",
+                  compact ? "size-5" : "size-6",
                 )}
               >
-                <MoreHorizontalIcon className={compact ? "size-3.5" : "size-4"} />
+                <MoreHorizontalIcon className="size-3.5" />
               </button>
             </SummitTooltip>
           </div>
