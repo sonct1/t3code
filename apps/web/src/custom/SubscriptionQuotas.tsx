@@ -25,8 +25,8 @@ import {
   TrendingUpIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 
 import { barColor } from "../components/usage/UsageLimits";
 import { PROVIDER_PRESENTATION } from "../components/usage/usageProviders";
@@ -557,154 +557,102 @@ export function CompactSubscriptionQuotas({
   );
 }
 
-/**
- * Option 1: Global Bottom Status Bar Subscription Quota Pills + Compact Pop-up.
- * Visible across Chat, Canvas, Home, Feed, and Spaces.
- */
+export function SubscriptionQuotaPopup({
+  quotas,
+}: {
+  quotas: ReturnType<typeof useSubscriptionQuotas>;
+}) {
+  const { providers, showUsed, refreshing, refreshNow } = quotas;
+  return (
+    <PopoverPopup
+      side="top"
+      padding="compact"
+      initialFocus={false}
+      aria-label="Subscription Quotas"
+      className="w-[350px] max-w-[92vw]"
+    >
+      <div className="py-1">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <GaugeIcon className="size-3.5 text-primary" />
+            <span>Subscription Quotas</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <SummitTooltip content="Refresh subscription quotas">
+              <button
+                type="button"
+                aria-label="Refresh subscription quotas"
+                onClick={() => void refreshNow()}
+                disabled={refreshing}
+                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
+              </button>
+            </SummitTooltip>
+            <PopoverClose
+              aria-label="Close subscription quotas"
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <XIcon className="size-3.5" />
+            </PopoverClose>
+          </div>
+        </div>
+        <CompactSubscriptionQuotas providers={providers} showUsed={showUsed} />
+      </div>
+    </PopoverPopup>
+  );
+}
+
 export function BottomBarSubscriptionQuotas() {
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-  const { providers, showUsed, refreshing, refreshNow } = useSubscriptionQuotas({
-    autoRefreshWhenStale: open,
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node | null;
-      if (
-        target &&
-        !triggerRef.current?.contains(target) &&
-        !popoverRef.current?.contains(target)
-      ) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onDown);
-    };
-  }, [open]);
-
+  const quotas = useSubscriptionQuotas({ autoRefreshWhenStale: open });
+  const { providers, showUsed } = quotas;
   if (providers.length === 0) return null;
 
   const visiblePills = providers.slice(0, 3);
-  const overflowCount = Math.max(0, providers.length - visiblePills.length);
+  const overflowCount = providers.length - visiblePills.length;
 
-  const rect = triggerRef.current?.getBoundingClientRect();
-  const popLeft = rect
-    ? Math.max(12, Math.min(window.innerWidth - 362, rect.left + rect.width / 2 - 175))
-    : 12;
-  const popBottom = rect ? Math.max(36, window.innerHeight - rect.top + 6) : 36;
-
+  // All badges open the same ledger. One trigger keeps it open across the gaps.
   return (
-    <>
-      <div ref={triggerRef} className="inline-flex items-center gap-1">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        openOnHover
+        delay={0}
+        closeDelay={120}
+        aria-description="Show all subscription limits"
+        className="inline-flex items-center gap-1 rounded-md"
+      >
         {visiblePills.map((p) => {
-          const account = p.accounts[0];
-          const windows = summaryWindows(account?.windows ?? []);
+          const windows = summaryWindows(p.accounts[0]?.windows ?? []);
           return (
-            <SummitTooltip
+            <span
               key={p.id}
-              content={
-                <div className="max-h-[50vh] space-y-1 overflow-hidden">
-                  <div className="font-medium">{p.label} · {showUsed ? "Used" : "Left"}</div>
-                  {p.accounts.map((a) => (
-                    <div key={a.id}>
-                      <div className="font-medium">{a.label}{a.active ? " · Current" : a === account ? " · Shown" : ""}</div>
-                      {a.windows.map((w) => (
-                        <div key={w.id}>{w.label} · {w.stale ? "Expired" : `${usageLimitDisplayPercent(w.remaining, showUsed)}%`}{w.resetLabel && ` · ${w.resetLabel}`}</div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              }
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-md bg-foreground/[0.035] px-2 py-0.5 text-2xs text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground dark:bg-foreground/[0.055] dark:hover:bg-foreground/10",
+                open && "bg-foreground/10 dark:bg-foreground/10",
+              )}
             >
-              <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                className={cn(
-                  "relative isolate inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-md bg-foreground/[0.035] px-2 py-0.5 text-2xs text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground dark:bg-foreground/[0.055] dark:hover:bg-foreground/10",
-                  open && "bg-foreground/10 dark:bg-foreground/10",
-                )}
-              >
-                <span className="max-w-14 truncate">{p.shortLabel}</span>
-                {windows.length === 0 ? "—" : windows.map((w, index) => (
-                  <span key={w.id} className="inline-flex items-center gap-1 font-medium tabular-nums">
-                    {index > 0 && <span className="text-muted-foreground/60">/</span>}
-                    <span className={quotaColors(w.remaining, w.severity).value}>
-                      <span className="sr-only">{w.label} </span>
-                      {usageLimitDisplayPercent(w.remaining, showUsed)}%
-                    </span>
+              <span className="max-w-14 truncate">{p.shortLabel}</span>
+              {windows.length === 0 ? "—" : windows.map((w, index) => (
+                <span key={w.id} className="inline-flex items-center gap-1 font-medium tabular-nums">
+                  {index > 0 && <span className="text-muted-foreground/60">/</span>}
+                  <span className={quotaColors(w.remaining, w.severity).value}>
+                    <span className="sr-only">{w.label} </span>
+                    {usageLimitDisplayPercent(w.remaining, showUsed)}%
                   </span>
-                ))}
-              </button>
-            </SummitTooltip>
+                </span>
+              ))}
+            </span>
           );
         })}
-        {overflowCount > 0 ? (
-          <SummitTooltip content="Show all subscription limits">
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              className="rounded-full border border-border bg-background/50 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              +{overflowCount}
-            </button>
-          </SummitTooltip>
-        ) : null}
-      </div>
-
-      {open && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              ref={popoverRef}
-              className="fixed z-[9995] w-[350px] max-w-[92vw] rounded-xl border border-border bg-popover/98 p-3 shadow-2xl backdrop-blur"
-              style={{ left: popLeft, bottom: popBottom }}
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <GaugeIcon className="size-3.5 text-primary" />
-                  <span>Subscription Quotas</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <SummitTooltip content="Refresh subscription quotas">
-                    <button
-                      type="button"
-                      onClick={() => void refreshNow()}
-                      disabled={refreshing}
-                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-                    >
-                      <RefreshCwIcon className={cn("size-3", refreshing && "animate-spin")} />
-                    </button>
-                  </SummitTooltip>
-                  <SummitTooltip content="Close">
-                    <button
-                      type="button"
-                      onClick={() => setOpen(false)}
-                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      <XIcon className="size-3.5" />
-                    </button>
-                  </SummitTooltip>
-                </div>
-              </div>
-              <CompactSubscriptionQuotas providers={providers} showUsed={showUsed} />
-            </div>,
-            document.body,
-          )
-        : null}
-    </>
+        {overflowCount > 0 && (
+          <span className="rounded-full border border-border bg-background/50 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+            +{overflowCount}
+          </span>
+        )}
+      </PopoverTrigger>
+      <SubscriptionQuotaPopup quotas={quotas} />
+    </Popover>
   );
 }
 
