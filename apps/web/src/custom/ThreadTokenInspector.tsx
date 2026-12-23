@@ -11,6 +11,7 @@ import {
   XIcon,
 } from "lucide-react";
 
+import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
 import { useCustomThreadsData } from "./useCustomThreadsData";
@@ -261,17 +262,19 @@ export function ThreadTokenInspector() {
       : null;
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        openOnHover
+        delay={0}
+        closeDelay={120}
+        render={<button type="button" />}
         className={cn(
           "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors",
           open
             ? "bg-primary/20 text-primary"
             : "text-foreground/85 hover:bg-accent hover:text-foreground",
         )}
-        title="Per-thread token & telemetry breakdown"
+        aria-description="Show token usage and cache details"
       >
         <GaugeIcon className="size-3 text-sky-400" />
         <span className="tabular-nums">
@@ -284,10 +287,10 @@ export function ThreadTokenInspector() {
             · {stats.cacheHitPct}% cached
           </span>
         ) : null}
-      </button>
+      </PopoverTrigger>
 
-      {open ? (
-        <div className="fixed right-3 bottom-9 z-50 w-80 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-2xl">
+      <PopoverPopup side="top" width="md" padding="none" initialFocus={false} aria-label="Thread Token Telemetry">
+        <div className="p-3 text-xs">
           <div className="mb-2 flex items-start justify-between gap-2 border-b border-border pb-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -301,6 +304,7 @@ export function ThreadTokenInspector() {
             </div>
             <button
               type="button"
+              aria-label="Close token details"
               onClick={() => setOpen(false)}
               className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
@@ -464,7 +468,7 @@ export function ThreadTokenInspector() {
             </div>
           ) : null}
         </div>
-      ) : null}
-    </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
