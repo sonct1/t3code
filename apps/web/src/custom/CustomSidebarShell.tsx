@@ -1106,7 +1106,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <div className="flex items-center gap-1.5">
               <span
                 className={cn(
-                  "min-w-0 flex-1 truncate text-[0.8125rem] leading-5",
+                  "min-w-0 flex-1 truncate leading-5",
+                  compact ? "text-[0.8125rem]" : "text-sm",
                   isSelected ? "font-semibold text-(--summit-accent)" : "font-medium",
                 )}
               >
@@ -1125,7 +1126,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     />
                   ))
                 : null}
-              <time className="shrink-0 text-2xs text-muted-foreground">
+              <time
+                className={cn(
+                  "shrink-0 text-muted-foreground",
+                  compact ? "text-2xs" : "text-[11.5px]",
+                )}
+              >
                 {formatRelativeTime(t.updatedAtMs)}
               </time>
             </div>
@@ -1133,7 +1139,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             {compact ? null : (
               <div
                 className={cn(
-                  "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-hidden text-2xs leading-4 text-muted-foreground",
+                  "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-4 text-muted-foreground",
                   hasChildren && "pr-9",
                 )}
               >
