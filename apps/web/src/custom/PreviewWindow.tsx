@@ -1,3 +1,9 @@
+import { createPortal } from "react-dom";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import "./previewWindow.css";
+import { observeResize } from "~/lib/observeResize";
+import { Button } from "~/components/ui/button";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Dialog, DialogPopup, DialogTitle } from "~/components/ui/dialog";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -5,7 +11,7 @@ import { useGT } from "gt-react";
 import { MinusIcon, PlusIcon, ScanIcon, XIcon, Maximize2Icon } from "lucide-react";
 import { FileSurfaceAction } from "~/components/files/fileSurfaceChrome";
 import {
-  windowControlsOverlayHeight,
+  getNativeTitlebarHeight,
   onWindowControlsOverlayGeometryChange,
 } from "~/lib/windowControlsOverlay";
 
@@ -20,6 +26,8 @@ const edges = {
   se: "-bottom-1 -right-1 cursor-nwse-resize",
 };
 type Rect = { x: number; y: number; width: number; height: number };
+// Annotation and video slides temporarily remove the handles but keep the same popup.
+const imageLayouts = new WeakMap<HTMLElement, { rect: Rect; restore: Rect | null }>();
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 // Keep the dialog primitive in charge of focus, dismissal and nested overlays.
@@ -43,13 +51,19 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
             ':scope > [data-slot="dialog-title"] + div:has(> button)',
           )
         : null;
-    if (title) {
+    popup.dataset.previewWindow = kind;
+    let stopMeasure: (() => void) | undefined;
+    if (title && popup.querySelector("[data-file-window-toolbar]")) {
+      popup.dataset.fileWindow = "";
       title.dataset.previewTitle = "";
-      title.classList.add("cursor-move", "select-none");
+      const measure = () =>
+        popup.style.setProperty("--preview-actions-width", title.offsetWidth + "px");
+      measure();
+      stopMeasure = observeResize(title, measure);
     }
     const key = "ascend.preview.size." + kind;
     const bounds = () => {
-      const top = windowControlsOverlayHeight(view) + 8;
+      const top = getNativeTitlebarHeight(view) + 8;
       return {
         x: 8,
         y: top,
@@ -75,7 +89,10 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
       width,
       height,
     };
-    let restore: Rect | null = null;
+    const previous = kind === "image" ? imageLayouts.get(popup) : undefined;
+    if (previous) rect = previous.rect;
+    let restore: Rect | null = previous?.restore ?? null;
+    popup.toggleAttribute("data-preview-maximized", !!restore);
     let gesture: {
       id: number;
       edge: string;
@@ -123,6 +140,7 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
         restore = rect;
         rect = bounds();
       }
+      popup.toggleAttribute("data-preview-maximized", !!restore);
       paint();
     };
     const start = (event: PointerEvent) => {
@@ -193,10 +211,13 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
     popup.addEventListener("lostpointercapture", stop);
     popup.addEventListener("dblclick", toggle);
     return () => {
-      if (title) {
-        delete title.dataset.previewTitle;
-        title.classList.remove("cursor-move", "select-none");
-      }
+      if (kind === "image") imageLayouts.set(popup, { rect, restore });
+      stopMeasure?.();
+      if (title) delete title.dataset.previewTitle;
+      delete popup.dataset.fileWindow;
+      delete popup.dataset.previewWindow;
+      delete popup.dataset.previewMaximized;
+      popup.style.removeProperty("--preview-actions-width");
       unsubscribe();
       view.cancelAnimationFrame(frame);
       view.removeEventListener("resize", resize);
@@ -261,9 +282,20 @@ export function PreviewZoom({
       >
         <MinusIcon className="size-4" />
       </FileSurfaceAction>
-      <FileSurfaceAction label={gt`Reset zoom to 100%`} onPress={() => change(1)}>
-        <span className="text-xs tabular-nums">{Math.round(scale * 100)}%</span>
-      </FileSurfaceAction>
+      <SharedTooltipTrigger
+        label={gt`Reset zoom to 100%`}
+        render={
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={gt`Reset zoom to 100%`}
+            onClick={() => change(1)}
+          />
+        }
+      >
+        <span className="min-w-8 text-xs tabular-nums">{Math.round(scale * 100)}%</span>
+      </SharedTooltipTrigger>
       <FileSurfaceAction
         label={gt`Zoom in`}
         disabled={scale >= max}
@@ -280,6 +312,68 @@ export function PreviewZoom({
   );
 }
 
+// Keep the portal container stable across both placements. React retains
+// editor state and Chromium can move live frames without reloading them.
+function FilePlacement({
+  name,
+  open,
+  close,
+  children,
+}: {
+  name: string;
+  open: boolean;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const moveToDialog = useStableCallback((slot: HTMLDivElement) => {
+    const home = host?.parentElement;
+    if (!host || !home) return;
+    const move = (to: HTMLElement) => {
+      if (to.moveBefore && to.isConnected && host.isConnected) to.moveBefore(host, null);
+      else to.append(host);
+    };
+    const opener = host.ownerDocument.activeElement;
+    move(slot);
+    return () => {
+      move(home);
+      if (opener && host.contains(opener))
+        queueMicrotask(() => {
+          if (opener.isConnected && home.contains(opener))
+            (opener as HTMLElement).focus({ preventScroll: true });
+        });
+    };
+  });
+  return (
+    <>
+      <div className="contents">
+        <div
+          ref={setHost}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[inherit]"
+        />
+      </div>
+      {host && createPortal(children, host)}
+      {open && host && (
+        <Dialog
+          open
+          onOpenChange={(value) => {
+            if (!value) close();
+          }}
+        >
+          <DialogPopup showCloseButton={false} className="overflow-visible">
+            <DialogTitle className="sr-only">{name}</DialogTitle>
+            <PreviewHandles kind="file" />
+            <div
+              ref={moveToDialog}
+              className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]"
+            />
+          </DialogPopup>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 export function useFileWindow(inDialog = false) {
   const gt = useGT();
   const desktop = useMediaQuery("sm");
@@ -288,6 +382,7 @@ export function useFileWindow(inDialog = false) {
   // Crossing the mobile breakpoint dismisses the floating view permanently.
   if (open && !desktop) setOpen(false);
   return {
+    open,
     action: desktop && !inDialog && (
       <FileSurfaceAction
         label={open ? gt`Close expanded preview` : gt`Expand file preview`}
@@ -297,28 +392,17 @@ export function useFileWindow(inDialog = false) {
       </FileSurfaceAction>
     ),
     zoom: <PreviewZoom scale={scale} change={setScale} min={0.5} max={3} />,
-    scale,
+    textStyle: { "--preview-scale": scale } as React.CSSProperties,
     wrap: (name: string, children: ReactNode) =>
       inDialog ? (
         <>
           {desktop && <PreviewHandles kind="file" />}
           {children}
         </>
-      ) : open && desktop ? (
-        <Dialog open onOpenChange={(value) => setOpen(value)}>
-          <DialogPopup
-            showCloseButton={false}
-            className="overflow-visible [&_[data-surface-subheader]]:cursor-move [&_[data-surface-subheader]]:select-none"
-          >
-            <DialogTitle className="sr-only">{name}</DialogTitle>
-            <PreviewHandles kind="file" />
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
-              {children}
-            </div>
-          </DialogPopup>
-        </Dialog>
       ) : (
-        children
+        <FilePlacement name={name} open={open && desktop} close={() => setOpen(false)}>
+          {children}
+        </FilePlacement>
       ),
   };
 }

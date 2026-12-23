@@ -676,7 +676,7 @@ export function AttachmentFilePreview(props: {
         ) : null
       ) : (
         <div
-          className={cn(FILE_SURFACE_SUBHEADER_CLASS, "h-auto flex-wrap gap-1 py-1")}
+          className={cn(FILE_SURFACE_SUBHEADER_CLASS, "h-auto! flex-wrap gap-1 py-1")}
           data-surface-subheader
         >
           {breadcrumb}
@@ -692,7 +692,8 @@ export function AttachmentFilePreview(props: {
       ) : null}
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        style={{ zoom: canZoom ? previewWindow.scale : 1 }}
+        data-preview-text={canZoom ? "" : undefined}
+        style={canZoom ? previewWindow.textStyle : undefined}
       >
         {body}
       </div>

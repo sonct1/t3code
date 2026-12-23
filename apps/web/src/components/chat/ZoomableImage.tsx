@@ -1,3 +1,4 @@
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useGT } from "gt-react";
 import {
   createContext,
@@ -64,6 +65,7 @@ export function ZoomableImage({
   mimeType,
   onError,
   controls,
+  gallery,
   overlay,
   ref,
 }: {
@@ -72,6 +74,7 @@ export function ZoomableImage({
   mimeType?: string | undefined;
   onError: () => void;
   controls?: HTMLElement | null;
+  gallery?: boolean;
   /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
   overlay?: ReactNode;
   ref?: Ref<ZoomableImageHandle>;
@@ -86,7 +89,7 @@ export function ZoomableImage({
     () => getViewerSize(view),
   );
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
-  const measure = (node: HTMLDivElement) => {
+  const measure = useStableCallback((node: HTMLDivElement) => {
     const update = () => {
       const width = node.clientWidth,
         height = node.clientHeight;
@@ -94,7 +97,7 @@ export function ZoomableImage({
     };
     update();
     return observeResize(node, update);
-  };
+  });
   // Null tracks fit. A manual scale stays in image pixels across resizes.
   const [manual, setZoom] = useState<number | null>(null);
   const dragRef = useRef<{
@@ -124,22 +127,28 @@ export function ZoomableImage({
     maxHeight / (naturalSize.height || 1),
   );
   const scale = overlay ? fit : (manual ?? fit);
-  const zoom = scale / fit;
+  const toggleScale = Math.abs(scale - fit) > 1e-6 ? null : fit < 1 ? 1 : fit * 2;
   const minScale = Math.min(0.05, fit);
-  const maxScale = Math.max(MAX_ZOOM, fit);
+  const maxScale = MAX_ZOOM * Math.max(1, fit);
   const width = naturalSize.width * scale;
   const height = naturalSize.height * scale;
+  const canPan = width > maxWidth + 0.5 || height > maxHeight + 0.5;
 
   useImperativeHandle(
     ref,
     () => ({
       pan(key) {
         const viewport = viewportRef.current;
-        if (!viewport || zoom <= 1) return false;
+        if (!viewport || !canPan) return false;
         // A vertical scrollbar alone must not swallow gallery navigation.
         if (
           (key === "ArrowLeft" || key === "ArrowRight") &&
           viewport.scrollWidth <= viewport.offsetWidth
+        )
+          return false;
+        if (
+          (key === "ArrowUp" || key === "ArrowDown") &&
+          viewport.scrollHeight <= viewport.clientHeight
         )
           return false;
         switch (key) {
@@ -161,7 +170,7 @@ export function ZoomableImage({
         return true;
       },
     }),
-    [zoom],
+    [canPan],
   );
 
   const changeZoom = (next: number | null, point?: { x: number; y: number }) => {
@@ -186,28 +195,30 @@ export function ZoomableImage({
     viewport.scrollTop = anchorY * clamped - (clientY - resized.top);
   };
 
-  const attachViewport = (viewport: HTMLDivElement) => {
+  const wheel = useStableCallback((event: WheelEvent) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    if (!event.ctrlKey || event.deltaY === 0) return;
+    event.preventDefault();
+    const delta =
+      event.deltaY *
+      (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
+    changeZoom(scale * Math.exp(-delta * 0.01), {
+      x: event.clientX,
+      y: event.clientY,
+    });
+  });
+  const attachViewport = useStableCallback((viewport: HTMLDivElement) => {
     viewportRef.current = viewport;
     setMounted(true);
     // Trackpad pinch arrives as a ctrlKey wheel; plain wheels pan through native overflow scrolling.
     // React's onWheel is passive and cannot stop the browser's own page zoom.
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey || event.deltaY === 0) return;
-      event.preventDefault();
-      const delta =
-        event.deltaY *
-        (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
-      changeZoom(scale * Math.exp(-delta * 0.01), {
-        x: event.clientX,
-        y: event.clientY,
-      });
-    };
     viewport.addEventListener("wheel", wheel, { passive: false });
     return () => {
       viewport.removeEventListener("wheel", wheel);
       viewportRef.current = null;
     };
-  };
+  });
 
   return (
     <div
@@ -215,6 +226,7 @@ export function ZoomableImage({
       className={cn(
         "min-w-0",
         controls && "flex w-full min-h-0 flex-1 items-center justify-center overflow-hidden",
+        gallery && controls && "w-[calc(100%-6rem)]",
         overlay && "relative",
       )}
       style={{ marginTop: toolbarOffset }}
@@ -243,13 +255,13 @@ export function ZoomableImage({
           height: height || undefined,
           maxHeight,
           maxWidth,
-          cursor: zoom > 1 ? (dragging ? "grabbing" : "grab") : "zoom-in",
+          cursor: canPan ? (dragging ? "grabbing" : "grab") : scale > fit ? "zoom-out" : "zoom-in",
         }}
         onClick={(event) => {
           // Pointer capture emits a click after dragging; preserve zoom.
           if (suppressClickRef.current || event.detail > 1) return;
           // The first click of a double click already toggles actual size and fit.
-          changeZoom(manual !== null ? null : fit < 1 ? 1 : 2, {
+          changeZoom(toggleScale, {
             x: event.clientX,
             y: event.clientY,
           });
@@ -258,7 +270,7 @@ export function ZoomableImage({
           if (event.ctrlKey || event.metaKey || event.altKey) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            if (!event.repeat) changeZoom(manual !== null ? null : fit < 1 ? 1 : 2);
+            if (!event.repeat) changeZoom(toggleScale);
           } else if (event.key === "+" || event.key === "=") {
             event.preventDefault();
             changeZoom(scale * 1.5);
@@ -273,7 +285,7 @@ export function ZoomableImage({
         onPointerDown={(event) => {
           if (dragRef.current) return;
           suppressClickRef.current = false;
-          if (event.pointerType !== "mouse" || event.button !== 0 || zoom <= 1) return;
+          if (event.pointerType !== "mouse" || event.button !== 0 || !canPan) return;
           const viewport = event.currentTarget;
           const bounds = viewport.getBoundingClientRect();
           if (

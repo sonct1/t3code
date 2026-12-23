@@ -293,7 +293,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         bottomStickOnMobile={false}
         className={
           floating
-            ? "row-start-1 min-h-0 [--media-width:100%] [--media-height:100%]"
+            ? "row-start-1 min-h-0 [--media-width:100%] [--media-height:calc(100%-3rem)]"
             : "row-start-1 h-full max-h-[92vh] w-[92vw] max-w-[92vw] items-center justify-center overflow-visible [--media-width:92vw] [--media-height:min(calc((100vh-var(--native-titlebar-height,0px))*0.86),calc(100vh-var(--native-titlebar-height,0px)-160px))] sm:[--media-width:calc(92vw-96px)]"
         }
         onKeyDown={onKeyDown}
@@ -334,7 +334,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             type="button"
             size="icon"
             variant={floating ? "media-close" : "media-navigation"}
-            className="absolute z-20 left-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
+            className="absolute z-20 left-2 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Previous media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(-1)}
@@ -463,6 +463,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               <ZoomableImage
                 ref={zoomableImageRef}
                 controls={floating ? zoomTarget : null}
+                gallery={floating && imageCount > 1}
                 key={`${index}:${item.src}`}
                 src={item.src}
                 name={item.name}
@@ -494,7 +495,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             type="button"
             size="icon"
             variant={floating ? "media-close" : "media-navigation"}
-            className="absolute z-20 right-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
+            className="absolute z-20 right-2 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Next media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(1)}

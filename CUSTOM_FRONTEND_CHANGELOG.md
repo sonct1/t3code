@@ -4,6 +4,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
 ## 2026-12-24
 
+- Merged **Open in panel** and **Close** into the single file preview toolbar row alongside zoom, copy, and download; fixed SVG/gallery image zoom and pan edge cases and preserved file preview state when expanding.
 - Fixed low-contrast image actions in light mode and stopped expanded files from reopening when the app returns to desktop width.
 - Added movable and resizable desktop chat previews with saved sizes, double-click maximize and restore, image zoom controls, and independent scaling for text, Markdown and code.
 

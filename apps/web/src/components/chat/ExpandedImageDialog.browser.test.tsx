@@ -505,3 +505,35 @@ it("moves, maximizes and resizes the preview without resetting pixel zoom", asyn
     localStorage.removeItem(key);
   }
 });
+
+it("zooms small SVGs beyond their fitted size and keeps 100% clickable", async () => {
+  const original = { width: innerWidth, height: innerHeight };
+  await page.viewport(1100, 780);
+  await using _restore = {
+    [Symbol.asyncDispose]: () => page.viewport(original.width, original.height),
+  };
+  const src =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>',
+    );
+  await using _screen = await render(
+    <ExpandedImageDialog
+      preview={{ images: [{ name: "tiny.svg", src, mimeType: "image/svg+xml" }], index: 0 }}
+      onClose={vi.fn()}
+    />,
+    { router: false },
+  );
+  const plus = page.getByRole("button", { name: "Zoom in" });
+  await expect.element(plus).toBeEnabled();
+  const image = page.getByRole("img", { name: "tiny.svg" });
+  const width = () => image.element().getBoundingClientRect().width;
+  await vi.waitFor(() => expect(width()).toBeGreaterThan(256));
+  const fit = width();
+  await plus.click();
+  expect(width()).toBeGreaterThan(fit);
+  await page.getByRole("button", { name: "Reset zoom to 100%" }).click();
+  expect(width()).toBeCloseTo(32, 0);
+  await image.click();
+  expect(width()).toBeCloseTo(fit, 0);
+});

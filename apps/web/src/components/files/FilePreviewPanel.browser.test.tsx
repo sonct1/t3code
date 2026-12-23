@@ -1,3 +1,4 @@
+import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
 import {
   EnvironmentId,
@@ -8,7 +9,7 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { isMacPlatform } from "~/lib/utils";
@@ -293,6 +294,55 @@ function documentPreview(workspaceMutationId: string, fileRevision: string) {
   };
   return filePreview("report.docx", workspaceMutationId);
 }
+
+it("aligns the nightly panel and close actions with file zoom at both desktop widths", async () => {
+  using _settings = setup();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const original = { width: innerWidth, height: innerHeight };
+  await page.viewport(1200, 800);
+  await using _restore = {
+    [Symbol.asyncDispose]: () => page.viewport(original.width, original.height),
+  };
+  const onOpen = vi.fn();
+  const onClose = vi.fn();
+  await using _screen = await render(
+    <Dialog open onOpenChange={onClose}>
+      <DialogPopup closeButtonSize="icon-xs" className="max-w-5xl overflow-hidden">
+        <DialogTitle className="sr-only">tasks.md</DialogTitle>
+        <div className="flex shrink-0 justify-end py-2 pe-10">
+          <button type="button" onClick={onOpen}>
+            Open in panel
+          </button>
+        </div>
+        <FilePreviewPanel {...markdownPreview(false).props} {...{ dialog: true }} />
+      </DialogPopup>
+    </Dialog>,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect.element(button("Zoom in")).toBeVisible();
+  const toolbar = document.querySelector("[data-file-window-toolbar]")!;
+  const middle = (name: string) => {
+    const rect = button(name).element().getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  };
+  for (const width of [1200, 650]) {
+    await page.viewport(width, 800);
+    await vi.waitFor(() => {
+      expect(Math.abs(middle("Zoom in") - middle("Open in panel"))).toBeLessThan(1.1);
+      expect(Math.abs(middle("Zoom in") - middle("Close"))).toBeLessThan(1.1);
+      expect(toolbar.getBoundingClientRect().right).toBeLessThanOrEqual(
+        button("Open in panel").element().getBoundingClientRect().left + 1,
+      );
+    });
+  }
+  await button("Open in panel").click();
+  expect(onOpen).toHaveBeenCalledOnce();
+  await button("Close").click();
+  expect(onClose).toHaveBeenCalledOnce();
+});
 
 function deepActiveElement() {
   let active = document.activeElement;

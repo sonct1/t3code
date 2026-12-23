@@ -1608,16 +1608,20 @@ it("expands text attachments and changes only the preview scale", async () => {
       file={file}
     />,
   );
+  const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+  await expect.element(zoomIn).toBeVisible();
+  const originalButton = zoomIn.element();
   await screen.getByRole("button", { name: "Expand file preview" }).click();
-  await screen.getByRole("button", { name: "Zoom in" }).click();
+  expect(page.getByRole("button", { name: "Zoom in" }).element()).toBe(originalButton);
+  await page.getByRole("button", { name: "Zoom in" }).click();
   await expect
-    .element(screen.getByRole("button", { name: "Reset zoom to 100%" }))
+    .element(page.getByRole("button", { name: "Reset zoom to 100%" }))
     .toHaveTextContent("125%");
   await page.viewport(520, 780);
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await page.viewport(1100, 780);
   await expect.element(screen.getByRole("button", { name: "Expand file preview" })).toBeVisible();
   await screen.getByRole("button", { name: "Expand file preview" }).click();
-  await screen.getByRole("button", { name: "Close expanded preview" }).click();
+  await page.getByRole("button", { name: "Close expanded preview" }).click();
   await expect.element(screen.getByRole("button", { name: "Expand file preview" })).toBeVisible();
 });

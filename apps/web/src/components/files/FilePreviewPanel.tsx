@@ -1960,10 +1960,18 @@ function FilePreviewPanelContent({
   const canZoom = attachment === undefined && (showsRawText || renderMarkdown);
   return previewWindow.wrap(
     previewPath ?? gt`File preview`,
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div
+      data-preview-body=""
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
       {showsHeader ? (
         <div
-          className={cn(FILE_SURFACE_SUBHEADER_CLASS, "h-auto flex-wrap gap-1 py-1")}
+          className={cn(
+            FILE_SURFACE_SUBHEADER_CLASS,
+            "flex-wrap gap-1 py-1",
+            !inDialog && "h-auto!",
+          )}
+          data-file-window-toolbar={inDialog ? "" : undefined}
           data-surface-subheader
         >
           <ScrollArea
@@ -2086,7 +2094,7 @@ function FilePreviewPanelContent({
               <FolderTree className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {previewWindow.action}
+          {(previewPath !== null || previewWindow.open) && previewWindow.action}
         </div>
       ) : null}
       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
@@ -2149,7 +2157,8 @@ function FilePreviewPanelContent({
         )}
       >
         <div
-          style={{ zoom: canZoom ? previewWindow.scale : 1 }}
+          data-preview-text={canZoom ? "" : undefined}
+          style={canZoom ? previewWindow.textStyle : undefined}
           className={cn(
             "min-w-0 flex-1 flex-col overflow-hidden",
             previewPath

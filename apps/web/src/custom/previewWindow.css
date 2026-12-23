@@ -1,0 +1,54 @@
+/* Nightly owns the panel and close buttons. Keep their handlers and reserve
+   the measured width of the localized label in the file toolbar. */
+[data-slot="dialog-popup"][data-file-window] {
+  overflow: visible;
+  background: var(--background);
+}
+[data-file-window] > [data-preview-title] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  height: 2.5rem;
+  padding-block: 0;
+  padding-inline-end: 2.75rem;
+  align-items: center;
+  z-index: 21;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+[data-file-window] > button:last-child {
+  top: calc(1.25rem - 0.75rem);
+  inset-inline-end: 0.75rem;
+  z-index: 22;
+}
+[data-file-window] > [data-preview-body] {
+  border-radius: inherit;
+}
+[data-file-window] [data-file-window-toolbar] {
+  margin-inline-end: var(--preview-actions-width);
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding-inline-end: 0.25rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-file-window-toolbar] [data-file-breadcrumbs] {
+  min-width: 3rem;
+}
+[data-preview-window] :is([data-surface-subheader], [data-preview-title]) {
+  user-select: none;
+  cursor: move;
+}
+[data-preview-maximized] [data-preview-edge] {
+  display: none;
+}
+[data-preview-maximized] :is([data-surface-subheader], [data-preview-title]) {
+  cursor: default;
+}
+[data-preview-text] {
+  --diffs-font-size: calc(var(--font-size-code, 13px) * var(--preview-scale));
+  --diffs-line-height: calc(20px * var(--preview-scale));
+}
+[data-preview-text] [data-markdown-find-row] > :is(.chat-markdown, pre) {
+  zoom: var(--preview-scale);
+}

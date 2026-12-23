@@ -67,9 +67,10 @@ function subscribeTitlebarArea(listener: () => void): () => void {
   return () => overlay?.removeEventListener("geometrychange", listener);
 }
 
-function getNativeTitlebarHeight(): number {
-  if (isElectron && isMacPlatform(navigator.platform)) return MACOS_TITLEBAR_HEIGHT;
-  const overlay = getWindowControlsOverlay();
+export function getNativeTitlebarHeight(view?: Window): number {
+  if (isElectron && isMacPlatform((view?.navigator ?? navigator).platform))
+    return MACOS_TITLEBAR_HEIGHT;
+  const overlay = getWindowControlsOverlay(view);
   return overlay?.visible ? overlay.getTitlebarAreaRect().bottom : 0;
 }
 
