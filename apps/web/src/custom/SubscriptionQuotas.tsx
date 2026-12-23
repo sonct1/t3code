@@ -633,6 +633,7 @@ function SubscriptionQuotaPopup({
                         reading={limitReading(win.window, now, showUsed)}
                         now={now}
                         accountLabel={account.label}
+                        inlineResetLabel={win.resetLabel}
                         showUsed={showUsed}
                       />
                     ))}
