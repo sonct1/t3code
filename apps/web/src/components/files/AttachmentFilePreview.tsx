@@ -1,3 +1,4 @@
+import { useFileWindow } from "~/custom/PreviewWindow";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
@@ -537,7 +538,7 @@ export function AttachmentFilePreview(props: {
 
   const title = voiceMessageDuration(props) === null ? props.name : gt`Audio preview`;
   const breadcrumb = (
-    <div className="flex min-w-0 flex-1 items-center text-xs">
+    <div className="flex min-w-24 flex-1 items-center text-xs">
       <span className="shrink-0 px-0.5 text-muted-foreground">
         {props.origin ?? gt`Attachment`}
       </span>
@@ -556,8 +557,11 @@ export function AttachmentFilePreview(props: {
       ) : null}
     </div>
   );
+  const previewWindow = useFileWindow();
+  const canZoom = showsRawText || (kind === "markdown" && rendered);
   const actions = (
     <>
+      {canZoom && previewWindow.zoom}
       {showsRawText ? (
         <FileSurfaceAction
           label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -651,6 +655,7 @@ export function AttachmentFilePreview(props: {
           <Trash2Icon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
+      {!props.onClose && !embedded && previewWindow.action}
       {props.onClose ? (
         <FileSurfaceAction
           label={gt({ context: "button, closes the file preview" })`Close`}
@@ -662,14 +667,18 @@ export function AttachmentFilePreview(props: {
     </>
   );
 
-  return (
+  return previewWindow.wrap(
+    title,
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {embedded ? (
         props.actionsTarget ? (
           createPortal(actions, props.actionsTarget)
         ) : null
       ) : (
-        <div className={cn(FILE_SURFACE_SUBHEADER_CLASS)} data-surface-subheader>
+        <div
+          className={cn(FILE_SURFACE_SUBHEADER_CLASS, "h-auto flex-wrap gap-1 py-1")}
+          data-surface-subheader
+        >
           {breadcrumb}
           {actions}
         </div>
@@ -681,7 +690,12 @@ export function AttachmentFilePreview(props: {
             : gt`Preview limited to the first 1 MB. Save the file to read it in full.`}
         </FileSurfaceNotice>
       ) : null}
-      {body}
-    </div>
+      <div
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        style={{ zoom: canZoom ? previewWindow.scale : 1 }}
+      >
+        {body}
+      </div>
+    </div>,
   );
 }

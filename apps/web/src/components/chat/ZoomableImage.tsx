@@ -8,7 +8,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { flushSync } from "react-dom";
+import { PreviewZoom } from "~/custom/PreviewWindow";
+import { observeResize } from "~/lib/observeResize";
+import { createPortal, flushSync } from "react-dom";
 
 import {
   onWindowControlsOverlayGeometryChange,
@@ -30,7 +32,7 @@ function readViewerSize(view: Window) {
 
 const viewerSizes = new WeakMap<Window, ReturnType<typeof readViewerSize>>();
 
-// Cached so an unchanged size keeps its identity: a new one resets the zoom.
+// Keep a stable snapshot until the host window changes size.
 function getViewerSize(view: Window) {
   const next = readViewerSize(view);
   const viewerSize = viewerSizes.get(view);
@@ -61,6 +63,7 @@ export function ZoomableImage({
   name,
   mimeType,
   onError,
+  controls,
   overlay,
   ref,
 }: {
@@ -68,6 +71,7 @@ export function ZoomableImage({
   name: string;
   mimeType?: string | undefined;
   onError: () => void;
+  controls?: HTMLElement | null;
   /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
   overlay?: ReactNode;
   ref?: Ref<ZoomableImageHandle>;
@@ -81,14 +85,18 @@ export function ZoomableImage({
     (onChange) => subscribeViewerSize(view, onChange),
     () => getViewerSize(view),
   );
-  const [zoomState, setZoom] = useState(1);
-  const zoom = overlay ? 1 : zoomState;
-  // A resized viewer refits the image.
-  const [zoomViewerSize, setZoomViewerSize] = useState(viewerSize);
-  if (zoomViewerSize !== viewerSize) {
-    setZoomViewerSize(viewerSize);
-    setZoom(1);
-  }
+  const [area, setArea] = useState<{ width: number; height: number } | null>(null);
+  const measure = (node: HTMLDivElement) => {
+    const update = () => {
+      const width = node.clientWidth,
+        height = node.clientHeight;
+      setArea((old) => (old?.width === width && old.height === height ? old : { width, height }));
+    };
+    update();
+    return observeResize(node, update);
+  };
+  // Null tracks fit. A manual scale stays in image pixels across resizes.
+  const [manual, setZoom] = useState<number | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     pointerType: string;
@@ -104,15 +112,23 @@ export function ZoomableImage({
   const availableHeight = viewerSize.height - 160 - toolbarSpace;
   const toolbarOffset = Math.min(toolbarSpace, Math.max(0, 100 - availableHeight));
   const fittedHeight = Math.min(viewerSize.height * 0.86, availableHeight + toolbarOffset);
-  const maxHeight = Math.max(1, fittedHeight);
+  const maxHeight = Math.max(1, controls && area ? area.height : fittedHeight);
+  const maxWidth = Math.max(
+    1,
+    controls && area ? area.width : viewerSize.width * 0.92 - (viewerSize.width >= 640 ? 96 : 0),
+  );
   // A vector scales without loss, and an SVG without width and height reports a tiny default size.
   const fit = Math.min(
     mimeType === "image/svg+xml" ? Infinity : 1,
-    (viewerSize.width * 0.92 - (viewerSize.width >= 640 ? 96 : 0)) / (naturalSize.width || 1),
+    maxWidth / (naturalSize.width || 1),
     maxHeight / (naturalSize.height || 1),
   );
-  const width = naturalSize.width * fit * zoom;
-  const height = naturalSize.height * fit * zoom;
+  const scale = overlay ? fit : (manual ?? fit);
+  const zoom = scale / fit;
+  const minScale = Math.min(0.05, fit);
+  const maxScale = Math.max(MAX_ZOOM, fit);
+  const width = naturalSize.width * scale;
+  const height = naturalSize.height * scale;
 
   useImperativeHandle(
     ref,
@@ -148,19 +164,23 @@ export function ZoomableImage({
     [zoom],
   );
 
-  const changeZoom = (next: number, point?: { x: number; y: number }) => {
+  const changeZoom = (next: number | null, point?: { x: number; y: number }) => {
     const viewport = viewportRef.current;
-    const clamped = Math.min(MAX_ZOOM, Math.max(1, next));
-    if (!viewport || overlay || zoom === clamped) return;
+    const clamped = next === null ? fit : Math.min(maxScale, Math.max(minScale, next));
+    if (!viewport || overlay) return;
+    if (scale === clamped) {
+      setZoom(next === null ? null : clamped);
+      return;
+    }
     const bounds = viewport.getBoundingClientRect();
     const x = point ? point.x - bounds.left : viewport.clientWidth / 2;
     const y = point ? point.y - bounds.top : viewport.clientHeight / 2;
-    const anchorX = (viewport.scrollLeft + x) / zoom;
-    const anchorY = (viewport.scrollTop + y) / zoom;
+    const anchorX = (viewport.scrollLeft + x) / scale;
+    const anchorY = (viewport.scrollTop + y) / scale;
     const clientX = bounds.left + x;
     const clientY = bounds.top + y;
     // The new size must be laid out before the scroll position can keep the anchor in place.
-    flushSync(() => setZoom(clamped));
+    flushSync(() => setZoom(next === null ? null : clamped));
     const resized = viewport.getBoundingClientRect();
     viewport.scrollLeft = anchorX * clamped - (clientX - resized.left);
     viewport.scrollTop = anchorY * clamped - (clientY - resized.top);
@@ -177,7 +197,7 @@ export function ZoomableImage({
       const delta =
         event.deltaY *
         (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
-      changeZoom(zoom * Math.exp(-delta * 0.01), {
+      changeZoom(scale * Math.exp(-delta * 0.01), {
         x: event.clientX,
         y: event.clientY,
       });
@@ -190,7 +210,27 @@ export function ZoomableImage({
   };
 
   return (
-    <div className={cn("min-w-0", overlay && "relative")} style={{ marginTop: toolbarOffset }}>
+    <div
+      ref={controls ? measure : undefined}
+      className={cn(
+        "min-w-0",
+        controls && "flex w-full min-h-0 flex-1 items-center justify-center overflow-hidden",
+        overlay && "relative",
+      )}
+      style={{ marginTop: toolbarOffset }}
+    >
+      {controls &&
+        naturalSize.width > 0 &&
+        createPortal(
+          <PreviewZoom
+            scale={scale}
+            min={minScale}
+            max={maxScale}
+            change={changeZoom}
+            fit={() => changeZoom(null)}
+          />,
+          controls,
+        )}
       <div
         ref={attachViewport}
         role="region"
@@ -202,27 +242,32 @@ export function ZoomableImage({
           width: width || undefined,
           height: height || undefined,
           maxHeight,
+          maxWidth,
           cursor: zoom > 1 ? (dragging ? "grabbing" : "grab") : "zoom-in",
         }}
         onClick={(event) => {
           // Pointer capture emits a click after dragging; preserve zoom.
           if (suppressClickRef.current || event.detail > 1) return;
-          changeZoom(zoom > 1 ? 1 : 2, { x: event.clientX, y: event.clientY });
+          // The first click of a double click already toggles actual size and fit.
+          changeZoom(manual !== null ? null : fit < 1 ? 1 : 2, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
         onKeyDown={(event) => {
           if (event.ctrlKey || event.metaKey || event.altKey) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            if (!event.repeat) changeZoom(zoom > 1 ? 1 : 2);
+            if (!event.repeat) changeZoom(manual !== null ? null : fit < 1 ? 1 : 2);
           } else if (event.key === "+" || event.key === "=") {
             event.preventDefault();
-            changeZoom(zoom * 1.5);
+            changeZoom(scale * 1.5);
           } else if (event.key === "-") {
             event.preventDefault();
-            changeZoom(zoom / 1.5);
+            changeZoom(scale / 1.5);
           } else if (event.key === "0") {
             event.preventDefault();
-            changeZoom(1);
+            changeZoom(null);
           }
         }}
         onPointerDown={(event) => {
@@ -292,7 +337,7 @@ export function ZoomableImage({
         />
       </div>
       <span className="sr-only" aria-live="polite">
-        {gt`${{ percent: Math.round(zoom * 100) }}% zoom`}
+        {gt`${{ percent: Math.round(scale * 100) }}% zoom`}
       </span>
       {overlay && naturalSize.width ? (
         <ZoomableImageNaturalSize value={naturalSize}>{overlay}</ZoomableImageNaturalSize>

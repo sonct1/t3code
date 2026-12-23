@@ -92,6 +92,12 @@ Capy OpenAPI v1 control plane: Threads (Folders, Needs You, versions, attachment
 
 ## What's Included
 
+### Desktop chat previews
+
+Open an image from chat or use **Expand file preview** in the file panel. Drag the title to move the window, double-click it to maximize or restore, and drag any edge or corner to resize. Image and file windows remember their sizes separately on this device. Press Esc to dismiss the expanded view.
+
+Use **−** and **+** to zoom, or click the percentage for 100%. For images, use **Fit image**, Ctrl + wheel or trackpad pinch, and drag a zoomed image to pan. Text, code and Markdown previews scale independently of the chat. PDFs retain their document controls. Narrow screens and drawing mode keep the original viewer layout.
+
 ### Sidebar & Organization (`CustomSidebarShell`)
 
 - **4 Sidebar Modes**: **Groups** (custom cross-environment folders), **Projects**, **Envs** (machines/servers), and **Stock** (1-click fallback to native T3 Code sidebar), switched from one control under the search box.

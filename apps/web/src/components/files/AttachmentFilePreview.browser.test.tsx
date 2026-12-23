@@ -1596,3 +1596,23 @@ it.each([
     }
   }
 });
+
+it("expands text attachments and changes only the preview scale", async () => {
+  await page.viewport(1100, 780);
+  const file = new File(["a sample"], "sample.txt", { type: "text/plain" });
+  await using screen = await render(
+    <AttachmentFilePreview
+      name={file.name}
+      mimeType={file.type}
+      sizeBytes={file.size}
+      file={file}
+    />,
+  );
+  await screen.getByRole("button", { name: "Expand file preview" }).click();
+  await screen.getByRole("button", { name: "Zoom in" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "Reset zoom to 100%" }))
+    .toHaveTextContent("125%");
+  await screen.getByRole("button", { name: "Close expanded preview" }).click();
+  await expect.element(screen.getByRole("button", { name: "Expand file preview" })).toBeVisible();
+});

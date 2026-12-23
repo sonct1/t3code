@@ -1,3 +1,5 @@
+import { PreviewHandles } from "~/custom/PreviewWindow";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type {
   ChatAttachment,
   ChatFileAttachment,
@@ -619,6 +621,7 @@ export function ComposerFilePreviewDialog({
   readonly onPreviewFileIdChange: (fileId: string | null) => void;
 }) {
   const gt = useGT();
+  const desktop = useMediaQuery("sm");
   const onClose = () => onPreviewFileIdChange(null);
   return (
     <Dialog
@@ -629,31 +632,34 @@ export function ComposerFilePreviewDialog({
     >
       <DialogPopup
         {...composerFloatingLayerProps}
-        className="h-[min(85vh,52rem)] max-w-4xl overflow-hidden"
+        className="h-[min(85vh,52rem)] max-w-4xl overflow-hidden sm:overflow-visible sm:[&_[data-surface-subheader]]:cursor-move"
         showCloseButton={false}
       >
+        {desktop && <PreviewHandles kind="file" />}
         <DialogTitle className="sr-only">{file.name}</DialogTitle>
-        <AttachmentFilePreview
-          key={file.id}
-          name={file.name}
-          mimeType={file.mimeType}
-          sizeBytes={file.sizeBytes}
-          file={file.file}
-          origin={gt({ context: "where an attachment comes from: the unsent message" })`Draft`}
-          {...(file.uploadedAttachmentId && file.uploadEnvironmentId
-            ? {
-                asset: {
-                  environmentId: file.uploadEnvironmentId,
-                  attachmentId: file.uploadedAttachmentId,
-                },
-              }
-            : {})}
-          onRemove={() => {
-            onRemove(file.id);
-            onClose();
-          }}
-          onClose={onClose}
-        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+          <AttachmentFilePreview
+            key={file.id}
+            name={file.name}
+            mimeType={file.mimeType}
+            sizeBytes={file.sizeBytes}
+            file={file.file}
+            origin={gt({ context: "where an attachment comes from: the unsent message" })`Draft`}
+            {...(file.uploadedAttachmentId && file.uploadEnvironmentId
+              ? {
+                  asset: {
+                    environmentId: file.uploadEnvironmentId,
+                    attachmentId: file.uploadedAttachmentId,
+                  },
+                }
+              : {})}
+            onRemove={() => {
+              onRemove(file.id);
+              onClose();
+            }}
+            onClose={onClose}
+          />
+        </div>
       </DialogPopup>
     </Dialog>
   );

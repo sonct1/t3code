@@ -1,3 +1,5 @@
+import { PreviewHandles } from "~/custom/PreviewWindow";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useGT } from "gt-react";
@@ -137,8 +139,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const [imageOffset, setImageOffset] = useState(0);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
   const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<string | null>(null);
+  const desktop = useMediaQuery("sm");
+  const [zoomTarget, setZoomTarget] = useState<HTMLDivElement | null>(null);
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
-  // Drawing happens in place over the current image, so the preview around it never moves.
+  // Drawing uses the native annotation surface and its own coordinate system.
   const [editing, setEditing] = useState(false);
   const [editStatus, setEditStatus] = useState<ImageAnnotationStatus>({
     dirty: false,
@@ -245,6 +249,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 
   if (!item) return null;
   const isVideo = item.type === "video";
+  const floating = desktop && !editing && !isVideo;
   const editTarget = editing && !isVideo ? item.edit : undefined;
   const imageUnavailable = item.src === null || failedImageSrc === item.src;
   const openOriginalLink =
@@ -285,7 +290,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         mediaControlsPlacement="inside"
         showCloseButton={false}
         bottomStickOnMobile={false}
-        className="row-start-1 h-full max-h-[92vh] w-[92vw] max-w-[92vw] items-center justify-center overflow-visible [--media-width:92vw] [--media-height:min(calc((100vh-var(--native-titlebar-height,0px))*0.86),calc(100vh-var(--native-titlebar-height,0px)-160px))] sm:[--media-width:calc(92vw-96px)]"
+        className={
+          floating
+            ? "row-start-1 min-h-0 [--media-width:100%] [--media-height:100%]"
+            : "row-start-1 h-full max-h-[92vh] w-[92vw] max-w-[92vw] items-center justify-center overflow-visible [--media-width:92vw] [--media-height:min(calc((100vh-var(--native-titlebar-height,0px))*0.86),calc(100vh-var(--native-titlebar-height,0px)-160px))] sm:[--media-width:calc(92vw-96px)]"
+        }
         onKeyDown={onKeyDown}
         initialFocus={closeButtonRef}
         finalFocus={() => returnFocus.target}
@@ -305,6 +314,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         <DialogTitle className="sr-only">
           {isVideo ? gt`Expanded video preview` : gt`Expanded image preview`}
         </DialogTitle>
+        {floating && <PreviewHandles kind="image" />}
         {editing && (
           <div className="absolute end-0 top-0 z-20">
             <Button
@@ -322,8 +332,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           <Button
             type="button"
             size="icon"
-            variant="media-navigation"
-            className="left-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
+            variant={floating ? "media-close" : "media-navigation"}
+            className="absolute z-20 left-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Previous media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(-1)}
@@ -332,22 +342,32 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           </Button>
         )}
         <MediaActions source={actionsSource} showTooltip={false}>
-          <div className="relative isolate z-10 flex max-h-full max-w-[var(--media-width)] flex-col items-center">
+          <div
+            className={cn(
+              "relative isolate z-10 flex max-h-full max-w-[var(--media-width)] flex-col items-center",
+              floating &&
+                "h-full min-h-0 w-full overflow-hidden rounded-xl border border-border bg-background shadow-2xl",
+            )}
+          >
             <div
               className={cn(
                 "mb-2 flex w-full min-w-[min(14rem,var(--media-width))] items-center gap-2 contain-inline-size",
+                floating &&
+                  "mb-0 h-12 shrink-0 touch-none select-none cursor-move gap-1 border-b border-border/60 bg-muted/40 px-3",
                 editing && "invisible",
               )}
+              data-preview-title=""
             >
               <span
                 dir="auto"
-                className="mr-auto truncate text-sm font-medium text-white/90"
+                className={cn("mr-auto truncate text-sm font-medium", !floating && "text-white/90")}
                 aria-live="polite"
                 aria-atomic="true"
               >
                 {item.name}
                 {imageCount > 1 ? ` (${index + 1}/${imageCount})` : ""}
               </span>
+              {floating && <div ref={setZoomTarget} className="contents" />}
               {accessibilityDetails && item.source ? (
                 <SharedTooltipTrigger
                   render={
@@ -358,7 +378,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                         setAccessibilityDetailsSrc(showingAccessibilityDetails ? null : item.src)
                       }
                       size="icon"
-                      variant="media-action"
+                      variant={floating ? "ghost" : "media-action"}
                     />
                   }
                   label={contentsLabel}
@@ -392,7 +412,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                       disabled={showingAccessibilityDetails || imageUnavailable}
                       onClick={() => setEditing(true)}
                       size="icon"
-                      variant="media-action"
+                      variant={floating ? "ghost" : "media-action"}
                     />
                   }
                   label={gt`Draw on image`}
@@ -404,7 +424,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                 type="button"
                 ref={closeButtonRef}
                 size="icon"
-                variant="media-action"
+                variant={floating ? "ghost" : "media-action"}
                 onClick={close}
                 aria-label={isVideo ? gt`Close video preview` : gt`Close image preview`}
               >
@@ -432,6 +452,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             ) : (
               <ZoomableImage
                 ref={zoomableImageRef}
+                controls={floating ? zoomTarget : null}
                 key={`${index}:${item.src}`}
                 src={item.src}
                 name={item.name}
@@ -462,8 +483,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           <Button
             type="button"
             size="icon"
-            variant="media-navigation"
-            className="right-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
+            variant={floating ? "media-close" : "media-navigation"}
+            className="absolute z-20 right-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Next media`}
             disabled={editing && editStatus.dirty}
             onClick={() => navigateImage(1)}

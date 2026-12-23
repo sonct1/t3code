@@ -439,3 +439,69 @@ describe("ExpandedImageDialog", () => {
     expect(overlay.querySelector("text")).toBeNull();
   });
 });
+
+it("moves, maximizes and resizes the preview without resetting pixel zoom", async () => {
+  const original = { width: innerWidth, height: innerHeight };
+  await page.viewport(1100, 780);
+  const canvas = document.createElement("canvas");
+  canvas.width = 2400;
+  canvas.height = 1600;
+  const src = canvas.toDataURL();
+  const close = vi.fn();
+  const key = "ascend.preview.size.image";
+  localStorage.removeItem(key);
+  try {
+    await using _screen = await render(
+      <ExpandedImageDialog
+        preview={{ images: [{ name: "large.png", src }], index: 0 }}
+        onClose={close}
+      />,
+      { router: false },
+    );
+    expect(document.querySelector("[data-preview-edge]"), String(innerWidth)).toBeTruthy();
+    const reset = page.getByRole("button", { name: "Reset zoom to 100%" });
+    await expect.element(reset).toBeVisible();
+    await reset.click();
+    const image = page.getByRole("img", { name: "large.png" }).element();
+    expect(image.getBoundingClientRect().width).toBeCloseTo(2400, 0);
+    const popup = page.getByRole("dialog").element();
+    const frame = window.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const drag = async (selector: string, dx: number, dy: number) => {
+      const box = popup.querySelector(selector)!.getBoundingClientRect();
+      const x = frame.left + box.left + box.width / 2;
+      const y = frame.top + box.top + box.height / 2;
+      const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) =>
+        cdp().send("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button: "left",
+          buttons: type === "mouseReleased" ? 0 : 1,
+          clickCount: 1,
+        });
+      await mouse("mousePressed", x, y);
+      await mouse("mouseMoved", x + dx, y + dy);
+      await mouse("mouseReleased", x + dx, y + dy);
+    };
+    const initial = popup.getBoundingClientRect();
+    await drag('[data-preview-edge="se"]', -40, -40);
+    await vi.waitFor(() =>
+      expect(popup.getBoundingClientRect().height).toBeCloseTo(initial.height - 40, 0),
+    );
+    expect(localStorage.getItem(key)).toBeTruthy();
+    expect(image.getBoundingClientRect().width).toBeCloseTo(2400, 0);
+    await drag("[data-preview-title]", 15, 10);
+    await vi.waitFor(() => expect(popup.getBoundingClientRect().x).toBeCloseTo(initial.x + 15, 0));
+    const title = page.getByText("large.png", { exact: true });
+    await title.dblClick();
+    expect(popup.getBoundingClientRect().height).toBeGreaterThan(initial.height);
+    await title.dblClick();
+    expect(popup.getBoundingClientRect().height).toBeCloseTo(initial.height - 40, 0);
+    await page.getByRole("button", { name: "Fit image" }).click();
+    expect(image.getBoundingClientRect().width).toBeLessThan(2400);
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    await page.viewport(original.width, original.height);
+    localStorage.removeItem(key);
+  }
+});

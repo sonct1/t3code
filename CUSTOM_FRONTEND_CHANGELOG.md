@@ -2,6 +2,10 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-24
+
+- Added movable and resizable desktop chat previews with saved sizes, double-click maximize and restore, image zoom controls, and independent scaling for text, Markdown and code.
+
 ## 2026-12-23
 
 - **Sidebar right-click context menu** now matches stock `14px` (`text-sm`) menu typography with `size-4` icons, `cursor-pointer`, and visible `hover:bg-foreground/[0.08]` row highlights.

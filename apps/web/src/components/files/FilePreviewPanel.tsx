@@ -1,3 +1,4 @@
+import { useFileWindow } from "~/custom/PreviewWindow";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -1557,6 +1558,7 @@ function FilePreviewPanelContent({
   selectedFilePending,
   workspaceMutationId,
 }: FilePreviewPanelProps) {
+  const previewWindow = useFileWindow();
   const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
     if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
     onPendingChange(path, pending);
@@ -1953,16 +1955,21 @@ function FilePreviewPanelContent({
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
   const keptDocuments = attachment === undefined ? (keptDocumentPaths ?? []) : [];
   const showsKeptDocument = previewPath !== null && keptDocuments.includes(previewPath);
-  return (
+  const canZoom = attachment === undefined && (showsRawText || renderMarkdown);
+  return previewWindow.wrap(
+    previewPath ?? gt`File preview`,
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {showsHeader ? (
-        <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
+        <div
+          className={cn(FILE_SURFACE_SUBHEADER_CLASS, "h-auto flex-wrap gap-1 py-1")}
+          data-surface-subheader
+        >
           <ScrollArea
             radius="none"
             ref={breadcrumbRef}
             hideScrollbars
             scrollFade
-            className="min-w-0 flex-1"
+            className="min-w-24 flex-1"
             data-file-breadcrumbs
           >
             <div className="flex h-full w-max min-w-full items-center text-xs">
@@ -2005,6 +2012,7 @@ function FilePreviewPanelContent({
               <WrapTextIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
+          {canZoom && previewWindow.zoom}
           {canToggleRendered && renderedMode ? (
             <FileSurfaceAction
               label={renderedToggleLabel(renderedMode, rendered, m)}
@@ -2076,6 +2084,7 @@ function FilePreviewPanelContent({
               <FolderTree className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
+          {previewWindow.action}
         </div>
       ) : null}
       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
@@ -2138,6 +2147,7 @@ function FilePreviewPanelContent({
         )}
       >
         <div
+          style={{ zoom: canZoom ? previewWindow.scale : 1 }}
           className={cn(
             "min-w-0 flex-1 flex-col overflow-hidden",
             previewPath
@@ -2427,7 +2437,7 @@ function FilePreviewPanelContent({
           </FileExplorerPane>
         ) : null}
       </div>
-    </div>
+    </div>,
   );
 }
 
