@@ -1,4 +1,4 @@
-import { AlertCircleIcon, BookMarkedIcon, LayersIcon, LayoutGridIcon, PinIcon } from "lucide-react";
+import { AlertCircleIcon, BookMarkedIcon, LayersIcon, LayoutGridIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useAnchor } from "./SidebarViews";
 import { SummitTooltip } from "./SummitTooltip";
@@ -8,21 +8,18 @@ import { useCustomWorkspaceStore } from "./workspaceStore";
 export function SummitTopControls({
   compact,
   className,
-  pinKey,
   workingCount,
   approvalCount,
   onApproval,
 }: {
   compact: boolean;
   className?: string;
-  pinKey: string | null;
   workingCount: number;
   approvalCount: number;
   onApproval: () => void;
 }) {
   const views = useAnchor();
   const surface = useCustomWorkspaceStore((s) => s.activeSurface);
-  const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
   const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
   const openPrompts = useCustomWorkspaceStore((s) => s.openPromptTemplatesModal);
@@ -34,14 +31,6 @@ export function SummitTopControls({
 
   return (
     <div className={cn("summit-shell flex shrink-0 items-center gap-0.5 text-xs select-none [-webkit-app-region:no-drag]", className)}>
-      {pinKey && (
-        <SummitTooltip content="Pin this thread as a tab" side="bottom">
-          <button type="button" aria-label="Pin tab" className={button} onClick={() => openTab(pinKey)}>
-            <PinIcon className="size-3.5" />
-            {!compact && "Pin tab"}
-          </button>
-        </SummitTooltip>
-      )}
       <SummitTooltip content="Open Fleet Canvas (Alt+C)" side="bottom">
         <button
           type="button"

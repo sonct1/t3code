@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   FolderKanbanIcon,
-  PlusIcon,
   XIcon,
 } from "lucide-react";
 
@@ -53,7 +52,6 @@ export function CustomTabBar() {
   const activeTabKey = useCustomWorkspaceStore((s) => s.activeTabKey);
   const spaceScopedTabs = useCustomWorkspaceStore((s) => s.spaceScopedTabs);
   const setSpaceScopedTabs = useCustomWorkspaceStore((s) => s.setSpaceScopedTabs);
-  const openTab = useCustomWorkspaceStore((s) => s.openTab);
   const closeTab = useCustomWorkspaceStore((s) => s.closeTab);
   const setActiveTabKey = useCustomWorkspaceStore((s) => s.setActiveTabKey);
   const setSelectedDemoThreadKey = useCustomWorkspaceStore((s) => s.setSelectedDemoThreadKey);
@@ -94,9 +92,6 @@ export function CustomTabBar() {
     }
     return null;
   }, [location.pathname]);
-
-  const currentThread = currentRouteKey ? threadByKey.get(currentRouteKey) ?? null : null;
-  const currentIsTabbed = currentRouteKey ? openTabKeys.includes(currentRouteKey) : false;
 
   const activeGroup = useMemo(() => {
     const firstNonUngrouped = filters.groupIds.find((id) => id !== "ungrouped");
@@ -242,10 +237,9 @@ export function CustomTabBar() {
     (s) => selectThreadRightPanelState(s.byThreadKey, currentRouteRef).isOpen,
   );
 
-  const activateThread = (t: CustomThreadItem, asTab = false) => {
+  const activateThread = (t: CustomThreadItem) => {
     closeSurface();
-    if (asTab) openTab(t.key);
-    else if (openTabKeys.includes(t.key)) setActiveTabKey(t.key);
+    if (openTabKeys.includes(t.key)) setActiveTabKey(t.key);
     if (t.isDemo) {
       setSelectedDemoThreadKey(t.key);
     } else {
@@ -260,7 +254,7 @@ export function CustomTabBar() {
     if (needsYouThreads.length === 0) return;
     const curIdx = needsYouThreads.findIndex((t) => t.key === (currentRouteKey ?? activeTabKey));
     const next = needsYouThreads[(curIdx + 1) % needsYouThreads.length] ?? needsYouThreads[0];
-    if (next) activateThread(next, false);
+    if (next) activateThread(next);
   };
 
   if (!customMode) return null;
@@ -268,7 +262,6 @@ export function CustomTabBar() {
     <SummitTopControls
       compact={controlsAreCompact}
       className={inChatHeader ? "summit-header-controls max-sm:hidden" : "pl-1"}
-      pinKey={inChatHeader && !currentIsTabbed ? currentRouteKey : null}
       workingCount={allThreads.filter((t) => t.status === "working").length}
       approvalCount={needsYouThreads.length}
       onApproval={jumpToNextNeedsYou}
@@ -338,7 +331,7 @@ export function CustomTabBar() {
                   closeTab(t.key);
                 }
               }}
-              onClick={() => activateThread(t, false)}
+              onClick={() => activateThread(t)}
               className={cn(
                 "group/tab relative flex max-w-60 shrink-0 cursor-pointer items-center gap-2 border-r border-border pr-1.5 pl-3 transition-colors first:border-l",
                 isActive && activeSurfaceKind === "chat"
@@ -387,23 +380,6 @@ export function CustomTabBar() {
             </div>
           );
         })}
-
-        {/* Deliberate "+ Tab" button for the currently viewed thread */}
-        {currentThread && !currentIsTabbed ? (
-          <button
-            type="button"
-            onClick={() => openTab(currentThread.key)}
-            className="ml-1.5 inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-lg px-2 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            title={`Pin "${currentThread.title}" as a tab (or Ctrl+Click / Middle-click any thread in sidebar)`}
-          >
-            <PlusIcon className="size-3" />
-            <span>Pin tab</span>
-          </button>
-        ) : visibleTabs.length === 0 ? (
-          <span className="self-center px-1.5 text-muted-foreground">
-            Ctrl+Click a thread to keep it here as a tab
-          </span>
-        ) : null}
       </div>
 
       {controls}
