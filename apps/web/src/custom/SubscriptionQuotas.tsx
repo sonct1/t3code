@@ -612,7 +612,7 @@ export function BottomBarSubscriptionQuotas() {
       <div ref={triggerRef} className="inline-flex items-center gap-1">
         {visiblePills.map((p) => {
           const account = p.accounts[0];
-          const windows = summaryWindows(account.windows);
+          const windows = summaryWindows(account?.windows ?? []);
           return (
             <SummitTooltip
               key={p.id}
@@ -621,7 +621,7 @@ export function BottomBarSubscriptionQuotas() {
                   <div className="font-medium">{p.label} · {showUsed ? "Used" : "Left"}</div>
                   {p.accounts.map((a) => (
                     <div key={a.id}>
-                      <div className="font-medium">{a.label}{a.active ? " · Current" : ""}</div>
+                      <div className="font-medium">{a.label}{a.active ? " · Current" : a === account ? " · Shown" : ""}</div>
                       {a.windows.map((w) => (
                         <div key={w.id}>{w.label} · {w.stale ? "Expired" : `${usageLimitDisplayPercent(w.remaining, showUsed)}%`}{w.resetLabel && ` · ${w.resetLabel}`}</div>
                       ))}
