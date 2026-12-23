@@ -29,7 +29,7 @@ function fmtDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-const RING_RADIUS = 5.5;
+const RING_RADIUS = 6.2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 function contextTone(pct: number | null): UsageTone {
@@ -166,7 +166,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       >
         <svg
           data-composer-control-icon=""
-          className="size-3.5 shrink-0 -rotate-90"
+          className="size-4 shrink-0 -rotate-90"
           viewBox="0 0 16 16"
           aria-hidden="true"
         >
