@@ -36,6 +36,7 @@ import {
   templateHasPlaceholders,
   type PromptTemplate,
 } from "./promptTemplates";
+import { useTemplateSyncStatus } from "./usePromptTemplateSync";
 import { routeSegments } from "./threadRoute";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
@@ -63,6 +64,8 @@ export function PromptTemplatesModal() {
   const location = useLocation();
   const isOpen = useCustomWorkspaceStore((s) => s.promptTemplatesModalOpen);
   const closeModal = useCustomWorkspaceStore((s) => s.closePromptTemplatesModal);
+  const syncLabel = useTemplateSyncStatus((s) => s.label);
+  const editingSource = useRef<PromptTemplate | null>(null);
   const customTemplates = useCustomWorkspaceStore((s) => s.promptTemplates);
   const hidePresets = useCustomWorkspaceStore((s) => s.hidePresetPromptTemplates);
   const setHidePresets = useCustomWorkspaceStore((s) => s.setHidePresetPromptTemplates);
@@ -179,6 +182,7 @@ export function PromptTemplatesModal() {
 
   const startEdit = (tpl: PromptTemplate, duplicate = false) => {
     setEditing(true);
+    editingSource.current = tpl;
     setEditId(duplicate || tpl.isPreset ? undefined : tpl.id);
     setEditName(duplicate ? `${tpl.name}-copy` : tpl.name);
     setEditDescription(tpl.description);
@@ -192,6 +196,16 @@ export function PromptTemplatesModal() {
     const cleanName = sanitizeTemplateName(editName);
     if (!cleanName || !editBody.trim()) {
       setNotice("Please provide both a command name and template body.");
+      return;
+    }
+    if (customTemplates.some((t) => t.name === cleanName && t.id !== editId)) {
+      setNotice("This command already exists. Choose a different name.");
+      return;
+    }
+    if (editId && customTemplates.find((t) => t.id === editId) !== editingSource.current) {
+      setEditId(undefined);
+      setEditName(cleanName + "-copy");
+      setNotice("This template changed on disk. Save your edits under a new name.");
       return;
     }
     saveTemplate({
@@ -306,6 +320,7 @@ export function PromptTemplatesModal() {
             <BookMarkedIcon className="size-4 shrink-0 text-(--summit-accent)" />
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold">Prompt Templates</h2>
+              {syncLabel && <div className="text-2xs text-muted-foreground" role="status">{syncLabel}</div>}
               <p className="truncate text-2xs text-muted-foreground">
                 Type <code className="font-mono text-foreground">::</code> or{" "}
                 <code className="font-mono text-foreground">::name [args]</code> in composer, then

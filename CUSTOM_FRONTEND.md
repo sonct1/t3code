@@ -277,3 +277,7 @@ Amp, Capy and Hoplite requests go through the companion when it is running. Atta
    - **Previous custom build**: If the `.prev` folder exists, select it with **View → Use Custom Frontend…** before running another update.
 
 Live-reload from this worktree instead of the tarball: `vp run dev:web`, then paste the printed **Local** URL into **View → Use Custom Frontend…**. That is the stock T3 [custom frontends](./docs/user/custom-frontends.md) flow; this overlay does not change it.
+
+### Local Markdown prompt templates
+
+Desktop can sync custom prompts with a per-user companion at `127.0.0.1:3775/v1/templates`. The companion installs a private `prompt-template-sync.json` containing its bearer token in the local frontend directory. Never include that file in a build or commit. Without it, Prompts stays local. Alt+P shows sync status. The first connection backs up existing custom prompts in localStorage and merges them with Markdown files. Presets stay bundled. Simultaneous edits keep the disk version and save the UI version with a `-local-N` suffix. The companion keeps revisions before edits and deletions. Changes appear in the composer through the usual `::name` completion.

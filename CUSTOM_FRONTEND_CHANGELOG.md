@@ -2,6 +2,10 @@
 
 All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
+## 2026-12-23
+
+- Added opt-in local Markdown sync for custom prompt templates, with first-run migration, conflict copies and sync status in Prompts.
+
 ## 2026-12-22
 
 ### Added
