@@ -149,10 +149,10 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         closeDelay={120}
         render={
           <ComposerControl
-            size="sm"
+            size="xs"
             data-composer-token-inspector=""
             className={cn(
-              "px-1.5 tabular-nums",
+              "gap-1.5 px-1.5 tabular-nums",
               open ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           />
@@ -166,7 +166,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       >
         <svg
           data-composer-control-icon=""
-          className="size-4 shrink-0 -rotate-90"
+          className="size-3.5 shrink-0 -rotate-90"
           viewBox="0 0 16 16"
           aria-hidden="true"
         >
@@ -289,7 +289,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
               />
             </div>
             {pct !== null || stats.autoCompactThreshold !== null ? (
-              <div className="flex items-center justify-between gap-2 px-2.5 pt-1 text-2xs text-muted-foreground tabular-nums">
+              <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 text-2xs text-muted-foreground tabular-nums">
                 <span>{pct !== null ? `${pct}% used` : ""}</span>
                 <span>
                   {stats.autoCompactThreshold
@@ -304,18 +304,24 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
 
           {hasDetailedUsage ? (
             <>
-              <ThreadDetailsSection
-                headingId="thread-token-totals-heading"
-                title="Active provider turns"
-                actions={
-                  activeTurnsMeta ? (
-                    <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+              <section
+                aria-labelledby="thread-token-totals-heading"
+                className="border-t border-border/65 px-2 py-2"
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 px-2.5">
+                  <h3
+                    id="thread-token-totals-heading"
+                    className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
+                  >
+                    Active provider turns
+                  </h3>
+                  {activeTurnsMeta ? (
+                    <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
                       {activeTurnsMeta}
                     </span>
-                  ) : undefined
-                }
-              >
-                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
                   <UsageRow
                     label="Cache hit"
                     fill={null}
@@ -369,20 +375,26 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                     />
                   ) : null}
                 </div>
-              </ThreadDetailsSection>
+              </section>
 
-              <ThreadDetailsSection
-                headingId="thread-token-last-turn-heading"
-                title="Last turn"
-                actions={
-                  lastTurnMeta ? (
-                    <span className="text-2xs font-normal text-muted-foreground tabular-nums">
+              <section
+                aria-labelledby="thread-token-last-turn-heading"
+                className="border-t border-border/65 px-2 py-2"
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 px-2.5">
+                  <h3
+                    id="thread-token-last-turn-heading"
+                    className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
+                  >
+                    Last turn
+                  </h3>
+                  {lastTurnMeta ? (
+                    <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
                       {lastTurnMeta}
                     </span>
-                  ) : undefined
-                }
-              >
-                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
                   <UsageRow
                     label="Cache hit"
                     fill={null}
@@ -442,7 +454,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                     />
                   ) : null}
                 </div>
-              </ThreadDetailsSection>
+              </section>
             </>
           ) : (
             <ThreadDetailsSection
