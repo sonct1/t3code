@@ -129,7 +129,7 @@ import type {
   CustomThreadItem,
   CustomThreadStatus,
 } from "./types";
-import { useCustomWorkspaceStore } from "./workspaceStore";
+import { DEFAULT_SIDEBAR_MODE, useCustomWorkspaceStore } from "./workspaceStore";
 
 function formatRelativeTime(ms: number): string {
   const diff = Math.max(0, Date.now() - ms);
@@ -1403,7 +1403,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <span className="text-xs font-medium text-muted-foreground">Stock Sidebar</span>
           <button
             type="button"
-            onClick={() => setSidebarMode("groups")}
+            onClick={() => setSidebarMode(DEFAULT_SIDEBAR_MODE)}
             className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/25"
           >
             <SparklesIcon className="size-3" />

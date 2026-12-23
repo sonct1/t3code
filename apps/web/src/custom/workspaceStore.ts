@@ -47,6 +47,7 @@ import type {
 
 const GROUP_COLORS = ["#0284c7", "#7c3aed", "#059669", "#d97706", "#e11d48", "#0d9488"];
 
+export const DEFAULT_SIDEBAR_MODE: CustomSidebarMode = "projects";
 export const DEFAULT_FILTERS: CustomSidebarFilters = { ...DEFAULT_CUSTOM_FILTERS };
 
 const INITIAL_LENSES: SavedFilterLens[] = [
@@ -367,7 +368,7 @@ interface CustomWorkspaceState {
 export const useCustomWorkspaceStore = create<CustomWorkspaceState>()(
   persist(
     (set, get) => ({
-      sidebarMode: "projects",
+      sidebarMode: DEFAULT_SIDEBAR_MODE,
       summitLayout: "ridge",
       summitHome: "ridge",
       summitDensity: "comfortable",
