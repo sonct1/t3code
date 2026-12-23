@@ -11,6 +11,12 @@ interface Selection {
   instanceId: ProviderInstanceId;
 }
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    quotaSelection?: Selection | null;
+  }
+}
+
 const useSelections = create<Record<string, Selection | undefined>>(() => ({}));
 
 // Key by target so a second mounted composer cannot overwrite the active thread.
@@ -33,9 +39,16 @@ export function useReportQuotaSelection(
 
 export function useQuotaSelection() {
   const pathname = useLocation({ select: (location) => location.pathname });
+  // Usage has no thread in its URL. Scope the originating account to this history
+  // entry so other threads and direct visits to Usage don't inherit it.
+  const usageSelection = useLocation({
+    select: (location) => location.pathname === "/usage" ? location.state.quotaSelection : null,
+  });
   const target = useMemo(() => parseComposerRouteTarget(pathname), [pathname]);
   const ref = typeof target === "string" ? null : target;
   const selection = useSelections((state) => target ? state[composerTargetKey(target)] : undefined);
   const saved = useThreadModelSelection(selection ? null : ref);
-  return selection ?? (ref && saved ? { environmentId: ref.environmentId, instanceId: saved.instanceId } : null);
+  return usageSelection ?? selection ?? (
+    ref && saved ? { environmentId: ref.environmentId, instanceId: saved.instanceId } : null
+  );
 }

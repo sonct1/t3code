@@ -418,7 +418,7 @@ export function useSubscriptionQuotas(options?: {
   return {
     now,
     providers: ordered,
-    hasSelection: !!selection,
+    selection,
     bottleneck,
     showUsed,
     refreshing,

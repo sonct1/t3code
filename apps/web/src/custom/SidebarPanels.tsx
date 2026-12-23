@@ -139,8 +139,8 @@ export function RepositoryHeader({
 /** Follow the current composer. Never attribute another account's limits to it. */
 export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
-  const { providers, showUsed, hasSelection } = useSubscriptionQuotas();
-  const provider = hasSelection ? providers.find((p) => p.active) : providers[0];
+  const { providers, showUsed, selection } = useSubscriptionQuotas();
+  const provider = selection ? providers.find((p) => p.active) : providers[0];
   const account = provider?.accounts[0];
   const windows = summaryWindows(account?.windows ?? []);
 
@@ -151,7 +151,7 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
       onClick={() => {
         useCustomWorkspaceStore.getState().closeSurface();
         onNavigate();
-        void router.navigate({ to: "/usage" });
+        void router.navigate({ to: "/usage", state: { quotaSelection: selection } });
       }}
       className="group/quota mx-2.5 mt-2 block rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-sidebar-row-hover max-sm:py-2"
     >
