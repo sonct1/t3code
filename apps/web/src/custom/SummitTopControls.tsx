@@ -1,94 +1,90 @@
-import { ChevronDownIcon, LayoutGridIcon } from "lucide-react";
-
+import { AlertCircleIcon, BookMarkedIcon, LayersIcon, LayoutGridIcon, PinIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useAnchor } from "./SidebarViews";
-import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
 import { SummitTooltip } from "./SummitTooltip";
-import { summitLayoutLabel } from "./summitLayouts";
 import { SummitViewsDirectory } from "./SummitViewsDirectory";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
-/** "Vista", or "Vista + Drift" when the sidebar and Home come from different designs. */
-export function useActiveLayoutLabel(): string {
-  const layout = useCustomWorkspaceStore((s) => s.summitLayout);
-  const home = useCustomWorkspaceStore((s) => s.summitHome);
-  return layout === home
-    ? summitLayoutLabel(layout)
-    : `${summitLayoutLabel(layout)} + ${summitLayoutLabel(home)}`;
-}
-
-/** Views and the layout switcher, for the top-right corner of every screen. */
 export function SummitTopControls({
   compact,
   className,
+  pinKey,
+  workingCount,
+  approvalCount,
+  onApproval,
 }: {
   compact: boolean;
   className?: string;
+  pinKey: string | null;
+  workingCount: number;
+  approvalCount: number;
+  onApproval: () => void;
 }) {
   const views = useAnchor();
-  const layoutMenu = useAnchor();
-  const layoutLabel = useActiveLayoutLabel();
+  const surface = useCustomWorkspaceStore((s) => s.activeSurface);
+  const openTab = useCustomWorkspaceStore((s) => s.openTab);
+  const openCanvas = useCustomWorkspaceStore((s) => s.openCanvas);
+  const closeSurface = useCustomWorkspaceStore((s) => s.closeSurface);
+  const openPrompts = useCustomWorkspaceStore((s) => s.openPromptTemplatesModal);
+  const openGroup = useCustomWorkspaceStore((s) => s.openGroupContextPicker);
+  const button = cn(
+    "inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+    compact ? "px-1.5" : "px-2",
+  );
 
   return (
-    <div
-      className={cn(
-        "summit-shell flex shrink-0 items-center gap-1 text-xs select-none [-webkit-app-region:no-drag]",
-        className,
+    <div className={cn("summit-shell flex shrink-0 items-center gap-0.5 text-xs select-none [-webkit-app-region:no-drag]", className)}>
+      {pinKey && (
+        <SummitTooltip content="Pin this thread as a tab" side="bottom">
+          <button type="button" aria-label="Pin tab" className={button} onClick={() => openTab(pinKey)}>
+            <PinIcon className="size-3.5" />
+            {!compact && "Pin tab"}
+          </button>
+        </SummitTooltip>
       )}
-    >
+      <SummitTooltip content="Open Fleet Canvas (Alt+C)" side="bottom">
+        <button
+          type="button"
+          aria-label={`${workingCount} working · Fleet Canvas`}
+          className={cn(button, "summit-num", workingCount > 0 && "text-info-foreground")}
+          onClick={() => surface.kind === "canvas" ? closeSurface() : openCanvas()}
+        >
+          <span className={cn("size-1.5 rounded-full", workingCount ? "bg-info-foreground" : "bg-muted-foreground/45")} />
+          {workingCount}{!compact && " working"}
+        </button>
+      </SummitTooltip>
+      {approvalCount > 0 && (
+        <SummitTooltip content="Jump to next approval (Alt+N)" side="bottom">
+          <button type="button" className={cn(button, "text-warning-foreground")} onClick={onApproval}
+            aria-label={`${approvalCount} waiting for approval`}>
+            <AlertCircleIcon className="size-3.5" />
+            {approvalCount}{!compact && " need you"}
+          </button>
+        </SummitTooltip>
+      )}
+      <SummitTooltip content="Prompt templates (Alt+P)" side="bottom">
+        <button type="button" aria-label="Prompts" className={button} onClick={() => openPrompts()}>
+          <BookMarkedIcon className="size-4" />
+          {!compact && "Prompts"}
+        </button>
+      </SummitTooltip>
+      <SummitTooltip content="Attach group context (Alt+G)" side="bottom">
+        <button type="button" aria-label="Group" className={button}
+          onClick={() => openGroup(surface.kind === "space" ? surface.groupId : null)}>
+          <LayersIcon className="size-4" />
+          {!compact && "Group"}
+        </button>
+      </SummitTooltip>
       <SummitTooltip content="All views and pages" side="bottom">
-        <button
-          type="button"
-          aria-label="Views"
-          aria-haspopup="dialog"
+        <button type="button" aria-label="Views" aria-haspopup="dialog"
           aria-expanded={views.anchor !== null}
-          onClick={(event) => {
-            layoutMenu.close();
-            views.toggle(event.currentTarget);
-          }}
-          className={cn(
-            "inline-flex h-7.5 items-center gap-1.5 rounded-lg px-2 font-medium transition-colors",
-            views.anchor
-              ? "bg-(--summit-soft) text-(--summit-accent)"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground",
-          )}
-        >
+          onClick={(event) => views.toggle(event.currentTarget)}
+          className={cn(button, views.anchor && "bg-accent text-foreground")}>
           <LayoutGridIcon className="size-4" />
-          {compact ? null : "Views"}
+          {!compact && "Views"}
         </button>
       </SummitTooltip>
-      <SummitTooltip content="Switch layout and appearance" side="bottom">
-        <button
-          type="button"
-          aria-label={`Layout: ${layoutLabel}`}
-          aria-haspopup="dialog"
-          aria-expanded={layoutMenu.anchor !== null}
-          onClick={(event) => {
-            views.close();
-            layoutMenu.toggle(event.currentTarget);
-          }}
-          className={cn(
-            "inline-flex h-7.5 items-center gap-1.5 rounded-lg border px-2 font-medium transition-colors",
-            layoutMenu.anchor
-              ? "border-(--summit-accent)/50 bg-(--summit-soft) text-(--summit-accent)"
-              : "border-border bg-card text-foreground hover:border-(--summit-accent)/50",
-          )}
-        >
-          <span className="size-1.75 shrink-0 rounded-full bg-(--summit-accent)" />
-          {compact ? null : <span className="max-w-36 truncate">{layoutLabel}</span>}
-          <ChevronDownIcon
-            className={cn(
-              "size-3.5 shrink-0 text-muted-foreground transition-transform",
-              layoutMenu.anchor && "rotate-180",
-            )}
-          />
-        </button>
-      </SummitTooltip>
-
-      {views.anchor ? <SummitViewsDirectory anchor={views.anchor} onClose={views.close} /> : null}
-      {layoutMenu.anchor ? (
-        <SummitAppearanceMenu anchor={layoutMenu.anchor} onClose={layoutMenu.close} />
-      ) : null}
+      {views.anchor && <SummitViewsDirectory anchor={views.anchor} onClose={views.close} />}
     </div>
   );
 }

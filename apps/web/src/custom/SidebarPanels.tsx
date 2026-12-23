@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
-import { ChevronsUpDownIcon, FolderGit2Icon, FolderIcon, GaugeIcon } from "lucide-react";
+import { ChevronsUpDownIcon, FolderGit2Icon, FolderIcon, GaugeIcon, RotateCcwIcon } from "lucide-react";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { cn } from "../lib/utils";
@@ -139,7 +139,7 @@ export function RepositoryHeader({
 /** Follow the current composer. Never attribute another account's limits to it. */
 export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
-  const { providers, showUsed, selection } = useSubscriptionQuotas();
+  const { providers, showUsed, selection } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
   const provider = selection ? providers.find((p) => p.active) : providers[0];
   const account = provider?.accounts[0];
   const windows = summaryWindows(account?.windows ?? []);
@@ -172,10 +172,18 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
           const colors = quotaColors(w.remaining, w.severity);
           const percent = usageLimitDisplayPercent(w.remaining, showUsed);
           return (
-            <span key={w.id} className="relative isolate flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden rounded-md bg-foreground/5 px-2 py-1 text-2xs">
+            <span key={w.id} className="relative isolate flex min-w-0 flex-1 flex-col justify-center gap-0.5 overflow-hidden rounded-md bg-foreground/5 px-2 py-1 text-2xs">
               <span aria-hidden className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)} style={{ width: `${percent}%` }} />
-              <span className="truncate text-foreground/80">{w.label}</span>
-              <span className={cn("summit-num font-medium", colors.value)}>{percent}%</span>
+              <span className="flex items-center justify-between gap-1">
+                <span className="truncate text-foreground/80">{w.label}</span>
+                <span className={cn("summit-num font-medium", colors.value)}>{percent}%</span>
+              </span>
+              {w.resetLabel && (
+                <span className="flex items-center gap-1 text-3xs text-muted-foreground tabular-nums">
+                  <RotateCcwIcon aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{w.resetLabel}</span>
+                </span>
+              )}
             </span>
           );
         })}

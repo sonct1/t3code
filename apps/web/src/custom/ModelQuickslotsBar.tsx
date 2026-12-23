@@ -6,17 +6,18 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  PlusIcon,
+  SlidersHorizontalIcon,
+  ZapIcon,
   SearchIcon,
   SparklesIcon,
   StarIcon,
   XIcon,
 } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 import { ComposerControl } from "../components/chat/ComposerControl";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../composerDraftStore";
 import { useEnvironmentModelPreferences, useEnvironmentSettings } from "../hooks/useSettings";
 import { cn } from "../lib/utils";
@@ -62,6 +63,8 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
   const settings = useEnvironmentSettings(environmentId);
   const { favorites } = useEnvironmentModelPreferences(environmentId);
 
+  const trigger = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const [managerAnchor, setManagerAnchor] = useState<HTMLElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCandidateKey, setSelectedCandidateKey] = useState<string | null>(null);
@@ -182,11 +185,13 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
 
   const handleInsertQuickslot = (providerInstanceId: string, modelId: string) => {
     const mention = `${formatComposerModelMention(providerInstanceId, modelId)} `;
+    setOpen(false);
     insertTextAtCaret(target, mention);
   };
 
-  const handleOpenManager = (anchor: HTMLElement) => {
-    setManagerAnchor((current) => (current === anchor ? null : anchor));
+  const handleOpenManager = () => {
+    setOpen(false);
+    setManagerAnchor(trigger.current?.querySelector("button") ?? null);
   };
 
   const handleAddSelected = () => {
@@ -214,74 +219,90 @@ export const ModelQuickslotsBar = memo(function ModelQuickslotsBar(props: {
   };
 
   return (
-    <div
-      data-custom-model-quickslots="true"
-      className="me-2 flex min-w-0 shrink flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {modelQuickslots.map((slot) => {
-        const entry = entryById.get(slot.providerInstanceId);
-        const key = `${slot.providerInstanceId}/${slot.modelId}`;
-        const defaultName = modelNameByKey.get(key) ?? formatModelSlugName(slot.modelId);
-        const displayLabel = slot.label?.trim() || defaultName;
-        const mentionText = formatComposerModelMention(slot.providerInstanceId, slot.modelId);
-
-        return (
-          <Tooltip key={slot.id}>
-            <TooltipTrigger
-              render={
-                <ComposerControl
-                  size="xs"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleInsertQuickslot(slot.providerInstanceId, slot.modelId)}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    setManagerAnchor(event.currentTarget);
-                  }}
-                  className="max-w-36 gap-1.5"
-                >
-                  {entry ? (
-                    <ProviderInstanceIcon
-                      driverKind={entry.driverKind}
-                      displayName={entry.displayName}
-                      accentColor={entry.accentColor}
-                      acpRegistryAgentId={entry.acpRegistryAgentId}
-                      acpRegistryIconUrl={entry.acpRegistryIconUrl}
-                      showBadge={shouldShowInstanceBadge(entry, providerEntries)}
-                      size="compact"
-                    />
-                  ) : (
-                    <SparklesIcon className="size-3.5 shrink-0 opacity-70" />
-                  )}
-                  <span data-composer-label className="max-w-24 truncate">
-                    {displayLabel}
-                  </span>
-                </ComposerControl>
-              }
-            />
-            <TooltipPopup side="top">{mentionText}</TooltipPopup>
-          </Tooltip>
-        );
-      })}
-
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <ComposerControl
-              size="xs"
-              aria-label="Quản lý Model Quickslots"
-              aria-pressed={managerAnchor !== null}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={(event) => handleOpenManager(event.currentTarget)}
+    <div ref={trigger} data-custom-model-quickslots="true" className="me-1 flex shrink-0 items-center">
+      <Popover open={open && !managerAnchor} onOpenChange={setOpen}>
+        <PopoverTrigger
+          openOnHover={!managerAnchor}
+          delay={0}
+          closeDelay={150}
+          aria-label="Model Quickslots"
+          onMouseDown={(event) => event.preventDefault()}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            handleOpenManager();
+          }}
+          onClick={() => {
+            if (managerAnchor) setManagerAnchor(null);
+          }}
+          render={<ComposerControl size="sm" className="size-7 px-0 data-popup-open:bg-accent" />}
+        >
+          <ZapIcon data-composer-control-icon className="size-4" />
+        </PopoverTrigger>
+        <PopoverPopup
+          side="top"
+          align="start"
+          padding="none"
+          initialFocus={false}
+          finalFocus={false}
+          aria-label="Model Quickslots"
+          className="w-72 max-w-[calc(100vw-1rem)]"
+        >
+          <div className="p-1 text-xs">
+            <div className="flex items-center justify-between px-2 py-1.5 text-muted-foreground">
+              <span>Quickslots</span>
+              <span className="tabular-nums">{modelQuickslots.length}</span>
+            </div>
+            <div className="max-h-[min(45vh,20rem)] overflow-y-auto [scrollbar-width:thin]">
+              {modelQuickslots.map((slot) => {
+                const entry = entryById.get(slot.providerInstanceId);
+                const key = `${slot.providerInstanceId}/${slot.modelId}`;
+                const name = modelNameByKey.get(key) ?? formatModelSlugName(slot.modelId);
+                const label = slot.label?.trim() || name;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                    aria-label={`${label} · ${entry?.displayName ?? slot.providerInstanceId} · ${name}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleInsertQuickslot(slot.providerInstanceId, slot.modelId)}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      handleOpenManager();
+                    }}
+                  >
+                    {entry ? (
+                      <ProviderInstanceIcon
+                        driverKind={entry.driverKind}
+                        displayName={entry.displayName}
+                        accentColor={entry.accentColor}
+                        acpRegistryAgentId={entry.acpRegistryAgentId}
+                        acpRegistryIconUrl={entry.acpRegistryIconUrl}
+                        showBadge={shouldShowInstanceBadge(entry, providerEntries)}
+                        size="compact"
+                      />
+                    ) : (
+                      <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="min-w-0 truncate font-medium">{label}</span>
+                    <span className="ms-auto max-w-[55%] truncate text-2xs text-muted-foreground">
+                      {label === name ? entry?.displayName ?? slot.providerInstanceId : name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenManager}
+              className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              <PlusIcon className="size-3.5 shrink-0" />
-              {modelQuickslots.length === 0 ? (
-                <span data-composer-label>Quickslots</span>
-              ) : null}
-            </ComposerControl>
-          }
-        />
-        <TooltipPopup side="top">Thêm / quản lý Model Quickslots</TooltipPopup>
-      </Tooltip>
+              <SlidersHorizontalIcon className="size-3.5" />
+              Quản lý Quickslots
+            </button>
+          </div>
+        </PopoverPopup>
+      </Popover>
 
       {managerAnchor ? (
         <SummitPopover

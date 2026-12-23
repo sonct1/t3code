@@ -419,7 +419,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   );
 }
 
-export function limitReading(
+function limitReading(
   window: ServerProviderUsageWindow | LimitPoolWindow,
   now: number,
   showUsed: boolean,
@@ -455,20 +455,18 @@ function limitValueColor(tone: UsageTone) {
       : "text-foreground";
 }
 
-export function LimitRow({
+function LimitRow({
   anchor,
   reading,
   member,
   now,
   accountLabel,
-  inlineResetLabel,
   showUsed,
 }: {
   readonly anchor: RefObject<HTMLDivElement | null>;
   readonly reading: ReturnType<typeof limitReading>;
   readonly member?: LimitPoolMember;
   readonly now: number;
-  readonly inlineResetLabel?: string | null;
   readonly accountLabel: string | undefined;
   readonly showUsed: boolean;
 }) {
@@ -531,7 +529,6 @@ export function LimitRow({
             ].join(". ")}
             className={cn(
               "relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
-              inlineResetLabel && "flex-wrap gap-y-0",
               wide ? "basis-full" : "basis-[45%]",
             )}
           />
@@ -577,11 +574,6 @@ export function LimitRow({
           {ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
           {displayed}%
         </span>
-        {inlineResetLabel && (
-          <span className="basis-full text-2xs text-muted-foreground tabular-nums">
-            {inlineResetLabel}
-          </span>
-        )}
       </TooltipTrigger>
       <TooltipPopup anchor={anchor} side="left" sideOffset={16}>
         <div className="flex flex-col gap-0.5 text-muted-foreground">

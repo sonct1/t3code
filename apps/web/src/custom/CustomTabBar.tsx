@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {
-  AlertCircleIcon,
   FolderKanbanIcon,
   PlusIcon,
   XIcon,
@@ -25,7 +24,7 @@ import { routeSegments } from "./threadRoute";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 
 /** Below this the bar or chat header drops the control labels and keeps the icons. */
-const COMPACT_CONTROLS_BELOW = 620;
+const COMPACT_CONTROLS_BELOW = 880;
 
 function useIsNarrow(element: HTMLElement | null): boolean {
   const [narrow, setNarrow] = useState(false);
@@ -38,7 +37,7 @@ function useIsNarrow(element: HTMLElement | null): boolean {
   return narrow;
 }
 
-/** Routes whose stock chat header can hold the Views and layout controls. */
+/** Routes whose stock chat header can hold the workspace actions. */
 function isChatRoute(pathname: string): boolean {
   const [first, second, ...rest] = routeSegments(pathname);
   if (!first) return true;
@@ -243,19 +242,6 @@ export function CustomTabBar() {
     (s) => selectThreadRightPanelState(s.byThreadKey, currentRouteRef).isOpen,
   );
 
-  if (!customMode) return null;
-  if (inChatHeader) {
-    return chatHeader
-      ? createPortal(
-          <SummitTopControls
-            compact={controlsAreCompact}
-            className="summit-header-controls max-sm:hidden"
-          />,
-          chatHeader,
-        )
-      : null;
-  }
-
   const activateThread = (t: CustomThreadItem, asTab = false) => {
     closeSurface();
     if (asTab) openTab(t.key);
@@ -276,6 +262,19 @@ export function CustomTabBar() {
     const next = needsYouThreads[(curIdx + 1) % needsYouThreads.length] ?? needsYouThreads[0];
     if (next) activateThread(next, false);
   };
+
+  if (!customMode) return null;
+  const controls = (
+    <SummitTopControls
+      compact={controlsAreCompact}
+      className={inChatHeader ? "summit-header-controls max-sm:hidden" : "pl-1"}
+      pinKey={inChatHeader && !currentIsTabbed ? currentRouteKey : null}
+      workingCount={allThreads.filter((t) => t.status === "working").length}
+      approvalCount={needsYouThreads.length}
+      onApproval={jumpToNextNeedsYou}
+    />
+  );
+  if (inChatHeader) return chatHeader ? createPortal(controls, chatHeader) : null;
 
   return (
     <div
@@ -354,7 +353,7 @@ export function CustomTabBar() {
                 />
               ) : t.status === "working" ? (
                 <span
-                  className="size-1.5 shrink-0 rounded-full bg-(--summit-live)"
+                  className="size-1.5 shrink-0 rounded-full bg-info-foreground"
                   title="Working"
                 />
               ) : (
@@ -407,21 +406,7 @@ export function CustomTabBar() {
         ) : null}
       </div>
 
-      {/* Right side: Needs You queue (Alt+N), safely left of native top-right panel icons */}
-      {needsYouThreads.length > 0 ? (
-        <div className="flex shrink-0 items-center gap-1 pl-1">
-          <button
-            type="button"
-            onClick={jumpToNextNeedsYou}
-            className="summit-num inline-flex h-7 items-center gap-1.5 rounded-lg bg-amber-500/18 px-2.5 font-semibold text-(--summit-wait) transition-colors hover:bg-amber-500/28"
-            title="Jump to next agent that needs you (Alt+N)"
-          >
-            <AlertCircleIcon className="size-3.5" />
-            {needsYouThreads.length} {controlsAreCompact ? null : "need you"}
-          </button>
-        </div>
-      ) : null}
-      <SummitTopControls compact={controlsAreCompact} className="pl-1" />
+      {controls}
     </div>
   );
 }

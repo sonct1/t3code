@@ -1,5 +1,6 @@
 import { copySnapshot } from "./copySnapshot";
 import { useReportQuotaSelection } from "../../custom/quotaSelection";
+import { ThreadTokenInspector } from "../../custom/ThreadTokenInspector";
 import { ModelQuickslotsBar } from "../../custom/ModelQuickslotsBar";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -5453,7 +5454,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <div
                 data-chat-composer-footer="true"
                 className={cn(
-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  "@container/composer-footer flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions &&
                     keys.length === 0 &&
@@ -5487,8 +5488,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
-                    className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
+                    className="relative flex min-w-0 flex-1 items-center justify-end gap-0.5"
                   >
+                    {typeof composerDraftTarget !== "string" && (
+                      <ThreadTokenInspector key={composerDraftTargetKey} threadRef={composerDraftTarget} />
+                    )}
                     {composerControls}
                   </div>
                   <ComposerFooterPrimaryActions

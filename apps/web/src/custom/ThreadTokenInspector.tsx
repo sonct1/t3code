@@ -1,7 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation } from "@tanstack/react-router";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   ActivityIcon,
   CpuIcon,
@@ -15,8 +13,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover"
 import { useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
 import { useCustomThreadsData } from "./useCustomThreadsData";
-import { useCustomWorkspaceStore } from "./workspaceStore";
-import { routeSegments } from "./threadRoute";
 
 interface NormalizedTokenStats {
   threadTitle: string;
@@ -57,39 +53,18 @@ function fmtDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function parseRouteThreadRef(pathname: string) {
-  const parts = routeSegments(pathname);
-  if (parts.length === 2 && parts[0] && parts[1] && parts[0] !== "draft" && parts[0] !== "settings") {
-    return scopeThreadRef(parts[0] as EnvironmentId, parts[1] as ThreadId);
-  }
-  return null;
-}
-
-export function ThreadTokenInspector() {
-  const location = useLocation();
+export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef }) {
   const [open, setOpen] = useState(false);
   const [demoTurnBump, setDemoTurnBump] = useState(0);
   const [previewSample, setPreviewSample] = useState(false);
 
-  const activeTabKey = useCustomWorkspaceStore((s) => s.activeTabKey);
-  const selectedDemoThreadKey = useCustomWorkspaceStore((s) => s.selectedDemoThreadKey);
   const { allThreads } = useCustomThreadsData();
-
-  const routeRef = useMemo(() => parseRouteThreadRef(location.pathname), [location.pathname]);
-  const projection = useThreadProjection(routeRef);
-
-  const activeItem = useMemo(() => {
-    if (routeRef) {
-      const k = `${routeRef.environmentId}:${routeRef.threadId}`;
-      const match = allThreads.find((t) => t.key === k);
-      if (match) return match;
-    }
-    const fallbackKey = activeTabKey ?? selectedDemoThreadKey;
-    return allThreads.find((t) => t.key === fallbackKey) ?? allThreads[0] ?? null;
-  }, [routeRef, allThreads, activeTabKey, selectedDemoThreadKey]);
+  const projection = useThreadProjection(threadRef);
+  const key = `${threadRef.environmentId}:${threadRef.threadId}`;
+  const activeItem = allThreads.find((thread) => thread.key === key);
 
   const stats: NormalizedTokenStats | null = useMemo(() => {
-    if (!activeItem) return null;
+    if (!activeItem || (!projection && !activeItem.isDemo && !previewSample)) return null;
 
     // 1. Real thread projection with live contextUsage (unless user toggled sample preview)
     if (!activeItem.isDemo && !previewSample && projection) {
@@ -267,23 +242,23 @@ export function ThreadTokenInspector() {
         openOnHover
         delay={0}
         closeDelay={120}
-        render={<button type="button" />}
+        render={<button type="button" data-composer-token-inspector />}
         className={cn(
-          "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium whitespace-nowrap transition-colors",
+          "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium whitespace-nowrap transition-colors",
           open
-            ? "bg-primary/20 text-primary"
-            : "text-foreground/85 hover:bg-accent hover:text-foreground",
+            ? "bg-accent text-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-foreground",
         )}
-        aria-description="Show token usage and cache details"
+        aria-label={`Thread tokens: ${fmtTokens(stats.usedTokens)} / ${fmtTokens(stats.maxTokens)}`}
       >
-        <GaugeIcon className="size-3 text-sky-400" />
-        <span className="tabular-nums">
+        <GaugeIcon className="size-3.5 text-info-foreground" />
+        <span className="hidden tabular-nums @min-[34rem]/composer-footer:inline">
           {stats.usedTokens > 0
             ? `${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`
             : "Tokens"}
         </span>
         {stats.cacheHitPct != null ? (
-          <span className="hidden text-3xs text-emerald-400 md:inline">
+          <span className="hidden text-2xs text-success-foreground @min-[46rem]/composer-footer:inline">
             · {stats.cacheHitPct}% cached
           </span>
         ) : null}
