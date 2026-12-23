@@ -144,15 +144,12 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        openOnHover
-        delay={0}
-        closeDelay={120}
         render={
           <ComposerControl
             size="sm"
             data-composer-token-inspector=""
             className={cn(
-              "gap-1.5 px-1.5 font-normal tabular-nums",
+              "gap-1.5 px-1.5 font-normal tabular-nums sm:text-[13px]",
               open ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           />
