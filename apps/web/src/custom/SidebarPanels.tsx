@@ -8,6 +8,7 @@ import { ChevronsUpDownIcon, FolderGit2Icon, FolderIcon, GaugeIcon } from "lucid
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { cn } from "../lib/utils";
 import { useAnchor } from "./SidebarViews";
+import { summaryWindows } from "./quotaSummary";
 import { quotaColors, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { SUMMIT_FLYOUT_ATTRIBUTE, SummitMenu } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
@@ -67,23 +68,13 @@ export function ListColumn({
   );
 }
 
-/** Horizon: the repository the sidebar is scoped to, and the way to switch it. */
-export function RepositoryHeader({
-  repositories,
-  focusedId,
-  onFocus,
-}: {
-  repositories: readonly SidebarRepository[];
-  focusedId: string | null;
-  onFocus: (id: string | null) => void;
-}) {
-  const menu = useAnchor();
-  const focused = repositories.find((repository) => repository.id === focusedId) ?? null;
-  const detail = focused
-    ? [focused.branch, focused.machine, `${focused.threadCount} threads`]
-        .filter(Boolean)
-        .join(" · ")
-    : `${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"}`;
+/** Follow the current composer. Never attribute another account's limits to it. */
+export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
+  const router = useRouter();
+  const { providers, showUsed, hasSelection } = useSubscriptionQuotas();
+  const provider = hasSelection ? providers.find((p) => p.active) : providers[0];
+  const account = provider?.accounts[0];
+  const windows = summaryWindows(account?.windows ?? []);
 
   return (
     <>
@@ -158,22 +149,27 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
       <span className="flex items-center gap-2 text-2xs">
         <GaugeIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate font-medium">
-          {bottleneck?.label ?? "Subscription quota"}
-        </span>
-        <span
-          className={cn(
-            "summit-num shrink-0",
-            colors ? ["font-medium", colors.value] : "text-muted-foreground",
+          {provider?.label ?? "Subscription quota"}
+          {account && account.label !== provider?.label && (
+            <span className="text-muted-foreground"> · {account.label}</span>
           )}
-        >
-          {percent === null ? "None reported" : `${percent}% ${showUsed ? "used" : "left"}`}
+        </span>
+        <span className="text-muted-foreground">
+          {windows.length ? (showUsed ? "Used" : "Left") : "None reported"}
         </span>
       </span>
-      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-(--summit-soft)">
-        <span
-          className={cn("block h-full rounded-full", colors?.fill)}
-          style={{ width: `${Math.max(0, Math.min(100, percent ?? 0))}%` }}
-        />
+      <span className="mt-1 flex gap-1">
+        {windows.map((w) => {
+          const colors = quotaColors(w.remaining, w.severity);
+          const percent = usageLimitDisplayPercent(w.remaining, showUsed);
+          return (
+            <span key={w.id} className="relative isolate flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden rounded-md bg-foreground/5 px-2 py-1 text-2xs">
+              <span aria-hidden className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)} style={{ width: `${percent}%` }} />
+              <span className="truncate text-foreground/80">{w.label}</span>
+              <span className={cn("summit-num font-medium", colors.value)}>{percent}%</span>
+            </span>
+          );
+        })}
       </span>
     </button>
   );

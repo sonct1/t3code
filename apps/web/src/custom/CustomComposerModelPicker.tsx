@@ -10,7 +10,6 @@ import {
   type RuntimeMode,
   type ScopedThreadRef,
   type ServerProviderModel,
-  type ThreadId,
 } from "@t3tools/contracts";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -30,7 +29,6 @@ import { useComposerProviderModel } from "../components/chat/useComposerProvider
 import { getComposerPromptInjectionState } from "../components/chat/composerProviderState";
 import {
   type ComposerThreadTarget,
-  type DraftId,
   composerTargetKey,
   useComposerDraftStore,
 } from "../composerDraftStore";
@@ -52,25 +50,7 @@ import {
 } from "./CustomModelPicker";
 import { providerModelKey } from "../modelOrdering";
 import { useCustomWorkspaceStore } from "./workspaceStore";
-import { routeSegments } from "./threadRoute";
-
-function parseComposerRouteTarget(pathname: string): ComposerThreadTarget | null {
-  const parts = routeSegments(pathname);
-  if (parts.length === 2 && parts[0] === "draft" && parts[1]) {
-    return parts[1] as DraftId;
-  }
-  if (
-    parts.length === 2 &&
-    parts[0] &&
-    parts[1] &&
-    parts[0] !== "draft" &&
-    parts[0] !== "settings" &&
-    parts[0] !== "projects"
-  ) {
-    return scopeThreadRef(parts[0] as EnvironmentId, parts[1] as ThreadId);
-  }
-  return null;
-}
+import { parseComposerRouteTarget } from "./composerRoute";
 
 type OpenOverlayState =
   | { readonly kind: "closed" }

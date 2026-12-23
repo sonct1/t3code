@@ -1,4 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
+import { useReportQuotaSelection } from "../../custom/quotaSelection";
 import { ModelQuickslotsBar } from "../../custom/ModelQuickslotsBar";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -1310,6 +1311,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     lockedInstanceId:
       activeThreadModelSelection?.instanceId ?? activeThread?.runtime?.providerInstanceId,
   });
+  useReportQuotaSelection(composerDraftTargetKey, environmentId, selectedInstanceId);
   const noProviderAvailable =
     selectedProviderEntry === undefined && multipleModelSelections === null;
   const providerCatalogPending = noProviderAvailable && !providerCatalogKnown;

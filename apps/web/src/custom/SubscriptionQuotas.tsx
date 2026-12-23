@@ -1,3 +1,5 @@
+import { useQuotaSelection } from "./quotaSelection";
+import { activeFirst, summaryWindows } from "./quotaSummary";
 import { useAtomValue } from "@effect/atom-react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
@@ -41,6 +43,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 export type QuotaSeverity = "locked" | "low" | "overPace" | "ok";
 
 export interface QuotaWindowItem {
+  readonly kind: string;
   readonly id: string;
   readonly label: string;
   readonly remaining: number;
@@ -51,6 +54,7 @@ export interface QuotaWindowItem {
 }
 
 export interface QuotaAccountItem {
+  readonly active: boolean;
   readonly id: string;
   readonly label: string;
   readonly machineLabel: string | null;
@@ -60,6 +64,7 @@ export interface QuotaAccountItem {
 }
 
 export interface QuotaProviderSummary {
+  readonly active: boolean;
   readonly id: string;
   readonly label: string;
   readonly shortLabel: string;
@@ -154,6 +159,9 @@ export function useSubscriptionQuotas(options?: {
   readonly autoRefreshWhenStale?: boolean;
 }) {
   const autoRefreshWhenStale = options?.autoRefreshWhenStale ?? false;
+  const selection = useQuotaSelection();
+  const environmentId = selection?.environmentId;
+  const instanceId = selection?.instanceId;
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const connectedEnvIds = useConnectedEnvironmentIds();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
@@ -169,6 +177,8 @@ export function useSubscriptionQuotas(options?: {
   const now = Math.max(refreshedAt, Date.parse(`${nowMinute}:00Z`) || Date.now());
 
   const providers: readonly QuotaProviderSummary[] = useMemo(() => {
+    const config = environmentId ? presentations.get(environmentId)?.serverConfig : null;
+    const selected = config?.providers.find((p) => p.instanceId === instanceId);
     const pools = collectLimitPools(collectLimitAccounts(presentations), now);
     const httpSources = collectHttpQuotaSources(presentations);
     const out: QuotaProviderSummary[] = [];
@@ -220,6 +230,7 @@ export function useSubscriptionQuotas(options?: {
           const resetLabel = formatResetsIn(win, now, m) || null;
 
           windows.push({
+            kind: win.kind,
             id: `${colIdx}:${win.id}`,
             label: winLabel,
             remaining: rem,
@@ -254,6 +265,12 @@ export function useSubscriptionQuotas(options?: {
           presentations.size > 1 && envNames.length > 0 ? envNames.join(", ") : null;
 
         accounts.push({
+          active: !!selected && pool.driver === selected.driver && (
+            account.key === `${environmentId}:${instanceId}` ||
+            (account.namedBy?.environmentId === environmentId && account.namedBy?.instanceId === instanceId) ||
+            (!!account.email && account.email === selected.auth.email &&
+              pool.accounts.filter((a) => a.email === account.email).length === 1)
+          ),
           id: `${pool.driver}:${rowIdx}:${account.key}`,
           label: account.displayName ?? account.email ?? label,
           machineLabel,
@@ -270,7 +287,8 @@ export function useSubscriptionQuotas(options?: {
         label,
         shortLabel,
         color,
-        accounts,
+        accounts: activeFirst(accounts),
+        active: accounts.some((a) => a.active),
         severity: providerSeverity,
         tightestRemaining: providerTightest,
         tightestResetLabel: providerReset,
@@ -300,6 +318,7 @@ export function useSubscriptionQuotas(options?: {
             providerReset = resetLabel;
           }
           return {
+            kind: win.kind,
             id: win.id,
             label: win.label,
             remaining,
@@ -316,6 +335,9 @@ export function useSubscriptionQuotas(options?: {
           "ok",
         );
         accounts.push({
+          active: !!instanceId && !!config?.usageLimitSources?.some((local) =>
+            local.kind === "http" && local.id === source.id &&
+            local.quotaAccounts?.some((a) => a.id === account.id && a.providerInstanceId === instanceId)),
           id: `http:${source.key}:${account.id}`,
           label: account.label,
           machineLabel: null,
@@ -331,7 +353,8 @@ export function useSubscriptionQuotas(options?: {
         label: source.label,
         shortLabel: shortProviderLabel(source.key, source.label),
         color: "#38bdf8",
-        accounts,
+        accounts: activeFirst(accounts),
+        active: accounts.some((a) => a.active),
         severity: providerSeverity,
         tightestRemaining: providerTightest,
         tightestResetLabel: providerReset,
@@ -340,7 +363,7 @@ export function useSubscriptionQuotas(options?: {
     }
 
     return sortQuotaProviders(out);
-  }, [presentations, now, m]);
+  }, [presentations, now, m, environmentId, instanceId]);
 
   const refreshFromServers = useCallback(async () => {
     if (refreshing || connectedEnvIds.length === 0) return;
@@ -383,9 +406,11 @@ export function useSubscriptionQuotas(options?: {
   }, [autoRefreshWhenStale, connectedEnvIds.length, providers, refreshFromServers]);
 
   const bottleneck = providers[0] ?? null;
+  const ordered = useMemo(() => activeFirst(providers), [providers]);
 
   return {
-    providers,
+    providers: ordered,
+    hasSelection: !!selection,
     bottleneck,
     showUsed,
     refreshing,
@@ -464,9 +489,9 @@ export function CompactSubscriptionQuotas({
           <div className="space-y-2">
             {provider.accounts.map((account) => (
               <div key={account.id} className="space-y-1">
-                {provider.accounts.length > 1 || account.machineLabel ? (
+                {provider.accounts.length > 1 || account.label !== provider.label || account.machineLabel || account.active ? (
                   <div className="flex items-center justify-between gap-2 text-3xs text-muted-foreground">
-                    <span className="truncate font-medium text-foreground/80">{account.label}</span>
+                    <span className="truncate font-medium text-foreground/80">{account.label}{account.active ? " · Current" : ""}</span>
                     {account.machineLabel ? (
                       <span className="shrink-0 truncate font-mono">
                         {account.machineLabel}
@@ -586,13 +611,24 @@ export function BottomBarSubscriptionQuotas() {
     <>
       <div ref={triggerRef} className="inline-flex items-center gap-1">
         {visiblePills.map((p) => {
-          const colors = quotaColors(p.tightestRemaining, p.severity);
-          const displayPct = Math.round(usageLimitDisplayPercent(p.tightestRemaining, showUsed));
-          const fillPct = Math.max(0, Math.min(100, displayPct));
+          const account = p.accounts[0];
+          const windows = summaryWindows(account.windows);
           return (
             <SummitTooltip
               key={p.id}
-              content={`${p.label}: ${displayPct}% ${showUsed ? "used" : "left"}${p.tightestResetLabel ? ` · ${p.tightestResetLabel}` : ""} — click for subscription limits`}
+              content={
+                <div className="max-h-[50vh] space-y-1 overflow-hidden">
+                  <div className="font-medium">{p.label} · {showUsed ? "Used" : "Left"}</div>
+                  {p.accounts.map((a) => (
+                    <div key={a.id}>
+                      <div className="font-medium">{a.label}{a.active ? " · Current" : ""}</div>
+                      {a.windows.map((w) => (
+                        <div key={w.id}>{w.label} · {w.stale ? "Expired" : `${usageLimitDisplayPercent(w.remaining, showUsed)}%`}{w.resetLabel && ` · ${w.resetLabel}`}</div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              }
             >
               <button
                 type="button"
@@ -602,16 +638,16 @@ export function BottomBarSubscriptionQuotas() {
                   open && "bg-foreground/10 dark:bg-foreground/10",
                 )}
               >
-                <span
-                  aria-hidden="true"
-                  className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)}
-                  style={{ width: `${fillPct}%` }}
-                />
                 <span className="max-w-14 truncate">{p.shortLabel}</span>
-                <span className={cn("inline-flex items-center gap-0.5 font-medium tabular-nums", colors.value)}>
-                  {p.severity === "overPace" ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
-                  {displayPct}%
-                </span>
+                {windows.length === 0 ? "—" : windows.map((w, index) => (
+                  <span key={w.id} className="inline-flex items-center gap-1 font-medium tabular-nums">
+                    {index > 0 && <span className="text-muted-foreground/60">/</span>}
+                    <span className={quotaColors(w.remaining, w.severity).value}>
+                      <span className="sr-only">{w.label} </span>
+                      {usageLimitDisplayPercent(w.remaining, showUsed)}%
+                    </span>
+                  </span>
+                ))}
               </button>
             </SummitTooltip>
           );
