@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 
+import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
+import { UsageRow, type UsageTone } from "../components/chat/ThreadDetailsUsage";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
@@ -46,8 +48,6 @@ function fmtDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-type UsageTone = "warning" | "error" | null;
-
 const RING_RADIUS = 5.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -58,69 +58,11 @@ function contextTone(pct: number | null): UsageTone {
   return null;
 }
 
-/** Row matching stock ThreadDetailsUsage UsageRow (3px bar, shared value column). */
-function MetricRow({
-  label,
-  value,
-  fill = null,
-  tick = null,
-  tone = null,
-  muted = false,
-}: {
-  readonly label: string;
-  readonly value: string;
-  /** Bar fill 0–100. Null renders a text-only row. */
-  readonly fill?: number | null;
-  readonly tick?: number | null;
-  readonly tone?: UsageTone;
-  readonly muted?: boolean;
-}) {
-  const fillWidth = fill == null ? null : Math.min(100, Math.max(0, fill));
+function RowTooltip({ label, value }: { readonly label: string; readonly value: string }) {
   return (
-    <div className="col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5">
-      <span className="max-w-28 truncate text-muted-foreground">{label}</span>
-      {fillWidth !== null ? (
-        <span className="relative h-[3px] rounded-full bg-muted-foreground/20 forced-colors:outline">
-          {fillWidth > 0 ? (
-            <span
-              className={cn(
-                "absolute inset-y-0 left-0 rounded-full forced-colors:bg-[Highlight]",
-                tone === "error"
-                  ? "bg-error"
-                  : tone === "warning"
-                    ? "bg-warning"
-                    : muted
-                      ? "bg-muted-foreground"
-                      : "bg-foreground/80",
-              )}
-              style={{ width: `max(${fillWidth}%, 6px)` }}
-            />
-          ) : null}
-          {tick !== null ? (
-            <span
-              aria-hidden
-              className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
-              style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
-            />
-          ) : null}
-        </span>
-      ) : null}
-      <span
-        className={cn(
-          "text-end font-medium whitespace-nowrap tabular-nums",
-          fillWidth === null && "col-span-2",
-          tone === "error"
-            ? "text-error-foreground light:brightness-85"
-            : tone === "warning"
-              ? "text-warning-foreground light:brightness-85"
-              : fillWidth === null
-                ? "text-muted-foreground"
-                : "text-foreground/80",
-        )}
-      >
-        {value}
-      </span>
-    </div>
+    <span className="text-foreground">
+      {label}: {value}
+    </span>
   );
 }
 
@@ -330,7 +272,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
     stats.lastInputTokens != null ||
     stats.lastOutputTokens != null;
   const lastTurnMeta = [
-    lastHit ? `${lastHit} cached` : null,
     stats.toolUses != null ? `${stats.toolUses} tools` : null,
     stats.durationMs != null ? fmtDuration(stats.durationMs) : null,
   ]
@@ -409,147 +350,276 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       <PopoverPopup
         side="top"
         align="end"
-        width="md"
+        sideOffset={6}
         padding="none"
         initialFocus={false}
         aria-label="Thread Token Telemetry"
+        className="w-[min(var(--thread-details-panel-width),calc(100vw-2rem))] rounded-2xl"
       >
-        <div className="p-1.5 text-xs">
-          <div className="px-2.5 pt-1.5 pb-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="truncate font-medium text-foreground">Context window</span>
-              <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                {pct !== null ? `${pct}% used` : stats.usedTokens > 0 ? "No limit reported" : "No data"}
-              </span>
+        <div className="text-xs">
+          <ThreadDetailsSection
+            headingId="thread-token-context-heading"
+            title="Context window"
+            showHeading={false}
+          >
+            <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+              <UsageRow
+                label="Context"
+                fill={pct}
+                tone={tone}
+                tick={tick}
+                muted
+                value={
+                  stats.maxTokens
+                    ? `${fmtTokens(stats.usedTokens)} / ${fmtTokens(stats.maxTokens)}`
+                    : fmtTokens(stats.usedTokens)
+                }
+                ariaValue={
+                  pct !== null
+                    ? `${pct}% used`
+                    : `${fmtTokens(stats.usedTokens)} tokens used`
+                }
+                description={
+                  pct !== null
+                    ? [`${pct}% used`, stats.autoCompactThreshold ? `Auto-compact at ${fmtTokens(stats.autoCompactThreshold)}` : ""].filter(Boolean)
+                    : []
+                }
+                tooltip={
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-foreground">
+                      {pct !== null
+                        ? `Context: ${pct}% used`
+                        : `Context: ${fmtTokens(stats.usedTokens)} tokens used`}
+                    </span>
+                    {stats.maxTokens ? (
+                      <span className="text-muted-foreground">
+                        {stats.usedTokens.toLocaleString()} of{" "}
+                        {stats.maxTokens.toLocaleString()} tokens
+                      </span>
+                    ) : null}
+                    {stats.autoCompactThreshold ? (
+                      <span className="text-muted-foreground">
+                        Auto-compact at{" "}
+                        {stats.autoCompactThreshold.toLocaleString()} tokens
+                      </span>
+                    ) : null}
+                  </div>
+                }
+              />
             </div>
-            <div className="mt-0.5 truncate text-2xs text-muted-foreground">
-              {stats.threadTitle} · {stats.environmentLabel}
-              {stats.branch ? ` (${stats.branch})` : ""}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
-            <MetricRow
-              label="Context"
-              fill={pct}
-              tick={tick}
-              tone={tone}
-              muted
-              value={
-                stats.maxTokens
-                  ? `${fmtTokens(stats.usedTokens)} / ${fmtTokens(stats.maxTokens)}`
-                  : fmtTokens(stats.usedTokens)
-              }
-            />
-          </div>
-          {stats.autoCompactThreshold ? (
-            <div className="px-2.5 pt-0.5 pb-1 text-2xs text-muted-foreground">
-              Auto-compact at {fmtTokens(stats.autoCompactThreshold)}
-            </div>
-          ) : null}
+          </ThreadDetailsSection>
 
           {hasDetailedUsage ? (
             <>
-              <div className="mx-2.5 my-1.5 h-px bg-border" />
+              <ThreadDetailsSection
+                headingId="thread-token-totals-heading"
+                title="Thread totals"
+                actions={
+                  stats.costLabel ? (
+                    <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+                      {stats.costLabel}
+                    </span>
+                  ) : undefined
+                }
+              >
+                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                  <UsageRow
+                    label="Cache hit"
+                    fill={null}
+                    tone={null}
+                    value={cacheHit ?? "—"}
+                    tooltip={<RowTooltip label="Cache hit" value={cacheHit ?? "—"} />}
+                  />
+                  <UsageRow
+                    label="Total processed"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.totalProcessedTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Total processed"
+                        value={fmtTokens(stats.totalProcessedTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Cached input"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.cachedInputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Cached input"
+                        value={fmtTokens(stats.cachedInputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Uncached input"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.uncachedInputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Uncached input"
+                        value={fmtTokens(stats.uncachedInputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Output"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.outputTokens)}
+                    tooltip={<RowTooltip label="Output" value={fmtTokens(stats.outputTokens)} />}
+                  />
+                  <UsageRow
+                    label="Reasoning"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.reasoningOutputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Reasoning"
+                        value={fmtTokens(stats.reasoningOutputTokens)}
+                      />
+                    }
+                  />
+                </div>
+              </ThreadDetailsSection>
 
-              <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 text-2xs font-medium text-muted-foreground">
-                <span>Thread totals</span>
-                {stats.costLabel ? (
-                  <span className="font-mono tabular-nums">{stats.costLabel}</span>
-                ) : null}
-              </div>
-              <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
-                <MetricRow label="Cache hit" value={cacheHit ?? "—"} />
-                <MetricRow
-                  label="Total processed"
-                  value={fmtTokens(stats.totalProcessedTokens)}
-                />
-                <MetricRow
-                  label="Cached input"
-                  value={fmtTokens(stats.cachedInputTokens)}
-                />
-                <MetricRow
-                  label="Uncached input"
-                  value={fmtTokens(stats.uncachedInputTokens)}
-                />
-                <MetricRow label="Output" value={fmtTokens(stats.outputTokens)} />
-                <MetricRow
-                  label="Reasoning"
-                  value={fmtTokens(stats.reasoningOutputTokens)}
-                />
-              </div>
-
-              <div className="mx-2.5 my-1.5 h-px bg-border" />
-
-              <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 text-2xs font-medium text-muted-foreground">
-                <span>Last turn</span>
-                {lastTurnMeta ? (
-                  <span className="truncate font-normal tabular-nums">{lastTurnMeta}</span>
-                ) : null}
-              </div>
-              <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
-                <MetricRow
-                  label="Uncached in"
-                  value={fmtTokens(stats.lastUncachedInputTokens)}
-                />
-                <MetricRow
-                  label="Cached in"
-                  value={fmtTokens(stats.lastCachedInputTokens)}
-                />
-                <MetricRow
-                  label="Output"
-                  value={fmtTokens(stats.lastOutputTokens)}
-                />
-                <MetricRow
-                  label="Reasoning"
-                  value={fmtTokens(stats.lastReasoningOutputTokens)}
-                />
-              </div>
+              <ThreadDetailsSection
+                headingId="thread-token-last-turn-heading"
+                title="Last turn"
+                actions={
+                  lastTurnMeta ? (
+                    <span className="text-2xs font-normal text-muted-foreground tabular-nums">
+                      {lastTurnMeta}
+                    </span>
+                  ) : undefined
+                }
+              >
+                <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                  <UsageRow
+                    label="Cache hit"
+                    fill={null}
+                    tone={null}
+                    value={lastHit ?? "—"}
+                    tooltip={<RowTooltip label="Last turn cache hit" value={lastHit ?? "—"} />}
+                  />
+                  <UsageRow
+                    label="Uncached in"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.lastUncachedInputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Last turn uncached in"
+                        value={fmtTokens(stats.lastUncachedInputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Cached in"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.lastCachedInputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Last turn cached in"
+                        value={fmtTokens(stats.lastCachedInputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Output"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.lastOutputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Last turn output"
+                        value={fmtTokens(stats.lastOutputTokens)}
+                      />
+                    }
+                  />
+                  <UsageRow
+                    label="Reasoning"
+                    fill={null}
+                    tone={null}
+                    value={fmtTokens(stats.lastReasoningOutputTokens)}
+                    tooltip={
+                      <RowTooltip
+                        label="Last turn reasoning"
+                        value={fmtTokens(stats.lastReasoningOutputTokens)}
+                      />
+                    }
+                  />
+                </div>
+              </ThreadDetailsSection>
             </>
           ) : (
-            <div className="px-2.5 py-1.5 text-2xs text-muted-foreground">
-              Detailed input/output/cache breakdown is not reported by this provider
-              (context window only).
-            </div>
+            <ThreadDetailsSection
+              headingId="thread-token-note-heading"
+              title="Token details"
+              showHeading={false}
+            >
+              <div className="px-2.5 py-1 text-2xs text-muted-foreground">
+                Detailed input/output/cache breakdown is not reported by this provider
+                (context window only).
+              </div>
+            </ThreadDetailsSection>
           )}
 
           {stats.isDemo ? (
-            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border px-2.5 pt-1.5 text-2xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <SparklesIcon className="size-3" />
-                {previewSample ? "Sample preview" : "Demo telemetry"}
-              </span>
-              <div className="flex items-center gap-1">
-                {previewSample ? (
+            <ThreadDetailsSection
+              headingId="thread-token-demo-heading"
+              title="Demo actions"
+              showHeading={false}
+            >
+              <div className="flex items-center justify-between gap-2 px-2.5 text-2xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <SparklesIcon className="size-3" />
+                  {previewSample ? "Sample preview" : "Demo telemetry"}
+                </span>
+                <div className="flex items-center gap-1">
+                  {previewSample ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSample(false)}
+                      className="rounded-md border border-border px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      Live
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => setPreviewSample(false)}
-                    className="rounded-md border border-border px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    onClick={() => setDemoTurnBump((n) => n + 1)}
+                    className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
                   >
-                    Live
+                    <RefreshCwIcon className="size-2.5" />
+                    Simulate turn
                   </button>
-                ) : null}
+                </div>
+              </div>
+            </ThreadDetailsSection>
+          ) : stats.usedTokens === 0 ? (
+            <ThreadDetailsSection
+              headingId="thread-token-empty-heading"
+              title="Demo actions"
+              showHeading={false}
+            >
+              <div className="flex items-center justify-between gap-2 px-2.5 text-2xs text-muted-foreground">
+                <span>No token data (Replay / new thread)</span>
                 <button
                   type="button"
-                  onClick={() => setDemoTurnBump((n) => n + 1)}
-                  className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
+                  onClick={() => setPreviewSample(true)}
+                  className="rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
                 >
-                  <RefreshCwIcon className="size-2.5" />
-                  Simulate turn
+                  Preview sample
                 </button>
               </div>
-            </div>
-          ) : stats.usedTokens === 0 ? (
-            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border px-2.5 pt-1.5 text-2xs text-muted-foreground">
-              <span>No token data (Replay / new thread)</span>
-              <button
-                type="button"
-                onClick={() => setPreviewSample(true)}
-                className="rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
-              >
-                Preview sample
-              </button>
-            </div>
+            </ThreadDetailsSection>
           ) : null}
         </div>
       </PopoverPopup>
