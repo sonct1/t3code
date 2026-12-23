@@ -1530,12 +1530,14 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       : null;
   return (
     <PreviewPositionKey value={positionKey}>
-      <FilePreviewPanelContent {...props} />
+      {/* Newer nightlies open chat links directly in a dialog. Reuse that host. */}
+      <FilePreviewPanelContent {...props} inDialog={"dialog" in props && props.dialog === true} />
     </PreviewPositionKey>
   );
 }
 
 function FilePreviewPanelContent({
+  inDialog,
   environmentId,
   cwd,
   projectName,
@@ -1557,8 +1559,8 @@ function FilePreviewPanelContent({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
-}: FilePreviewPanelProps) {
-  const previewWindow = useFileWindow();
+}: FilePreviewPanelProps & { inDialog: boolean }) {
+  const previewWindow = useFileWindow(inDialog);
   const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
     if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
     onPendingChange(path, pending);

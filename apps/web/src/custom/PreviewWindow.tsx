@@ -28,12 +28,25 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
   const ref = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Bind pointer capture and size the owning dialog before its first paint.
   useLayoutEffect(() => {
-    const popup = ref.current?.closest<HTMLElement>('[data-slot="dialog-popup"]');
+    const popup = ref.current?.closest<HTMLElement>(
+      '[data-slot="dialog-popup"], [data-slot="media-dialog-popup"]',
+    );
     const view = popup?.ownerDocument.defaultView;
     if (!popup || !view) return;
     popup.style.transitionDuration = view.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "0ms"
       : "150ms";
+    // The nightly chat file dialog has a separate title row above the file breadcrumbs.
+    const title =
+      kind === "file"
+        ? popup.querySelector<HTMLElement>(
+            ':scope > [data-slot="dialog-title"] + div:has(> button)',
+          )
+        : null;
+    if (title) {
+      title.dataset.previewTitle = "";
+      title.classList.add("cursor-move", "select-none");
+    }
     const key = "ascend.preview.size." + kind;
     const bounds = () => {
       const top = windowControlsOverlayHeight(view) + 8;
@@ -180,6 +193,10 @@ export function PreviewHandles({ kind }: { kind: "image" | "file" }) {
     popup.addEventListener("lostpointercapture", stop);
     popup.addEventListener("dblclick", toggle);
     return () => {
+      if (title) {
+        delete title.dataset.previewTitle;
+        title.classList.remove("cursor-move", "select-none");
+      }
       unsubscribe();
       view.cancelAnimationFrame(frame);
       view.removeEventListener("resize", resize);
@@ -263,13 +280,13 @@ export function PreviewZoom({
   );
 }
 
-export function useFileWindow() {
+export function useFileWindow(inDialog = false) {
   const gt = useGT();
   const desktop = useMediaQuery("sm");
   const [open, setOpen] = useState(false);
   const [scale, setScale] = useState(1);
   return {
-    action: desktop && (
+    action: desktop && !inDialog && (
       <FileSurfaceAction
         label={open ? gt`Close expanded preview` : gt`Expand file preview`}
         onPress={() => setOpen(!open)}
@@ -280,7 +297,12 @@ export function useFileWindow() {
     zoom: <PreviewZoom scale={scale} change={setScale} min={0.5} max={3} />,
     scale,
     wrap: (name: string, children: ReactNode) =>
-      open && desktop ? (
+      inDialog && desktop ? (
+        <>
+          <PreviewHandles kind="file" />
+          {children}
+        </>
+      ) : open && desktop ? (
         <Dialog open onOpenChange={(value) => setOpen(value)}>
           <DialogPopup
             showCloseButton={false}
