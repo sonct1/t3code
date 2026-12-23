@@ -12,6 +12,7 @@ import {
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { useThreadProjection } from "../state/entities";
 import { cn } from "../lib/utils";
+import { formatCacheHit } from "./tokenCache";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 
 interface NormalizedTokenStats {
@@ -24,7 +25,6 @@ interface NormalizedTokenStats {
   inputTokens: number | null;
   cachedInputTokens: number | null;
   uncachedInputTokens: number | null;
-  cacheHitPct: number | null;
   outputTokens: number | null;
   reasoningOutputTokens: number | null;
   lastUsedTokens: number | null;
@@ -80,6 +80,8 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       const turns = proj.providerTurns ?? [];
       let sumIn = 0;
       let sumCached = 0;
+      let hasInput = false;
+      let cacheComplete = true;
       let sumOut = 0;
       let sumReason = 0;
       let turnLastIn: number | null = null;
@@ -91,6 +93,10 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         const tu = turn.tokenUsage;
         if (tu) {
           hasAnyTurnUsage = true;
+          if (tu.inputTokens != null) hasInput = true;
+          if (tu.inputTokens == null || (tu.inputTokens > 0 && tu.cachedInputTokens == null)) {
+            cacheComplete = false;
+          }
           sumIn += tu.inputTokens ?? 0;
           sumCached += tu.cachedInputTokens ?? 0;
           sumOut += tu.outputTokens ?? 0;
@@ -103,14 +109,13 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       }
 
       if (u || hasAnyTurnUsage) {
-        const input = u?.inputTokens ?? (hasAnyTurnUsage ? sumIn : null);
-        const cached = u?.cachedInputTokens ?? (hasAnyTurnUsage ? sumCached : null);
+        // Keep both counts on the same basis. A context-only report can omit both.
+        const input = u?.inputTokens ?? (hasInput ? sumIn : null);
+        const cached = u?.inputTokens != null
+          ? u.cachedInputTokens ?? null
+          : hasInput && cacheComplete ? sumCached : null;
         const uncached =
-          input != null && cached != null ? Math.max(0, input - cached) : input;
-        const cacheHitPct =
-          input != null && input > 0 && cached != null
-            ? Math.round((cached / input) * 100)
-            : null;
+          input != null && cached != null && input >= cached ? input - cached : null;
         const output = u?.outputTokens ?? (hasAnyTurnUsage ? sumOut : null);
         const reasoning =
           u?.reasoningOutputTokens ?? (hasAnyTurnUsage && sumReason > 0 ? sumReason : null);
@@ -119,11 +124,13 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
           (input != null || output != null ? (input ?? 0) + (output ?? 0) : null);
 
         const lastInput = u?.lastInputTokens ?? (hasAnyTurnUsage ? turnLastIn : null);
-        const lastCached = u?.lastCachedInputTokens ?? (hasAnyTurnUsage ? turnLastCached : null);
+        const lastCached = u?.lastInputTokens != null
+          ? u.lastCachedInputTokens ?? null
+          : turnLastCached;
         const lastUncached =
-          lastInput != null && lastCached != null
-            ? Math.max(0, lastInput - lastCached)
-            : lastInput;
+          lastInput != null && lastCached != null && lastInput >= lastCached
+            ? lastInput - lastCached
+            : null;
         const lastOutput = u?.lastOutputTokens ?? (hasAnyTurnUsage ? turnLastOut : null);
         const lastReasoning =
           u?.lastReasoningOutputTokens ?? (hasAnyTurnUsage ? turnLastReason : null);
@@ -138,7 +145,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
           inputTokens: input,
           cachedInputTokens: cached,
           uncachedInputTokens: uncached,
-          cacheHitPct,
           outputTokens: output,
           reasoningOutputTokens: reasoning,
           lastUsedTokens:
@@ -170,7 +176,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         inputTokens: null,
         cachedInputTokens: null,
         uncachedInputTokens: null,
-        cacheHitPct: null,
         outputTokens: null,
         reasoningOutputTokens: null,
         lastUsedTokens: null,
@@ -212,7 +217,6 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
       inputTokens: usedTokens,
       cachedInputTokens: cached,
       uncachedInputTokens: uncached,
-      cacheHitPct: Math.round((cached / usedTokens) * 100),
       outputTokens: output,
       reasoningOutputTokens: reasoning,
       lastUsedTokens: lastCached + lastUncached + lastOutput,
@@ -231,6 +235,8 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
 
   if (!stats) return null;
 
+  const cacheHit = formatCacheHit(stats.inputTokens, stats.cachedInputTokens);
+  const lastHit = formatCacheHit(stats.lastInputTokens, stats.lastCachedInputTokens);
   const pct =
     stats.maxTokens && stats.maxTokens > 0
       ? Math.min(100, Math.round((stats.usedTokens / stats.maxTokens) * 100))
@@ -257,9 +263,9 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
             ? `${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`
             : "Tokens"}
         </span>
-        {stats.cacheHitPct != null ? (
+        {cacheHit != null ? (
           <span className="hidden text-2xs text-success-foreground @min-[46rem]/composer-footer:inline">
-            · {stats.cacheHitPct}% cached
+            · {cacheHit} cached
           </span>
         ) : null}
       </PopoverTrigger>
@@ -336,7 +342,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Cache hit</span>
                     <span className="font-medium text-emerald-500">
-                      {stats.cacheHitPct != null ? `${stats.cacheHitPct}%` : "—"}
+                      {cacheHit ?? "—"}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -366,7 +372,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                 <div className="mb-1.5 flex items-center justify-between text-2xs font-medium text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <CpuIcon className="size-3" />
-                    Last Turn
+                    Last Turn{lastHit && ` · ${lastHit} cached`}
                   </span>
                   <span className="font-normal normal-case text-muted-foreground">
                     {stats.toolUses != null ? `${stats.toolUses} tools` : ""}
