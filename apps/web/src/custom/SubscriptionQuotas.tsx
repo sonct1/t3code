@@ -14,7 +14,7 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ProviderDriverKind, ServerProviderUsageWindow } from "@t3tools/contracts";
 import {
   AlertTriangleIcon,
   GaugeIcon,
@@ -25,9 +25,11 @@ import {
   TrendingUpIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 
+import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import { LimitRow, limitReading } from "../components/chat/ThreadDetailsUsage";
 import { barColor } from "../components/usage/UsageLimits";
 import { PROVIDER_PRESENTATION } from "../components/usage/usageProviders";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -43,6 +45,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 export type QuotaSeverity = "locked" | "low" | "overPace" | "ok";
 
 export interface QuotaWindowItem {
+  readonly window: ServerProviderUsageWindow;
   readonly kind: string;
   readonly id: string;
   readonly label: string;
@@ -64,6 +67,7 @@ export interface QuotaAccountItem {
 }
 
 export interface QuotaProviderSummary {
+  readonly driver?: ProviderDriverKind;
   readonly active: boolean;
   readonly id: string;
   readonly label: string;
@@ -230,6 +234,7 @@ export function useSubscriptionQuotas(options?: {
           const resetLabel = formatResetsIn(win, now, m) || null;
 
           windows.push({
+            window: win,
             kind: win.kind,
             id: `${colIdx}:${win.id}`,
             label: winLabel,
@@ -283,6 +288,7 @@ export function useSubscriptionQuotas(options?: {
       if (accounts.length === 0) continue;
 
       out.push({
+        driver: pool.driver,
         id: `pool:${pool.driver}`,
         label,
         shortLabel,
@@ -318,6 +324,7 @@ export function useSubscriptionQuotas(options?: {
             providerReset = resetLabel;
           }
           return {
+            window: win,
             kind: win.kind,
             id: win.id,
             label: win.label,
@@ -409,6 +416,7 @@ export function useSubscriptionQuotas(options?: {
   const ordered = useMemo(() => activeFirst(providers), [providers]);
 
   return {
+    now,
     providers: ordered,
     hasSelection: !!selection,
     bottleneck,
@@ -557,12 +565,13 @@ export function CompactSubscriptionQuotas({
   );
 }
 
-export function SubscriptionQuotaPopup({
+function SubscriptionQuotaPopup({
   quotas,
 }: {
   quotas: ReturnType<typeof useSubscriptionQuotas>;
 }) {
-  const { providers, showUsed, refreshing, refreshNow } = quotas;
+  const { providers, showUsed, refreshing, refreshNow, now } = quotas;
+  const anchor = useRef<HTMLDivElement>(null);
   return (
     <PopoverPopup
       side="top"
@@ -571,12 +580,9 @@ export function SubscriptionQuotaPopup({
       aria-label="Subscription Quotas"
       className="w-[350px] max-w-[92vw]"
     >
-      <div className="py-1">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <GaugeIcon className="size-3.5 text-primary" />
-            <span>Subscription Quotas</span>
-          </div>
+      <div ref={anchor} className="py-1 text-xs">
+        <div className="flex items-center justify-between gap-2 pb-1 text-muted-foreground">
+          <span>{showUsed ? "Usage · Used" : "Usage · Left"}</span>
           <div className="flex items-center gap-1">
             <SummitTooltip content="Refresh subscription quotas">
               <button
@@ -597,7 +603,45 @@ export function SubscriptionQuotaPopup({
             </PopoverClose>
           </div>
         </div>
-        <CompactSubscriptionQuotas providers={providers} showUsed={showUsed} />
+        <div className="max-h-[65vh] divide-y divide-border/60 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {providers.map((provider) => (
+            <section key={provider.id} className="space-y-2 py-2 last:pb-0">
+              {provider.accounts.map((account) => (
+                <div key={account.id} className="space-y-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {provider.driver ? (
+                      <ProviderInstanceIcon
+                        driverKind={provider.driver}
+                        displayName={account.label}
+                        iconClassName="size-4"
+                      />
+                    ) : <GaugeIcon className="size-4 text-muted-foreground" />}
+                    <span className="truncate font-medium">{provider.label}</span>
+                    {account.label !== provider.label && (
+                      <span className="truncate text-muted-foreground">{account.label}</span>
+                    )}
+                    {account.machineLabel && (
+                      <span className="truncate text-muted-foreground">{account.machineLabel}</span>
+                    )}
+                    {account.active && <span className="ms-auto text-2xs text-muted-foreground">Current</span>}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1">
+                    {account.windows.map((win) => (
+                      <LimitRow
+                        key={win.id}
+                        anchor={anchor}
+                        reading={limitReading(win.window, now, showUsed)}
+                        now={now}
+                        accountLabel={account.label}
+                        showUsed={showUsed}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
       </div>
     </PopoverPopup>
   );

@@ -419,7 +419,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   );
 }
 
-function limitReading(
+export function limitReading(
   window: ServerProviderUsageWindow | LimitPoolWindow,
   now: number,
   showUsed: boolean,
@@ -455,7 +455,7 @@ function limitValueColor(tone: UsageTone) {
       : "text-foreground";
 }
 
-function LimitRow({
+export function LimitRow({
   anchor,
   reading,
   member,

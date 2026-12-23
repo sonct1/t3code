@@ -1,16 +1,15 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { ChevronsUpDownIcon, FolderGit2Icon, FolderIcon, GaugeIcon } from "lucide-react";
 
-import { Popover, PopoverTrigger } from "../components/ui/popover";
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { cn } from "../lib/utils";
 import { useAnchor } from "./SidebarViews";
 import { summaryWindows } from "./quotaSummary";
-import { quotaColors, SubscriptionQuotaPopup, useSubscriptionQuotas } from "./SubscriptionQuotas";
+import { quotaColors, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { SUMMIT_FLYOUT_ATTRIBUTE, SummitMenu } from "./SummitPopover";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
@@ -140,62 +139,47 @@ export function RepositoryHeader({
 /** Follow the current composer. Never attribute another account's limits to it. */
 export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const quotas = useSubscriptionQuotas({ autoRefreshWhenStale: open });
-  const { providers, showUsed, hasSelection } = quotas;
+  const { providers, showUsed, hasSelection } = useSubscriptionQuotas();
   const provider = hasSelection ? providers.find((p) => p.active) : providers[0];
   const account = provider?.accounts[0];
   const windows = summaryWindows(account?.windows ?? []);
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next, details) => {
-        // A click still navigates to Usage, including on touchscreens.
-        if (details.reason === "trigger-press") details.cancel();
-        else setOpen(next);
+    <button
+      type="button"
+      aria-description="Open Usage"
+      onClick={() => {
+        useCustomWorkspaceStore.getState().closeSurface();
+        onNavigate();
+        void router.navigate({ to: "/usage" });
       }}
+      className="group/quota mx-2.5 mt-2 block rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-sidebar-row-hover max-sm:py-2"
     >
-      <PopoverTrigger
-        openOnHover
-        delay={0}
-        closeDelay={120}
-        aria-description="Open Usage"
-        onClick={() => {
-          setOpen(false);
-          useCustomWorkspaceStore.getState().closeSurface();
-          onNavigate();
-          void router.navigate({ to: "/usage" });
-        }}
-        className="group/quota mx-2.5 mt-2 block rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-sidebar-row-hover max-sm:py-2"
-      >
-        <span className="flex items-center gap-2 text-2xs">
-          <GaugeIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {provider?.label ?? "Subscription quota"}
-            {account && account.label !== provider?.label && (
-              <span className="text-muted-foreground"> · {account.label}</span>
-            )}
-          </span>
-          <span className="text-muted-foreground">
-            {windows.length ? (showUsed ? "Used" : "Left") : "None reported"}
-          </span>
+      <span className="flex items-center gap-2 text-2xs">
+        <GaugeIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {provider?.label ?? "Subscription quota"}
+          {account && account.label !== provider?.label && (
+            <span className="text-muted-foreground"> · {account.label}</span>
+          )}
         </span>
-        <span className="mt-1 flex gap-1">
-          {windows.map((w) => {
-            const colors = quotaColors(w.remaining, w.severity);
-            const percent = usageLimitDisplayPercent(w.remaining, showUsed);
-            return (
-              <span key={w.id} className="relative isolate flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden rounded-md bg-foreground/5 px-2 py-1 text-2xs">
-                <span aria-hidden className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)} style={{ width: `${percent}%` }} />
-                <span className="truncate text-foreground/80">{w.label}</span>
-                <span className={cn("summit-num font-medium", colors.value)}>{percent}%</span>
-              </span>
-            );
-          })}
+        <span className="text-muted-foreground">
+          {windows.length ? (showUsed ? "Used" : "Left") : "None reported"}
         </span>
-      </PopoverTrigger>
-      <SubscriptionQuotaPopup quotas={quotas} />
-    </Popover>
+      </span>
+      <span className="mt-1 flex gap-1">
+        {windows.map((w) => {
+          const colors = quotaColors(w.remaining, w.severity);
+          const percent = usageLimitDisplayPercent(w.remaining, showUsed);
+          return (
+            <span key={w.id} className="relative isolate flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden rounded-md bg-foreground/5 px-2 py-1 text-2xs">
+              <span aria-hidden className={cn("absolute inset-y-0 start-0 -z-10", colors.fill)} style={{ width: `${percent}%` }} />
+              <span className="truncate text-foreground/80">{w.label}</span>
+              <span className={cn("summit-num font-medium", colors.value)}>{percent}%</span>
+            </span>
+          );
+        })}
+      </span>
+    </button>
   );
 }
