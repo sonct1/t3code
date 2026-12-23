@@ -2,9 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 import { deriveThreadTokenStats, type ThreadTokenProjectionInput } from "./threadTokenStats";
 
-function makeProjection(
-  overrides: Partial<ThreadTokenProjectionInput> = {},
-): ThreadTokenProjectionInput {
+function makeProjection(overrides: Record<string, unknown> = {}): ThreadTokenProjectionInput {
   return {
     thread: {
       id: "thread-1",
@@ -40,7 +38,7 @@ describe("deriveThreadTokenStats", () => {
           contextUsage: { usedTokens: 90_000, maxTokens: 1_048_576 },
           updatedAt: DateTime.makeUnsafe("2026-12-23T03:00:00.000Z"),
         },
-      ] as ThreadTokenProjectionInput["providerThreads"],
+      ],
       providerTurns: [
         {
           providerThreadId: "pt-codex",
@@ -68,7 +66,7 @@ describe("deriveThreadTokenStats", () => {
             updatedAt: "2026-12-23T02:58:57.558Z",
           },
         },
-      ] as ThreadTokenProjectionInput["providerTurns"],
+      ],
     });
 
     const stats = deriveThreadTokenStats(projection);
@@ -90,7 +88,7 @@ describe("deriveThreadTokenStats", () => {
           contextUsage: { usedTokens: 40_014, maxTokens: 475_000 },
           updatedAt: DateTime.makeUnsafe("2026-12-05T15:50:32.214Z"),
         },
-      ] as ThreadTokenProjectionInput["providerThreads"],
+      ],
       providerTurns: [
         {
           providerThreadId: "pt-active",
@@ -118,7 +116,7 @@ describe("deriveThreadTokenStats", () => {
             updatedAt: "2026-12-05T15:51:55.267Z",
           },
         },
-      ] as ThreadTokenProjectionInput["providerTurns"],
+      ],
     });
 
     const stats = deriveThreadTokenStats(projection);
@@ -146,7 +144,7 @@ describe("deriveThreadTokenStats", () => {
           contextUsage: null,
           updatedAt: DateTime.makeUnsafe("2026-12-23T02:58:57.558Z"),
         },
-      ] as ThreadTokenProjectionInput["providerThreads"],
+      ],
       providerTurns: [
         {
           providerThreadId: "pt-active",
@@ -174,7 +172,7 @@ describe("deriveThreadTokenStats", () => {
             updatedAt: "2026-12-23T02:58:57.558Z",
           },
         },
-      ] as ThreadTokenProjectionInput["providerTurns"],
+      ],
     });
 
     const stats = deriveThreadTokenStats(projection);
@@ -194,15 +192,15 @@ describe("deriveThreadTokenStats", () => {
           contextUsage: null,
           updatedAt: DateTime.makeUnsafe("2026-12-23T02:58:57.558Z"),
         },
-      ] as ThreadTokenProjectionInput["providerThreads"],
+      ],
       runs: [
         { id: "run-1", status: "completed" },
         { id: "run-2", status: "rolled_back" },
-      ] as ThreadTokenProjectionInput["runs"],
+      ],
       attempts: [
         { id: "att-1", runId: "run-1" },
         { id: "att-2", runId: "run-2" },
-      ] as ThreadTokenProjectionInput["attempts"],
+      ],
       providerTurns: [
         {
           providerThreadId: "pt-active",
@@ -230,7 +228,7 @@ describe("deriveThreadTokenStats", () => {
             updatedAt: "2026-12-23T02:58:57.558Z",
           },
         },
-      ] as ThreadTokenProjectionInput["providerTurns"],
+      ],
     });
 
     const stats = deriveThreadTokenStats(projection);
