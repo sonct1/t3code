@@ -1,13 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import {
-  ActivityIcon,
-  CpuIcon,
-  GaugeIcon,
-  RefreshCwIcon,
-  SparklesIcon,
-  XIcon,
-} from "lucide-react";
+import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { useThreadProjection } from "../state/entities";
@@ -51,6 +44,84 @@ function fmtDuration(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms)) return "—";
   if (ms < 1000) return `${Math.round(ms)}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+type UsageTone = "warning" | "error" | null;
+
+const RING_RADIUS = 5.5;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function contextTone(pct: number | null): UsageTone {
+  if (pct == null) return null;
+  if (pct >= 90) return "error";
+  if (pct >= 80) return "warning";
+  return null;
+}
+
+/** Row matching stock ThreadDetailsUsage UsageRow (3px bar, shared value column). */
+function MetricRow({
+  label,
+  value,
+  fill = null,
+  tick = null,
+  tone = null,
+  muted = false,
+}: {
+  readonly label: string;
+  readonly value: string;
+  /** Bar fill 0–100. Null renders a text-only row. */
+  readonly fill?: number | null;
+  readonly tick?: number | null;
+  readonly tone?: UsageTone;
+  readonly muted?: boolean;
+}) {
+  const fillWidth = fill == null ? null : Math.min(100, Math.max(0, fill));
+  return (
+    <div className="col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5">
+      <span className="max-w-28 truncate text-muted-foreground">{label}</span>
+      {fillWidth !== null ? (
+        <span className="relative h-[3px] rounded-full bg-muted-foreground/20 forced-colors:outline">
+          {fillWidth > 0 ? (
+            <span
+              className={cn(
+                "absolute inset-y-0 left-0 rounded-full forced-colors:bg-[Highlight]",
+                tone === "error"
+                  ? "bg-error"
+                  : tone === "warning"
+                    ? "bg-warning"
+                    : muted
+                      ? "bg-muted-foreground"
+                      : "bg-foreground/80",
+              )}
+              style={{ width: `max(${fillWidth}%, 6px)` }}
+            />
+          ) : null}
+          {tick !== null ? (
+            <span
+              aria-hidden
+              className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
+              style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+            />
+          ) : null}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          "text-end font-medium whitespace-nowrap tabular-nums",
+          fillWidth === null && "col-span-2",
+          tone === "error"
+            ? "text-error-foreground light:brightness-85"
+            : tone === "warning"
+              ? "text-warning-foreground light:brightness-85"
+              : fillWidth === null
+                ? "text-muted-foreground"
+                : "text-foreground/80",
+        )}
+      >
+        {value}
+      </span>
+    </div>
+  );
 }
 
 export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef }) {
@@ -241,6 +312,30 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
     stats.maxTokens && stats.maxTokens > 0
       ? Math.min(100, Math.round((stats.usedTokens / stats.maxTokens) * 100))
       : null;
+  const tone = contextTone(pct);
+  const ringOffset =
+    RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, pct ?? 0)) / 100);
+  const tick =
+    stats.maxTokens != null &&
+    stats.maxTokens > 0 &&
+    stats.autoCompactThreshold != null &&
+    stats.autoCompactThreshold > 0 &&
+    stats.autoCompactThreshold < stats.maxTokens
+      ? (stats.autoCompactThreshold / stats.maxTokens) * 100
+      : null;
+  const hasDetailedUsage =
+    stats.totalProcessedTokens != null ||
+    stats.inputTokens != null ||
+    stats.outputTokens != null ||
+    stats.lastInputTokens != null ||
+    stats.lastOutputTokens != null;
+  const lastTurnMeta = [
+    lastHit ? `${lastHit} cached` : null,
+    stats.toolUses != null ? `${stats.toolUses} tools` : null,
+    stats.durationMs != null ? fmtDuration(stats.durationMs) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -250,170 +345,178 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
         closeDelay={120}
         render={<button type="button" data-composer-token-inspector />}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium whitespace-nowrap transition-colors",
+          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors",
           open
             ? "bg-accent text-foreground"
             : "text-muted-foreground hover:bg-accent hover:text-foreground",
         )}
-        aria-label={`Thread tokens: ${fmtTokens(stats.usedTokens)} / ${fmtTokens(stats.maxTokens)}`}
+        aria-label={[
+          `Thread tokens: ${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`,
+          cacheHit ? `${cacheHit} cached` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       >
-        <GaugeIcon className="size-3.5 text-info-foreground" />
-        <span className="hidden tabular-nums @min-[34rem]/composer-footer:inline">
+        <svg
+          className="size-3.5 shrink-0 -rotate-90"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <circle
+            cx="8"
+            cy="8"
+            r={RING_RADIUS}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            className="text-muted-foreground/30"
+          />
+          <circle
+            cx="8"
+            cy="8"
+            r={RING_RADIUS}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={ringOffset}
+            className={cn(
+              tone === "error"
+                ? "text-error"
+                : tone === "warning"
+                  ? "text-warning"
+                  : "text-muted-foreground/80",
+            )}
+          />
+        </svg>
+        <span
+          className={cn(
+            "hidden @min-[34rem]/composer-footer:inline",
+            tone === "error"
+              ? "text-error-foreground light:brightness-85"
+              : tone === "warning"
+                ? "text-warning-foreground light:brightness-85"
+                : "text-foreground/80",
+          )}
+        >
           {stats.usedTokens > 0
             ? `${fmtTokens(stats.usedTokens)}${stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)}` : ""}`
             : "Tokens"}
         </span>
-        {cacheHit != null ? (
-          <span className="hidden text-2xs text-success-foreground @min-[46rem]/composer-footer:inline">
-            · {cacheHit} cached
-          </span>
-        ) : null}
       </PopoverTrigger>
 
-      <PopoverPopup side="top" width="md" padding="none" initialFocus={false} aria-label="Thread Token Telemetry">
-        <div className="p-3 text-xs">
-          <div className="mb-2 flex items-start justify-between gap-2 border-b border-border pb-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                <ActivityIcon className="size-3.5 text-sky-400" />
-                <span className="truncate">Thread Token Telemetry</span>
-              </div>
-              <div className="mt-0.5 truncate text-2xs text-muted-foreground">
-                {stats.threadTitle} · {stats.environmentLabel}
-                {stats.branch ? ` (${stats.branch})` : ""}
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close token details"
-              onClick={() => setOpen(false)}
-              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
-
-          {/* Context window bar */}
-          <div className="mb-2.5">
-            <div className="mb-1 flex items-center justify-between text-2xs">
-              <span className="text-muted-foreground">Context Window</span>
-              <span className="font-medium tabular-nums">
-                {fmtTokens(stats.usedTokens)}
-                {stats.maxTokens ? ` / ${fmtTokens(stats.maxTokens)} (${pct}%)` : ""}
+      <PopoverPopup
+        side="top"
+        align="end"
+        width="md"
+        padding="none"
+        initialFocus={false}
+        aria-label="Thread Token Telemetry"
+      >
+        <div className="p-1.5 text-xs">
+          <div className="px-2.5 pt-1.5 pb-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="truncate font-medium text-foreground">Context window</span>
+              <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                {pct !== null ? `${pct}% used` : stats.usedTokens > 0 ? "No limit reported" : "No data"}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className={cn(
-                  "h-full rounded-full transition-all",
-                  pct != null && pct >= 80
-                    ? "bg-amber-400"
-                    : "bg-sky-400",
-                )}
-                style={{ width: `${pct ?? 0}%` }}
-              />
+            <div className="mt-0.5 truncate text-2xs text-muted-foreground">
+              {stats.threadTitle} · {stats.environmentLabel}
+              {stats.branch ? ` (${stats.branch})` : ""}
             </div>
-            {stats.autoCompactThreshold ? (
-              <div className="mt-1 text-3xs text-muted-foreground">
-                Auto-compact threshold: {fmtTokens(stats.autoCompactThreshold)}
-              </div>
-            ) : null}
           </div>
 
-          {/* Cumulative Thread Totals + Last Turn (or compact notice if provider only reports context window) */}
-          {stats.totalProcessedTokens != null ||
-          stats.inputTokens != null ||
-          stats.outputTokens != null ||
-          stats.lastInputTokens != null ||
-          stats.lastOutputTokens != null ? (
+          <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+            <MetricRow
+              label="Context"
+              fill={pct}
+              tick={tick}
+              tone={tone}
+              muted
+              value={
+                stats.maxTokens
+                  ? `${fmtTokens(stats.usedTokens)} / ${fmtTokens(stats.maxTokens)}`
+                  : fmtTokens(stats.usedTokens)
+              }
+            />
+          </div>
+          {stats.autoCompactThreshold ? (
+            <div className="px-2.5 pt-0.5 pb-1 text-2xs text-muted-foreground">
+              Auto-compact at {fmtTokens(stats.autoCompactThreshold)}
+            </div>
+          ) : null}
+
+          {hasDetailedUsage ? (
             <>
-              <div className="mb-2.5 rounded-lg border border-border bg-muted/25 p-2">
-                <div className="mb-1.5 flex items-center justify-between text-2xs font-medium text-muted-foreground">
-                  <span>Thread Totals</span>
-                  {stats.costLabel ? (
-                    <span className="font-mono text-emerald-500">{stats.costLabel}</span>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Total processed</span>
-                    <span className="font-medium">{fmtTokens(stats.totalProcessedTokens)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Cache hit</span>
-                    <span className="font-medium text-emerald-500">
-                      {cacheHit ?? "—"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Uncached in</span>
-                    <span className="font-medium">{fmtTokens(stats.uncachedInputTokens)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Cached in</span>
-                    <span className="font-medium text-emerald-500">
-                      {fmtTokens(stats.cachedInputTokens)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Output</span>
-                    <span className="font-medium">{fmtTokens(stats.outputTokens)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Reasoning</span>
-                    <span className="font-medium text-violet-500">
-                      {fmtTokens(stats.reasoningOutputTokens)}
-                    </span>
-                  </div>
-                </div>
+              <div className="mx-2.5 my-1.5 h-px bg-border" />
+
+              <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 text-2xs font-medium text-muted-foreground">
+                <span>Thread totals</span>
+                {stats.costLabel ? (
+                  <span className="font-mono tabular-nums">{stats.costLabel}</span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                <MetricRow label="Cache hit" value={cacheHit ?? "—"} />
+                <MetricRow
+                  label="Total processed"
+                  value={fmtTokens(stats.totalProcessedTokens)}
+                />
+                <MetricRow
+                  label="Cached input"
+                  value={fmtTokens(stats.cachedInputTokens)}
+                />
+                <MetricRow
+                  label="Uncached input"
+                  value={fmtTokens(stats.uncachedInputTokens)}
+                />
+                <MetricRow label="Output" value={fmtTokens(stats.outputTokens)} />
+                <MetricRow
+                  label="Reasoning"
+                  value={fmtTokens(stats.reasoningOutputTokens)}
+                />
               </div>
 
-              <div className="rounded-lg border border-border bg-muted/25 p-2">
-                <div className="mb-1.5 flex items-center justify-between text-2xs font-medium text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <CpuIcon className="size-3" />
-                    Last Turn{lastHit && ` · ${lastHit} cached`}
-                  </span>
-                  <span className="font-normal normal-case text-muted-foreground">
-                    {stats.toolUses != null ? `${stats.toolUses} tools` : ""}
-                    {stats.toolUses != null && stats.durationMs != null ? " · " : ""}
-                    {stats.durationMs != null ? fmtDuration(stats.durationMs) : ""}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Uncached in</span>
-                    <span className="font-medium">{fmtTokens(stats.lastUncachedInputTokens)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Cached in</span>
-                    <span className="font-medium text-emerald-500">
-                      {fmtTokens(stats.lastCachedInputTokens)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Output</span>
-                    <span className="font-medium">{fmtTokens(stats.lastOutputTokens)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Reasoning</span>
-                    <span className="font-medium text-violet-500">
-                      {fmtTokens(stats.lastReasoningOutputTokens)}
-                    </span>
-                  </div>
-                </div>
+              <div className="mx-2.5 my-1.5 h-px bg-border" />
+
+              <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 text-2xs font-medium text-muted-foreground">
+                <span>Last turn</span>
+                {lastTurnMeta ? (
+                  <span className="truncate font-normal tabular-nums">{lastTurnMeta}</span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                <MetricRow
+                  label="Uncached in"
+                  value={fmtTokens(stats.lastUncachedInputTokens)}
+                />
+                <MetricRow
+                  label="Cached in"
+                  value={fmtTokens(stats.lastCachedInputTokens)}
+                />
+                <MetricRow
+                  label="Output"
+                  value={fmtTokens(stats.lastOutputTokens)}
+                />
+                <MetricRow
+                  label="Reasoning"
+                  value={fmtTokens(stats.lastReasoningOutputTokens)}
+                />
               </div>
             </>
           ) : (
-            <div className="rounded-lg border border-border bg-muted/25 px-2.5 py-2 text-2xs text-muted-foreground">
-              Detailed input/output/cache breakdown is not reported by this provider (context window only).
+            <div className="px-2.5 py-1.5 text-2xs text-muted-foreground">
+              Detailed input/output/cache breakdown is not reported by this provider
+              (context window only).
             </div>
           )}
 
           {stats.isDemo ? (
-            <div className="mt-2 flex items-center justify-between text-2xs text-muted-foreground">
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border px-2.5 pt-1.5 text-2xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
-                <SparklesIcon className="size-3 text-amber-400" />
+                <SparklesIcon className="size-3" />
                 {previewSample ? "Sample preview" : "Demo telemetry"}
               </span>
               <div className="flex items-center gap-1">
@@ -421,7 +524,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                   <button
                     type="button"
                     onClick={() => setPreviewSample(false)}
-                    className="rounded border border-border px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="rounded-md border border-border px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     Live
                   </button>
@@ -429,7 +532,7 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
                 <button
                   type="button"
                   onClick={() => setDemoTurnBump((n) => n + 1)}
-                  className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
+                  className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
                 >
                   <RefreshCwIcon className="size-2.5" />
                   Simulate turn
@@ -437,12 +540,12 @@ export function ThreadTokenInspector({ threadRef }: { threadRef: ScopedThreadRef
               </div>
             </div>
           ) : stats.usedTokens === 0 ? (
-            <div className="mt-2 flex items-center justify-between text-2xs text-muted-foreground">
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border px-2.5 pt-1.5 text-2xs text-muted-foreground">
               <span>No token data (Replay / new thread)</span>
               <button
                 type="button"
                 onClick={() => setPreviewSample(true)}
-                className="rounded border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
+                className="rounded-md border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
               >
                 Preview sample
               </button>
