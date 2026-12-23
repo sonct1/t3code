@@ -4,7 +4,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
 ## 2026-12-23
 
-- **Sidebar thread rows** in Comfortable density now keep a uniform 2-line layout (~50px) with title + timestamp on line 1 and status/model/project/labels on line 2, full-row click targeting, and `cursor-pointer` hover affordance.
+- **Sidebar thread rows** in Comfortable density now keep a uniform 2-line layout (~50px) with title + timestamp on line 1 and status/model/project/labels on line 2, full-row click targeting, `cursor-pointer` hover affordance, and a larger vertically-centered quick-actions bar.
 - Added opt-in local Markdown sync for custom prompt templates, with first-run migration, conflict copies and sync status in Prompts.
 - **Composer thread token meter** now uses stock `ComposerControl` alignment (matching the model picker's baseline and optical cap-height), shows compact `· XX%` cache hit rate when available for the active provider, derives context via stock `deriveLatestContextWindowSnapshot` (fixing stale/missing `maxTokens`, `/compact`, and `rolled_back` runs), scopes turn breakdowns to the active provider thread, and displays `% used` and `Auto-compact` directly inside the `ThreadDetailsSection` popup.
 

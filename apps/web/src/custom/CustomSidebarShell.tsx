@@ -1176,11 +1176,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             </SummitTooltip>
           ) : null}
 
-          {/* Quick actions float over the timestamp, so a row at rest gives its title the full width. */}
+          {/* Quick actions float over the right side, so a row at rest gives its title the full width. */}
           <div
             className={cn(
-              "absolute top-1 z-2 flex items-center rounded-lg border border-border bg-popover p-0.5 shadow-sm transition-opacity pointer-coarse:hidden",
-              hasChildren ? "right-11" : "right-1",
+              "absolute top-1/2 z-2 flex -translate-y-1/2 items-center rounded-lg border border-border bg-popover shadow-sm transition-opacity pointer-coarse:hidden",
+              compact ? "p-0.5" : "gap-0.5 p-1",
+              hasChildren ? "right-11" : "right-1.5",
               isMenuOpen
                 ? "opacity-100"
                 : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
@@ -1193,9 +1194,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   e.stopPropagation();
                   openThread(t, { asTab: true });
                 }}
-                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+                className={cn(
+                  "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
+                  compact ? "size-5.5" : "size-7",
+                )}
               >
-                <PanelTopIcon className="size-3" />
+                <PanelTopIcon className={compact ? "size-3" : "size-3.5"} />
               </button>
             </SummitTooltip>
             <SummitTooltip content="New nested child thread">
@@ -1215,9 +1219,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     });
                   }
                 }}
-                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+                className={cn(
+                  "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
+                  compact ? "size-5.5" : "size-7",
+                )}
               >
-                <PlusIcon className="size-3" />
+                <PlusIcon className={compact ? "size-3" : "size-3.5"} />
               </button>
             </SummitTooltip>
             {t.status !== "archived" ? (
@@ -1233,9 +1240,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setStatusNotice(`Archived "${t.title}"`);
                     setTimeout(() => setStatusNotice(null), 2200);
                   }}
-                  className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-amber-500"
+                  className={cn(
+                    "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-amber-500",
+                    compact ? "size-5.5" : "size-7",
+                  )}
                 >
-                  <ArchiveIcon className="size-3" />
+                  <ArchiveIcon className={compact ? "size-3" : "size-3.5"} />
                 </button>
               </SummitTooltip>
             ) : null}
@@ -1246,9 +1256,12 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   e.stopPropagation();
                   setMenuThreadKey(isMenuOpen ? null : t.key);
                 }}
-                className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+                className={cn(
+                  "flex cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground",
+                  compact ? "size-5.5" : "size-7",
+                )}
               >
-                <MoreHorizontalIcon className="size-3.5" />
+                <MoreHorizontalIcon className={compact ? "size-3.5" : "size-4"} />
               </button>
             </SummitTooltip>
           </div>
