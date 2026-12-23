@@ -53,6 +53,7 @@ interface ExpandedImageDialogProps {
 
 function AttachPreviewFileButton(props: {
   readonly source: MediaActionSource;
+  readonly floating: boolean;
   readonly disabled: boolean;
   readonly onAttach: AttachPreviewFile;
 }) {
@@ -74,7 +75,7 @@ function AttachPreviewFileButton(props: {
             void props.onAttach(readAttachmentFile).finally(() => setAttaching(false));
           }}
           size="icon"
-          variant="media-action"
+          variant={props.floating ? "ghost" : "media-action"}
         />
       }
       label={label}
@@ -390,11 +391,20 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   )}
                 </SharedTooltipTrigger>
               ) : item.source ? (
-                <SnapShotContentsButton source={item.source} expanded />
+                <SnapShotContentsButton
+                  source={item.source}
+                  expanded={floating ? "window" : true}
+                />
               ) : null}
-              {item.onCopySnapshot && <SnapShotCopyButton onCopy={item.onCopySnapshot} expanded />}
+              {item.onCopySnapshot && (
+                <SnapShotCopyButton
+                  onCopy={item.onCopySnapshot}
+                  expanded={floating ? "window" : true}
+                />
+              )}
               {onAttachFile ? (
                 <AttachPreviewFileButton
+                  floating={floating}
                   source={actionsSource}
                   disabled={
                     (item.src === null && actionsSource.asset === undefined) ||

@@ -96,7 +96,7 @@ Capy OpenAPI v1 control plane: Threads (Folders, Needs You, versions, attachment
 
 Open an image from chat or use **Expand file preview** in the file panel. Drag the title to move the window, double-click it to maximize or restore, and drag any edge or corner to resize. Image and file windows remember their sizes separately on this device. Press Esc to dismiss the expanded view.
 
-Use **−** and **+** to zoom, or click the percentage for 100%. For images, use **Fit image**, Ctrl + wheel or trackpad pinch, and drag a zoomed image to pan. Text, code and Markdown previews scale independently of the chat. PDFs retain their document controls. Narrow screens and drawing mode keep the original viewer layout.
+Use **−** and **+** to zoom, or click the percentage for 100%. For images, use **Fit image**, Ctrl + wheel or trackpad pinch, and drag a zoomed image to pan. Text, code and Markdown previews scale independently of the chat. PDFs retain their document controls. Narrow screens and drawing mode keep the original viewer layout. Shrinking the app below 640 px dismisses a file expanded from the side panel. Widening the app leaves it in the panel.
 
 ### Sidebar & Organization (`CustomSidebarShell`)
 

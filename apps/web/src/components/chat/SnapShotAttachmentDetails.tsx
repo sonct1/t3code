@@ -82,7 +82,7 @@ export function SnapShotCopyButton({
   side = "top",
 }: {
   onCopy: () => Promise<void>;
-  expanded?: boolean;
+  expanded?: boolean | "window";
   side?: "top" | "right" | "bottom" | "left";
 }) {
   const m = useMessages();
@@ -114,7 +114,7 @@ export function SnapShotCopyButton({
               );
             }}
             size={expanded ? "icon" : "xs"}
-            variant={expanded ? "media-action" : "ghost-muted"}
+            variant={expanded === "window" ? "ghost" : expanded ? "media-action" : "ghost-muted"}
           />
         }
       >
@@ -140,7 +140,7 @@ export function SnapShotContentsButton({
 }: {
   source: SnapShotSource;
   className?: string;
-  expanded?: boolean;
+  expanded?: boolean | "window";
   side?: "top" | "right" | "bottom" | "left";
   onCopySnapshot?: (() => Promise<void>) | undefined;
 }) {
@@ -164,7 +164,7 @@ export function SnapShotContentsButton({
                   className={className}
                   onClick={(event) => event.stopPropagation()}
                   size={expanded ? "icon" : "icon-micro"}
-                  variant={expanded ? "media-action" : "overlay"}
+                  variant={expanded === "window" ? "ghost" : expanded ? "media-action" : "overlay"}
                 />
               }
             />

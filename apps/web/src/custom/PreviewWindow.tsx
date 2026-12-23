@@ -285,6 +285,8 @@ export function useFileWindow(inDialog = false) {
   const desktop = useMediaQuery("sm");
   const [open, setOpen] = useState(false);
   const [scale, setScale] = useState(1);
+  // Crossing the mobile breakpoint dismisses the floating view permanently.
+  if (open && !desktop) setOpen(false);
   return {
     action: desktop && !inDialog && (
       <FileSurfaceAction
@@ -297,9 +299,9 @@ export function useFileWindow(inDialog = false) {
     zoom: <PreviewZoom scale={scale} change={setScale} min={0.5} max={3} />,
     scale,
     wrap: (name: string, children: ReactNode) =>
-      inDialog && desktop ? (
+      inDialog ? (
         <>
-          <PreviewHandles kind="file" />
+          {desktop && <PreviewHandles kind="file" />}
           {children}
         </>
       ) : open && desktop ? (

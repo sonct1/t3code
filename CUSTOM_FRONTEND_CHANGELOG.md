@@ -4,6 +4,7 @@ All notable UI changes in `thelaggingway/t3code` (`custom-frontend` branch).
 
 ## 2026-12-24
 
+- Fixed low-contrast image actions in light mode and stopped expanded files from reopening when the app returns to desktop width.
 - Added movable and resizable desktop chat previews with saved sizes, double-click maximize and restore, image zoom controls, and independent scaling for text, Markdown and code.
 
 ## 2026-12-23
