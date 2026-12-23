@@ -70,6 +70,7 @@ import { openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useProjects } from "../state/entities";
+import { getDisplayModelName } from "../components/chat/providerIconUtils";
 import ThreadSidebar, { sidebarProviderEntriesAtom } from "../components/Sidebar";
 import { useSidebar } from "../components/ui/sidebar";
 import { SidebarHostPressureWarning } from "../components/sidebar/SidebarHostPressureWarning";
@@ -983,11 +984,38 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     const threadLabelItems = tLabelIds
       .map((id) => labelById.get(id))
       .filter((label): label is NonNullable<typeof label> => Boolean(label));
+    const resolvedModel = t.modelSlug
+      ? provider?.models.find((m) => m.slug === t.modelSlug)
+      : undefined;
+    const modelLabel =
+      (resolvedModel
+        ? getDisplayModelName(resolvedModel, { preferShortName: true })
+        : t.modelSlug) ??
+      provider?.displayName ??
+      t.branch ??
+      null;
+    const secondaryMeta = place || modelLabel || t.projectName || "";
+    const handleActivateRow = (opts?: { asTab?: boolean }) => {
+      if (selectMode) {
+        toggleSelectKey(t.key);
+        return;
+      }
+      openThread(t, opts);
+    };
 
     return (
       <div key={`${depth}-${t.key}`} className="summit-item relative">
         <div
           draggable
+          onClick={(e) => {
+            handleActivateRow({ asTab: e.ctrlKey || e.metaKey });
+          }}
+          onAuxClick={(e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              openThread(t, { asTab: true });
+            }
+          }}
           onDragStart={(e) => {
             setDraggingKey(t.key);
             e.dataTransfer.setData("text/t3-thread-key", t.key);
@@ -1028,19 +1056,19 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             setContextMenu({ threadKey: t.key, x: Math.max(8, x), y: Math.max(12, y) });
           }}
           className={cn(
-            "group/row relative flex cursor-grab items-start gap-2.5 rounded-lg px-2 text-left transition-colors active:cursor-grabbing",
-            compact ? "py-1 max-sm:py-2" : "py-1.75 max-sm:py-2.5",
+            "group/row relative flex cursor-pointer items-start gap-2.5 rounded-lg px-2 text-left transition-colors",
+            compact ? "min-h-8.5 items-center py-1.5 max-sm:py-2" : "min-h-12.5 py-2 max-sm:py-2.5",
             // Drift reads as a timeline, so its nodes are joined.
             asNode &&
               "before:absolute before:top-6 before:-bottom-2 before:left-4 before:w-px before:bg-border [.summit-item:last-child>&]:before:hidden",
-            draggingKey === t.key && "opacity-45",
+            draggingKey === t.key && "cursor-grabbing opacity-45",
             dropTarget === `thread:${t.key}` && "bg-(--summit-soft) ring-1 ring-(--summit-accent)",
             isSelected
               ? "bg-sidebar-row-active text-foreground"
               : "text-foreground/90 hover:bg-sidebar-row-hover hover:text-foreground",
           )}
         >
-          <span className="relative z-1 mt-0.5">
+          <span className={cn("relative z-1", !compact && "mt-0.5")}>
             <ThreadMark
               thread={t}
               provider={provider}
@@ -1063,19 +1091,17 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           <button
             type="button"
             onClick={(e) => {
-              if (selectMode) {
-                toggleSelectKey(t.key);
-                return;
-              }
-              openThread(t, { asTab: e.ctrlKey || e.metaKey });
+              e.stopPropagation();
+              handleActivateRow({ asTab: e.ctrlKey || e.metaKey });
             }}
             onAuxClick={(e) => {
               if (e.button === 1) {
                 e.preventDefault();
+                e.stopPropagation();
                 openThread(t, { asTab: true });
               }
             }}
-            className="min-w-0 flex-1 text-left"
+            className="min-w-0 flex-1 cursor-pointer text-left"
           >
             <div className="flex items-center gap-1.5">
               <span
@@ -1104,15 +1130,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               </time>
             </div>
 
-            {compact || !(state || place || threadLabelItems.length > 0) ? null : (
+            {compact ? null : (
               <div
                 className={cn(
-                  "flex min-w-0 items-center gap-1.5 overflow-hidden text-2xs leading-4 text-muted-foreground",
+                  "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-hidden text-2xs leading-4 text-muted-foreground",
                   hasChildren && "pr-9",
                 )}
               >
                 {state ? <ThreadStateBadge state={state} /> : null}
-                {place ? <span className="min-w-0 truncate">{place}</span> : null}
+                {secondaryMeta ? <span className="min-w-0 truncate">{secondaryMeta}</span> : null}
                 {threadLabelItems.map((label) => (
                   <span
                     key={label.id}
@@ -1136,10 +1162,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   toggleParentCollapsed(t.key);
                 }}
                 className={cn(
-                  "summit-num z-3 flex h-4.5 shrink-0 items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
-                  compact || !(state || place || threadLabelItems.length > 0)
-                    ? "relative mt-0.25"
-                    : "absolute right-2 bottom-1.5 pointer-coarse:right-11",
+                  "summit-num z-3 flex h-4.5 shrink-0 cursor-pointer items-center gap-0.5 rounded-[5px] bg-muted pr-1 pl-0.5 text-3xs font-semibold text-muted-foreground transition-colors hover:text-foreground",
+                  compact
+                    ? "relative"
+                    : "absolute right-2 bottom-2 pointer-coarse:right-11",
                 )}
               >
                 <ChevronRightIcon
