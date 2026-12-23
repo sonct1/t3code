@@ -68,13 +68,23 @@ export function ListColumn({
   );
 }
 
-/** Follow the current composer. Never attribute another account's limits to it. */
-export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
-  const router = useRouter();
-  const { providers, showUsed, hasSelection } = useSubscriptionQuotas();
-  const provider = hasSelection ? providers.find((p) => p.active) : providers[0];
-  const account = provider?.accounts[0];
-  const windows = summaryWindows(account?.windows ?? []);
+/** Horizon: the repository the sidebar is scoped to, and the way to switch it. */
+export function RepositoryHeader({
+  repositories,
+  focusedId,
+  onFocus,
+}: {
+  repositories: readonly SidebarRepository[];
+  focusedId: string | null;
+  onFocus: (id: string | null) => void;
+}) {
+  const menu = useAnchor();
+  const focused = repositories.find((repository) => repository.id === focusedId) ?? null;
+  const detail = focused
+    ? [focused.branch, focused.machine, `${focused.threadCount} threads`]
+        .filter(Boolean)
+        .join(" · ")
+    : `${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"}`;
 
   return (
     <>
@@ -126,14 +136,13 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** Horizon: the subscription closest to its limit, always in view above the footer. */
+/** Follow the current composer. Never attribute another account's limits to it. */
 export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
-  const { bottleneck, showUsed } = useSubscriptionQuotas();
-  const percent = bottleneck
-    ? Math.round(usageLimitDisplayPercent(bottleneck.tightestRemaining, showUsed))
-    : null;
-  const colors = bottleneck ? quotaColors(bottleneck.tightestRemaining, bottleneck.severity) : null;
+  const { providers, showUsed, hasSelection } = useSubscriptionQuotas();
+  const provider = hasSelection ? providers.find((p) => p.active) : providers[0];
+  const account = provider?.accounts[0];
+  const windows = summaryWindows(account?.windows ?? []);
 
   return (
     <button
