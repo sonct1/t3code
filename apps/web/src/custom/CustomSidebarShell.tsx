@@ -1050,7 +1050,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             e.preventDefault();
             e.stopPropagation();
             setMenuThreadKey(null);
-            const x = Math.min(e.clientX, window.innerWidth - 252);
+            const x = Math.min(e.clientX, window.innerWidth - 268);
             const desiredH = Math.min(window.innerHeight - 24, 560);
             const y = Math.min(e.clientY, window.innerHeight - desiredH - 12);
             setContextMenu({ threadKey: t.key, x: Math.max(8, x), y: Math.max(12, y) });
@@ -3413,6 +3413,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
           setStatusNotice(msg);
           setTimeout(() => setStatusNotice(null), 2200);
         };
+        const menuItemClass =
+          "flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:bg-foreground/[0.08] focus-visible:outline-none";
         return createPortal(
           <div
             style={{
@@ -3421,9 +3423,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
               maxHeight: `calc(100vh - ${contextMenu.y}px - 12px)`,
             }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl [scrollbar-width:thin]"
+            className="fixed z-[9999] w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-2xl [scrollbar-width:thin]"
           >
-            <div className="truncate border-b border-border px-2 py-1 text-2xs font-semibold text-muted-foreground">
+            <div className="truncate border-b border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground">
               {ct.title}
             </div>
 
@@ -3435,9 +3437,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   openThread(ct, { asTab: true });
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <PanelTopIcon className="size-3.5 text-muted-foreground" />
+                <PanelTopIcon className="size-4 shrink-0 text-muted-foreground" />
                 Open in Tab
               </button>
               <button
@@ -3450,9 +3452,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <ExternalLinkIcon className="size-3.5 text-muted-foreground" />
+                <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground" />
                 Pop out into window
               </button>
               <button
@@ -3464,9 +3466,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   togglePinOverride(ct.key, ct.pinned);
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <PinIcon className="size-3.5 text-muted-foreground" />
+                <PinIcon className="size-4 shrink-0 text-muted-foreground" />
                 {ct.pinned ? "Unpin thread" : "Pin thread"}
               </button>
               <button
@@ -3479,13 +3481,13 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <CheckCircle2Icon className="size-3.5 text-muted-foreground" />
+                <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" />
                 {ct.status === "settled" ? "Unsettle thread" : "Settle thread"}
               </button>
-              <div className="flex items-center gap-1 px-2 py-1">
-                <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                <BellOffIcon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="text-muted-foreground">Snooze:</span>
                 {(
                   [
@@ -3505,7 +3507,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                       }
                       setContextMenu(null);
                     }}
-                    className="rounded bg-muted/70 px-1.5 py-0.5 text-2xs hover:bg-accent"
+                    className="cursor-pointer rounded-md bg-muted/70 px-2 py-0.5 text-xs transition-colors hover:bg-foreground/[0.12]"
                   >
                     {lbl}
                   </button>
@@ -3527,9 +3529,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   });
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <PencilIcon className="size-3.5 text-muted-foreground" />
+                <PencilIcon className="size-4 shrink-0 text-muted-foreground" />
                 Rename thread
               </button>
               <button
@@ -3545,9 +3547,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <RefreshCwIcon className="size-3.5 text-muted-foreground" />
+                <RefreshCwIcon className="size-4 shrink-0 text-muted-foreground" />
                 Regenerate title
               </button>
               <button
@@ -3560,9 +3562,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <MailOpenIcon className="size-3.5 text-muted-foreground" />
+                <MailOpenIcon className="size-4 shrink-0 text-muted-foreground" />
                 Mark unread
               </button>
               <button
@@ -3575,9 +3577,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <FolderInputIcon className="size-3.5 text-muted-foreground" />
+                <FolderInputIcon className="size-4 shrink-0 text-muted-foreground" />
                 Move to project…
               </button>
               <button
@@ -3590,9 +3592,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <ArrowRightLeftIcon className="size-3.5 text-muted-foreground" />
+                <ArrowRightLeftIcon className="size-4 shrink-0 text-muted-foreground" />
                 Continue on another machine…
               </button>
               <button
@@ -3601,9 +3603,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   setFilter("environmentIds", [ct.environmentId]);
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <FilterIcon className="size-3.5 text-muted-foreground" />
+                <FilterIcon className="size-4 shrink-0 text-muted-foreground" />
                 Filter by {ct.environmentLabel}
               </button>
             </div>
@@ -3622,9 +3624,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-primary hover:bg-accent"
+                className={cn(menuItemClass, "text-primary hover:text-primary")}
               >
-                <CornerDownRightIcon className="size-3.5" />
+                <CornerDownRightIcon className="size-4 shrink-0" />
                 + New nested child thread
               </button>
               {ctParentKey ? (
@@ -3634,15 +3636,15 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                     setThreadParent(ct.key, null);
                     setContextMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                  className={menuItemClass}
                 >
-                  <ArrowRightLeftIcon className="size-3.5 text-muted-foreground" />
+                  <ArrowRightLeftIcon className="size-4 shrink-0 text-muted-foreground" />
                   Unnest to top-level
                 </button>
               ) : null}
 
-              <div className="px-2 pt-1.5 pb-1">
-                <div className="mb-1 text-3xs font-medium text-muted-foreground">
+              <div className="px-2.5 pt-1.5 pb-1">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
                   Move to group
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -3655,10 +3657,10 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         setContextMenu(null);
                       }}
                       className={cn(
-                        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs",
+                        "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs transition-colors",
                         ctGroupId === g.id
                           ? "bg-primary/20 text-primary ring-1 ring-primary/50"
-                          : "bg-muted/70 text-foreground/80 hover:bg-accent",
+                          : "bg-muted/70 text-foreground/80 hover:bg-foreground/[0.12]",
                       )}
                     >
                       <span
@@ -3675,7 +3677,7 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         assignThreadToGroup(ct.key, null);
                         setContextMenu(null);
                       }}
-                      className="rounded bg-muted/70 px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-accent"
+                      className="cursor-pointer rounded-md bg-muted/70 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.12]"
                     >
                       Ungroup
                     </button>
@@ -3683,8 +3685,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                 </div>
               </div>
 
-              <div className="px-2 pt-1 pb-1">
-                <div className="mb-1 text-3xs font-medium text-muted-foreground">
+              <div className="px-2.5 pt-1 pb-1">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
                   Labels
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -3696,8 +3698,8 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                         type="button"
                         onClick={() => toggleThreadLabel(ct.key, lbl.id)}
                         className={cn(
-                          "rounded-full px-1.5 py-0.5 text-2xs font-medium",
-                          active ? "" : "bg-muted text-muted-foreground hover:text-foreground",
+                          "cursor-pointer rounded-full px-2 py-0.5 text-xs font-medium transition-colors",
+                          active ? "" : "bg-muted text-muted-foreground hover:bg-foreground/[0.12] hover:text-foreground",
                         )}
                         style={active ? getLabelBadgeStyle(lbl.color) : undefined}
                       >
@@ -3722,9 +3724,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <ClockIcon className="size-3.5 text-muted-foreground" />
+                <ClockIcon className="size-4 shrink-0 text-muted-foreground" />
                 Disable auto-settle
               </button>
               <button
@@ -3734,9 +3736,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   flash(`Copied thread ID: ${ct.id}`);
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <CopyIcon className="size-3.5 text-muted-foreground" />
+                <CopyIcon className="size-4 shrink-0 text-muted-foreground" />
                 Copy thread ID
               </button>
               <button
@@ -3747,9 +3749,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   flash("Copied thread link");
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <ExternalLinkIcon className="size-3.5 text-muted-foreground" />
+                <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground" />
                 Copy thread link
               </button>
               <button
@@ -3760,9 +3762,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   void router.navigate({ to: "/settings/projects" });
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <SettingsIcon className="size-3.5 text-muted-foreground" />
+                <SettingsIcon className="size-4 shrink-0 text-muted-foreground" />
                 Project settings
               </button>
             </div>
@@ -3779,9 +3781,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-accent"
+                className={menuItemClass}
               >
-                <ArchiveIcon className="size-3.5 text-muted-foreground" />
+                <ArchiveIcon className="size-4 shrink-0 text-muted-foreground" />
                 Archive thread
               </button>
               <button
@@ -3794,9 +3796,9 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
                   }
                   setContextMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-destructive hover:bg-destructive/15"
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-destructive/15 focus-visible:bg-destructive/15 focus-visible:outline-none"
               >
-                <Trash2Icon className="size-3.5" />
+                <Trash2Icon className="size-4 shrink-0" />
                 Delete
               </button>
             </div>
