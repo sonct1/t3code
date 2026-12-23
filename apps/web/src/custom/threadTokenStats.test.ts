@@ -237,4 +237,117 @@ describe("deriveThreadTokenStats", () => {
     expect(stats.inputTokens).toBe(49_500);
     expect(stats.lastInputTokens).toBe(49_500);
   });
+
+  it("reads Antigravity turnTokenUsage when per-turn context tokenUsage is absent", () => {
+    const projection = makeProjection({
+      providerThreads: [
+        {
+          id: "pt-active",
+          contextUsage: { usedTokens: 171_233, maxTokens: 1_048_576 },
+          updatedAt: DateTime.makeUnsafe("2026-12-23T03:20:00.000Z"),
+        },
+      ],
+      providerTurns: [
+        {
+          providerThreadId: "pt-active",
+          runAttemptId: null,
+          ordinal: 1,
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            inputTokens: 1_047_222,
+            cachedInputTokens: 945_867,
+            outputTokens: 13_887,
+            reasoningTokens: 7_755,
+            hasSubagents: false,
+          },
+        },
+        {
+          providerThreadId: "pt-active",
+          runAttemptId: null,
+          ordinal: 2,
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            inputTokens: 121_592,
+            cachedInputTokens: 118_943,
+            outputTokens: 659,
+            reasoningTokens: 380,
+            hasSubagents: false,
+          },
+        },
+        {
+          providerThreadId: "pt-active",
+          runAttemptId: null,
+          ordinal: 3,
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "unavailable",
+            hasSubagents: false,
+          },
+        },
+      ],
+    });
+
+    const stats = deriveThreadTokenStats(projection);
+    expect(stats.usedTokens).toBe(171_233);
+    expect(stats.maxTokens).toBe(1_048_576);
+    expect(stats.usedPercentage).toBe(16);
+    expect(stats.activeTurnCount).toBe(2);
+    expect(stats.inputTokens).toBe(1_047_222 + 121_592);
+    expect(stats.cachedInputTokens).toBe(945_867 + 118_943);
+    expect(stats.uncachedInputTokens).toBe(1_047_222 + 121_592 - (945_867 + 118_943));
+    expect(stats.outputTokens).toBe(13_887 + 659);
+    expect(stats.reasoningOutputTokens).toBe(7_755 + 380);
+    expect(stats.lastInputTokens).toBe(121_592);
+    expect(stats.lastCachedInputTokens).toBe(118_943);
+    expect(stats.lastUncachedInputTokens).toBe(2_649);
+    expect(stats.lastOutputTokens).toBe(659);
+    expect(stats.lastReasoningOutputTokens).toBe(380);
+  });
+
+  it("prefers full turnTokenUsage over last-step tokenUsage when both exist", () => {
+    const projection = makeProjection({
+      providerThreads: [
+        {
+          id: "pt-active",
+          contextUsage: null,
+          updatedAt: DateTime.makeUnsafe("2026-12-23T02:58:57.558Z"),
+        },
+      ],
+      providerTurns: [
+        {
+          providerThreadId: "pt-active",
+          runAttemptId: null,
+          ordinal: 1,
+          tokenUsage: {
+            usedTokens: 113_596,
+            maxTokens: 200_000,
+            inputTokens: 113_324,
+            cachedInputTokens: 112_896,
+            outputTokens: 272,
+            reasoningOutputTokens: 107,
+            updatedAt: "2026-12-23T02:52:58.944Z",
+          },
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            inputTokens: 2_342_298,
+            cachedInputTokens: 2_298_240,
+            outputTokens: 17_492,
+            reasoningTokens: 9_953,
+            hasSubagents: false,
+          },
+        },
+      ],
+    });
+
+    const stats = deriveThreadTokenStats(projection);
+    expect(stats.usedTokens).toBe(113_596);
+    expect(stats.maxTokens).toBe(200_000);
+    expect(stats.inputTokens).toBe(2_342_298);
+    expect(stats.cachedInputTokens).toBe(2_298_240);
+    expect(stats.outputTokens).toBe(17_492);
+    expect(stats.reasoningOutputTokens).toBe(9_953);
+  });
 });

@@ -31,6 +31,41 @@ export type ThreadTokenProjectionInput = Pick<
   "thread" | "contextTransfers" | "providerThreads" | "providerTurns" | "runs" | "attempts"
 >;
 
+interface NormalizedTurnUsage {
+  readonly inputTokens: number | null;
+  readonly cachedInputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly reasoningOutputTokens: number | null;
+  readonly sortOrder: number;
+}
+
+function extractTurnUsage(
+  turn: ThreadTokenProjectionInput["providerTurns"][number],
+  index: number,
+): NormalizedTurnUsage | null {
+  const full = turn.turnTokenUsage;
+  if (full && (full.inputTokens != null || full.outputTokens != null)) {
+    return {
+      inputTokens: full.inputTokens ?? null,
+      cachedInputTokens: full.cachedInputTokens ?? null,
+      outputTokens: full.outputTokens ?? null,
+      reasoningOutputTokens: full.reasoningTokens ?? null,
+      sortOrder: typeof turn.ordinal === "number" ? turn.ordinal : index,
+    };
+  }
+  const snap = turn.tokenUsage;
+  if (snap && (snap.inputTokens != null || snap.outputTokens != null)) {
+    return {
+      inputTokens: snap.inputTokens ?? null,
+      cachedInputTokens: snap.cachedInputTokens ?? null,
+      outputTokens: snap.outputTokens ?? null,
+      reasoningOutputTokens: snap.reasoningOutputTokens ?? null,
+      sortOrder: typeof turn.ordinal === "number" ? turn.ordinal : index,
+    };
+  }
+  return null;
+}
+
 export function deriveThreadTokenStats(
   projection: ThreadTokenProjectionInput,
   visibleTurnItems: ReadonlyArray<{ readonly item: ThreadStructureTurnItem }> = [],
@@ -57,57 +92,65 @@ export function deriveThreadTokenStats(
   let hasInput = false;
   let cacheComplete = true;
   let sumOut = 0;
+  let hasOutput = false;
   let sumReason = 0;
   let activeTurnCount = 0;
-  let hasAnyTurnUsage = false;
-  let latestTurnUsage: NonNullable<(typeof activeTurns)[number]["tokenUsage"]> | null = null;
-  let latestTurnMs = Number.NEGATIVE_INFINITY;
+  let latestTurnUsage: NormalizedTurnUsage | null = null;
 
-  for (const turn of activeTurns) {
-    const tu = turn.tokenUsage;
+  for (let i = 0; i < activeTurns.length; i += 1) {
+    const turn = activeTurns[i];
+    if (!turn) continue;
+    const tu = extractTurnUsage(turn, i);
     if (!tu) continue;
-    hasAnyTurnUsage = true;
+
     activeTurnCount += 1;
-    if (tu.inputTokens != null) hasInput = true;
+    if (tu.inputTokens != null) {
+      hasInput = true;
+      sumIn += tu.inputTokens;
+    }
     if (tu.inputTokens == null || (tu.inputTokens > 0 && tu.cachedInputTokens == null)) {
       cacheComplete = false;
     }
-    sumIn += tu.inputTokens ?? 0;
-    sumCached += tu.cachedInputTokens ?? 0;
-    sumOut += tu.outputTokens ?? 0;
-    sumReason += tu.reasoningOutputTokens ?? 0;
+    if (tu.cachedInputTokens != null) {
+      sumCached += tu.cachedInputTokens;
+    }
+    if (tu.outputTokens != null) {
+      hasOutput = true;
+      sumOut += tu.outputTokens;
+    }
+    if (tu.reasoningOutputTokens != null) {
+      sumReason += tu.reasoningOutputTokens;
+    }
 
-    const ms = Date.parse(tu.updatedAt);
-    const normalizedMs = Number.isFinite(ms) ? ms : 0;
-    if (latestTurnUsage === null || normalizedMs >= latestTurnMs) {
+    if (latestTurnUsage === null || tu.sortOrder >= latestTurnUsage.sortOrder) {
       latestTurnUsage = tu;
-      latestTurnMs = normalizedMs;
     }
   }
 
   const u = activeProviderThread?.contextUsage ?? null;
 
-  // Keep input and cached counts on the same basis so partial reports never fabricate cache ratios.
-  const inputTokens = u?.inputTokens ?? (hasInput ? sumIn : null);
-  const cachedInputTokens =
-    u?.inputTokens != null
+  // Prefer full per-turn accounting when present; fall back to providerThread.contextUsage.
+  const inputTokens = hasInput ? sumIn : (u?.inputTokens ?? null);
+  const cachedInputTokens = hasInput
+    ? cacheComplete
+      ? sumCached
+      : null
+    : u?.inputTokens != null
       ? (u.cachedInputTokens ?? null)
-      : hasInput && cacheComplete
-        ? sumCached
-        : null;
+      : null;
   const uncachedInputTokens =
     inputTokens != null && cachedInputTokens != null && inputTokens >= cachedInputTokens
       ? inputTokens - cachedInputTokens
       : null;
-  const outputTokens = u?.outputTokens ?? (hasAnyTurnUsage ? sumOut : null);
+  const outputTokens = hasOutput ? sumOut : (u?.outputTokens ?? null);
   const reasoningOutputTokens =
-    u?.reasoningOutputTokens ?? (hasAnyTurnUsage && sumReason > 0 ? sumReason : null);
+    activeTurnCount > 0 && sumReason > 0 ? sumReason : (u?.reasoningOutputTokens ?? null);
 
-  // Prefer the newest active turn snapshot over providerThread.contextUsage, which can lag by a turn.
+  // Prefer the newest active turn with usage over providerThread.contextUsage, which can lag by a turn.
   const lastInputTokens = latestTurnUsage?.inputTokens ?? u?.lastInputTokens ?? null;
   const lastCachedInputTokens =
     latestTurnUsage != null
-      ? (latestTurnUsage.cachedInputTokens ?? null)
+      ? latestTurnUsage.cachedInputTokens
       : u?.lastInputTokens != null
         ? (u.lastCachedInputTokens ?? null)
         : null;
