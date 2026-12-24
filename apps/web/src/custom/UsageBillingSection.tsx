@@ -52,6 +52,13 @@ interface DetectedAccount {
   suggestedRenewalDate?: string;
 }
 
+interface ProviderOption {
+  id: string;
+  label: string;
+  active: boolean;
+  accounts: string[];
+}
+
 function driverToProviderId(driver: string): string {
   if (driver === "claudeAgent") return "claude";
   return driver;
@@ -232,6 +239,54 @@ export function UsageBillingSection({
     }
     return out;
   }, [presentations, selectedEnvironmentIds, hiddenProviderIds]);
+
+  const providerOptions = useMemo<ProviderOption[]>(() => {
+    const map = new Map<string, { label: string; active: boolean; accounts: Set<string> }>();
+    for (const [envId, presentation] of presentations) {
+      if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(envId)) continue;
+      for (const sp of presentation.serverConfig?.providers ?? []) {
+        const id = driverToProviderId(sp.driver);
+        const label = providerDisplayName(id);
+        const isActive = Boolean(sp.enabled && sp.status === "ready");
+        const existing = map.get(id) ?? { label, active: false, accounts: new Set<string>() };
+        if (isActive) existing.active = true;
+        const candidateAcct = (sp.displayName ?? "").trim();
+        if (
+          candidateAcct &&
+          candidateAcct.toLowerCase() !== label.toLowerCase() &&
+          candidateAcct.toLowerCase() !== id.toLowerCase()
+        ) {
+          existing.accounts.add(candidateAcct);
+        }
+        map.set(id, existing);
+      }
+    }
+    for (const acct of detectedAccounts) {
+      const existing = map.get(acct.provider);
+      if (existing && acct.accountLabel) {
+        existing.accounts.add(acct.accountLabel);
+      }
+    }
+    if (map.size === 0) {
+      return PROVIDER_PRESETS.filter((p) => p.id !== "custom").map((p) => ({
+        id: p.id,
+        label: p.label,
+        active: true,
+        accounts: [],
+      }));
+    }
+    return [...map.entries()]
+      .map(([id, info]) => ({
+        id,
+        label: info.label,
+        active: info.active,
+        accounts: [...info.accounts].sort((a, b) => a.localeCompare(b)),
+      }))
+      .sort((a, b) => {
+        if (a.active !== b.active) return a.active ? -1 : 1;
+        return a.label.localeCompare(b.label);
+      });
+  }, [presentations, selectedEnvironmentIds, detectedAccounts]);
 
   const providerFilteredPlans = useMemo(
     () => plans.filter((p) => !hiddenProviderIds.has(p.provider)),
@@ -434,7 +489,20 @@ export function UsageBillingSection({
               e.currentTarget.value = "";
             }}
           />
-          <Button size="sm" onClick={() => setDraft(createDraftFromPlan())}>
+          <Button
+            size="sm"
+            onClick={() => {
+              const firstActive = providerOptions.find((p) => p.active) ?? providerOptions[0];
+              setDraft(
+                createDraftFromPlan(
+                  undefined,
+                  firstActive
+                    ? { provider: firstActive.id, providerLabel: firstActive.label }
+                    : undefined,
+                ),
+              );
+            }}
+          >
             <PlusIcon className="size-4" />
             Add plan
           </Button>
@@ -703,6 +771,7 @@ export function UsageBillingSection({
         <PlanEditModal
           draft={draft}
           error={modalError}
+          providerOptions={providerOptions}
           onChange={(next) => {
             setModalError("");
             setDraft(next);
@@ -731,6 +800,7 @@ export function UsageBillingSection({
 function PlanEditModal({
   draft,
   error,
+  providerOptions,
   onChange,
   onClose,
   onSave,
@@ -738,12 +808,17 @@ function PlanEditModal({
 }: {
   readonly draft: PlanDraft;
   readonly error: string;
+  readonly providerOptions: readonly ProviderOption[];
   readonly onChange: (next: PlanDraft) => void;
   readonly onClose: () => void;
   readonly onSave: () => void;
   readonly onDelete?: (() => void) | undefined;
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const activeProviders = providerOptions.filter((p) => p.active);
+  const inactiveProviders = providerOptions.filter((p) => !p.active);
+  const selectedProviderOption = providerOptions.find((p) => p.id === draft.provider);
+  const hasProviderInList = draft.provider === "custom" || Boolean(selectedProviderOption);
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -813,6 +888,7 @@ function PlanEditModal({
               value={draft.provider}
               onChange={(e) => {
                 const nextProvider = e.target.value;
+                const opt = providerOptions.find((p) => p.id === nextProvider);
                 const preset = PROVIDER_PRESETS.find((p) => p.id === nextProvider);
                 const prevDefaultUrl = DEFAULT_BILLING_URLS[draft.provider] ?? "";
                 const shouldReplaceUrl =
@@ -822,25 +898,43 @@ function PlanEditModal({
                   providerLabel:
                     nextProvider === "custom"
                       ? ""
-                      : (preset?.label ?? providerDisplayName(nextProvider)),
+                      : (opt?.label ?? preset?.label ?? providerDisplayName(nextProvider)),
                   ...(shouldReplaceUrl
                     ? { billingUrl: DEFAULT_BILLING_URLS[nextProvider] ?? "" }
                     : {}),
-                  ...(draft.isNew && preset ? { planName: preset.defaultPlan } : {}),
+                  ...(draft.isNew && (preset || opt)
+                    ? { planName: preset?.defaultPlan ?? `${opt?.label ?? nextProvider} Pro` }
+                    : {}),
                 });
               }}
               className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             >
-              {!PROVIDER_PRESETS.some((p) => p.id === draft.provider) ? (
+              {!hasProviderInList ? (
                 <option value={draft.provider}>
                   {draft.providerLabel || draft.provider}
                 </option>
               ) : null}
-              {PROVIDER_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
+              {activeProviders.length > 0 ? (
+                <optgroup label="Active in T3 Code">
+                  {activeProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {inactiveProviders.length > 0 ? (
+                <optgroup label="Inactive in T3 Code">
+                  {inactiveProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} (inactive)
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              <optgroup label="Other">
+                <option value="custom">Custom</option>
+              </optgroup>
             </select>
           </label>
 
@@ -872,11 +966,23 @@ function PlanEditModal({
             Account / Email
             <input
               type="text"
+              list={
+                selectedProviderOption && selectedProviderOption.accounts.length > 0
+                  ? "billing-account-suggestions"
+                  : undefined
+              }
               value={draft.accountLabel}
               onChange={(e) => update({ accountLabel: e.target.value })}
               placeholder="sonct_chat / email@..."
               className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
+            {selectedProviderOption && selectedProviderOption.accounts.length > 0 ? (
+              <datalist id="billing-account-suggestions">
+                {selectedProviderOption.accounts.map((acct) => (
+                  <option key={acct} value={acct} />
+                ))}
+              </datalist>
+            ) : null}
           </label>
 
           <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
