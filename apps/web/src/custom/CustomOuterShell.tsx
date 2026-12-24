@@ -33,6 +33,7 @@ import { clearScenery, publishScenery } from "./summitScenery";
 import { SwarmLaunchModal } from "./SwarmLaunchModal";
 import { useCustomThreadsData } from "./useCustomThreadsData";
 import { usePromptTemplateSync } from "./usePromptTemplateSync";
+import { useBillingPlanSync } from "./useBillingPlanSync";
 import { useWorkspaceSync } from "./useWorkspaceSync";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 import { routeSegments } from "./threadRoute";
@@ -106,6 +107,7 @@ export function CustomOuterShell() {
   const { environments, allThreads } = useCustomThreadsData();
   useWorkspaceSync();
   usePromptTemplateSync();
+  useBillingPlanSync();
 
   const routeRef = useMemo(() => parseRouteThreadRef(location.pathname), [location.pathname]);
 

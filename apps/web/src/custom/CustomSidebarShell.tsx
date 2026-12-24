@@ -108,6 +108,8 @@ import { shouldShowInstanceBadge } from "../providerInstances";
 import { ThreadMark, ThreadStateBadge, threadStateLabel } from "./ThreadMark";
 import { SummitAppearanceMenu } from "./SummitAppearanceMenu";
 import { SummitMenu, type SummitMenuItem } from "./SummitPopover";
+import { countRenewingSoon } from "./billingPlans";
+import { useBillingPlansStore } from "./useBillingPlanSync";
 import { createInitialDemoEnvironments } from "./demoData";
 import {
   type BulkEligibilityResult,
@@ -1443,13 +1445,20 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
     void router.navigate({ to: "/settings/general" });
   };
 
+  const billingPlans = useBillingPlansStore((s) => s.plans);
+  const billingSoonCount = countRenewingSoon(billingPlans);
+
   const moreMenuItems: SummitMenuItem[] = [
     ...(
       [
         ["Pull requests", "/pull-requests", GitPullRequestIcon],
         ["Issues", "/issues", CircleDotIcon],
         ["Workflows", "/workflows", WorkflowIcon],
-        ["Usage", "/usage", ChartNoAxesColumnIcon],
+        [
+          billingSoonCount > 0 ? `Usage · ${billingSoonCount} renewing` : "Usage",
+          "/usage",
+          ChartNoAxesColumnIcon,
+        ],
         ["Archived threads", "/settings/archived", ArchiveIcon],
         ["Project settings", "/settings/projects", FolderIcon],
       ] as const
@@ -3364,11 +3373,20 @@ export function CustomSidebarShell({ routeReveal }: { routeReveal: SidebarRouteR
             <SwatchBookIcon />
           </SidebarIconButton>
           <SidebarIconButton
-            label="More: pull requests, usage, import and export"
+            label={
+              billingSoonCount > 0
+                ? `More: ${billingSoonCount} subscription plan(s) renewing soon`
+                : "More: pull requests, usage, import and export"
+            }
             active={moreMenu.anchor !== null}
             onClick={moreMenu.toggle}
           >
-            <MoreHorizontalIcon />
+            <span className="relative inline-flex items-center justify-center">
+              <MoreHorizontalIcon />
+              {billingSoonCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning ring-2 ring-sidebar" />
+              ) : null}
+            </span>
           </SidebarIconButton>
           {isRail ? null : (
             <SidebarIconButton label="Settings" onClick={openSettings}>
