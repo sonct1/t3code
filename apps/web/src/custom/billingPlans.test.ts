@@ -7,6 +7,8 @@ import {
   effectiveRenewalDate,
   exportBillingPlansJson,
   findMatchingBillingPlan,
+  formatFullDate,
+  formatShortDate,
   isValidHttpUrl,
   normalizeBillingPlan,
   parseBillingPlansJson,
@@ -166,5 +168,7 @@ describe("billingPlans", () => {
     expect(findMatchingBillingPlan(plans, "pool:claudeAgent", "Claude", "Claude")?.id).toBe(
       "claude-pro",
     );
+    expect(formatShortDate("2026-12-27")).toBe("27/12/2026");
+    expect(formatFullDate("2027-01-03")).toBe("03/01/2027");
   });
 });

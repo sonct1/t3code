@@ -190,13 +190,14 @@ export function countRenewingSoon(plans: readonly BillingPlan[], now = Date.now(
 export function formatShortDate(iso: string): string {
   const d = parseLocalDate(iso);
   if (!d) return iso;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
 
 export function formatFullDate(iso: string): string {
-  const d = parseLocalDate(iso);
-  if (!d) return iso;
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return formatShortDate(iso);
 }
 
 export function normalizeBillingPlan(raw: Partial<BillingPlan>): BillingPlan | null {
