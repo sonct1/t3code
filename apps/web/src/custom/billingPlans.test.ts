@@ -6,6 +6,7 @@ import {
   daysUntilIso,
   effectiveRenewalDate,
   exportBillingPlansJson,
+  findMatchingBillingPlan,
   isValidHttpUrl,
   normalizeBillingPlan,
   parseBillingPlansJson,
@@ -120,5 +121,50 @@ describe("billingPlans", () => {
     expect(merged.result).toHaveLength(1);
     expect(merged.result[0]?.paymentCard).toBe("Visa **9999");
     expect(merged.upsert).toHaveLength(0);
+  });
+
+  it("matches sidebar quota provider/account to the right billing plan without cross-account leaks", () => {
+    const plans = [
+      normalizeBillingPlan({
+        id: "antigravity-agy1",
+        provider: "antigravity",
+        accountLabel: "agy1",
+        planName: "Antigravity",
+        startDate: "2026-11-27",
+        nextRenewalDate: "2026-12-27",
+        cycle: "monthly",
+        status: "active",
+      })!,
+      normalizeBillingPlan({
+        id: "antigravity-sonct",
+        provider: "antigravity",
+        accountLabel: "sonct_chat",
+        planName: "Antigravity",
+        startDate: "2026-12-03",
+        nextRenewalDate: "2027-01-03",
+        cycle: "monthly",
+        status: "active",
+      })!,
+      normalizeBillingPlan({
+        id: "claude-pro",
+        provider: "claude",
+        planName: "Claude Pro",
+        startDate: "2026-12-01",
+        nextRenewalDate: "2027-01-01",
+        cycle: "monthly",
+        status: "active",
+      })!,
+    ];
+
+    expect(findMatchingBillingPlan(plans, "pool:antigravity", "sonct_chat", "Antigravity")?.id).toBe(
+      "antigravity-sonct",
+    );
+    expect(findMatchingBillingPlan(plans, "pool:antigravity", "agy1", "Antigravity")?.id).toBe(
+      "antigravity-agy1",
+    );
+    expect(findMatchingBillingPlan(plans, "pool:antigravity", "other_acct", "Antigravity")).toBeNull();
+    expect(findMatchingBillingPlan(plans, "pool:claudeAgent", "Claude", "Claude")?.id).toBe(
+      "claude-pro",
+    );
   });
 });

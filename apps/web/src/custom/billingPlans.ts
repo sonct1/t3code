@@ -290,3 +290,43 @@ export function parseBillingPlansJson(text: string): BillingPlan[] {
   if (!list) throw new Error("Expected a JSON array or { plans: [...] }");
   return normalizeBillingPlans(list as Partial<BillingPlan>[]);
 }
+
+export function normalizeBillingProviderKey(raw: string): string {
+  const cleaned = raw.trim().replace(/^pool:/i, "").toLowerCase();
+  if (cleaned === "claudeagent") return "claude";
+  return cleaned;
+}
+
+export function findMatchingBillingPlan(
+  plans: readonly BillingPlan[],
+  providerIdOrDriver: string | undefined,
+  accountLabel?: string | null,
+  providerLabel?: string | null,
+): BillingPlan | null {
+  if (!providerIdOrDriver) return null;
+  const provKey = normalizeBillingProviderKey(providerIdOrDriver);
+  const provLabelKey = providerLabel?.trim().toLowerCase() ?? "";
+  const candidates = plans.filter((p) => {
+    const pKey = normalizeBillingProviderKey(p.provider);
+    if (pKey === provKey) return true;
+    return (
+      Boolean(provLabelKey) &&
+      (p.providerLabel?.trim().toLowerCase() === provLabelKey || pKey === provLabelKey)
+    );
+  });
+  if (candidates.length === 0) return null;
+
+  const acctKey = accountLabel?.trim().toLowerCase() ?? "";
+  const isGenericAcct = !acctKey || acctKey === provLabelKey || acctKey === provKey;
+
+  if (!isGenericAcct) {
+    const exact = candidates.find((p) => (p.accountLabel ?? "").trim().toLowerCase() === acctKey);
+    if (exact) return exact;
+    return candidates.find((p) => !(p.accountLabel ?? "").trim()) ?? null;
+  }
+
+  const unscoped = candidates.find((p) => !(p.accountLabel ?? "").trim());
+  if (unscoped) return unscoped;
+  if (candidates.length === 1) return candidates[0] ?? null;
+  return null;
+}

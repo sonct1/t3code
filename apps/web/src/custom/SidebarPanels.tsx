@@ -11,6 +11,14 @@ import { useAnchor } from "./SidebarViews";
 import { summaryWindows } from "./quotaSummary";
 import { quotaColors, useSubscriptionQuotas } from "./SubscriptionQuotas";
 import { SUMMIT_FLYOUT_ATTRIBUTE, SummitMenu } from "./SummitPopover";
+import {
+  daysUntilIso,
+  effectiveRenewalDate,
+  findMatchingBillingPlan,
+  formatFullDate,
+  formatShortDate,
+} from "./billingPlans";
+import { useBillingPlansStore } from "./useBillingPlanSync";
 import { useCustomWorkspaceStore } from "./workspaceStore";
 
 export interface SidebarRepository {
@@ -140,9 +148,49 @@ export function RepositoryHeader({
 export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
   const router = useRouter();
   const { providers, showUsed, selection } = useSubscriptionQuotas({ autoRefreshWhenStale: true });
+  const billingPlans = useBillingPlansStore((s) => s.plans);
   const provider = selection ? providers.find((p) => p.active) : providers[0];
   const account = provider?.accounts[0];
   const windows = summaryWindows(account?.windows ?? []);
+
+  const matchedPlan = findMatchingBillingPlan(
+    billingPlans,
+    provider?.id,
+    account?.label,
+    provider?.label,
+  );
+  const renewalInfo = matchedPlan
+    ? (() => {
+        const effDate = effectiveRenewalDate(matchedPlan);
+        const daysLeft = daysUntilIso(effDate);
+        const shortDate = formatShortDate(effDate);
+        const isCanceled = matchedPlan.status === "canceled";
+        const urgent = !isCanceled && daysLeft <= 2;
+        const soon = !isCanceled && daysLeft <= matchedPlan.remindDaysBefore;
+        const label = isCanceled
+          ? `Ends ${shortDate}`
+          : daysLeft <= 0
+            ? `${shortDate} · Today`
+            : soon
+              ? `${shortDate} · ${daysLeft}d`
+              : shortDate;
+        const className = isCanceled
+          ? "text-muted-foreground"
+          : urgent
+            ? "font-medium text-destructive"
+            : soon
+              ? "font-medium text-warning"
+              : "text-muted-foreground";
+        const daysSummary =
+          daysLeft === 0
+            ? "today"
+            : daysLeft > 0
+              ? `${daysLeft}d left`
+              : `${Math.abs(daysLeft)}d ago`;
+        const title = `${isCanceled ? "Ends" : "Renews"} ${formatFullDate(effDate)} (${daysSummary})${matchedPlan.paymentCard ? ` · ${matchedPlan.paymentCard}` : ""}`;
+        return { label, className, title };
+      })()
+    : null;
 
   return (
     <button
@@ -163,9 +211,18 @@ export function SidebarQuotaMeter({ onNavigate }: { onNavigate: () => void }) {
             <span className="text-muted-foreground"> · {account.label}</span>
           )}
         </span>
-        <span className="text-muted-foreground">
-          {windows.length ? (showUsed ? "Used" : "Left") : "None reported"}
-        </span>
+        {renewalInfo ? (
+          <span
+            title={renewalInfo.title}
+            className={cn("shrink-0 tabular-nums", renewalInfo.className)}
+          >
+            {renewalInfo.label}
+          </span>
+        ) : (
+          <span className="shrink-0 text-muted-foreground">
+            {windows.length ? (showUsed ? "Used" : "Left") : "None reported"}
+          </span>
+        )}
       </span>
       <span className="mt-1 flex gap-1">
         {windows.map((w) => {
