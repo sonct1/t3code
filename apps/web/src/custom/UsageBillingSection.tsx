@@ -343,24 +343,24 @@ export function UsageBillingSection({
   return (
     <div className="flex flex-col gap-6">
       {/* Top summary bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card/50 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card/50 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-7">
           <div>
-            <div className="text-2xs text-muted-foreground">Active plans</div>
-            <div className="text-sm font-semibold tabular-nums">
+            <div className="text-xs text-muted-foreground">Active plans</div>
+            <div className="text-base font-semibold tabular-nums">
               {activeCount}
               {monthlyUsdTotal !== null ? (
-                <span className="ms-1.5 text-xs font-normal text-muted-foreground">
+                <span className="ms-1.5 text-sm font-normal text-muted-foreground">
                   · ${monthlyUsdTotal}/mo
                 </span>
               ) : null}
             </div>
           </div>
           <div>
-            <div className="text-2xs text-muted-foreground">Renewing soon</div>
+            <div className="text-xs text-muted-foreground">Renewing soon</div>
             <div
               className={cn(
-                "text-sm font-semibold tabular-nums",
+                "text-base font-semibold tabular-nums",
                 renewingSoonCount > 0 ? "text-warning" : "text-foreground",
               )}
             >
@@ -368,8 +368,8 @@ export function UsageBillingSection({
             </div>
           </div>
           <div>
-            <div className="text-2xs text-muted-foreground">Canceled</div>
-            <div className="text-sm font-semibold text-muted-foreground tabular-nums">
+            <div className="text-xs text-muted-foreground">Canceled</div>
+            <div className="text-base font-semibold text-muted-foreground tabular-nums">
               {canceledCount}
             </div>
           </div>
@@ -377,26 +377,26 @@ export function UsageBillingSection({
 
         <div className="flex flex-wrap items-center gap-2">
           {syncLabel ? (
-            <span className="rounded-md border px-2 py-1 text-2xs text-muted-foreground">
+            <span className="rounded-md border px-2.5 py-1 text-xs text-muted-foreground">
               {syncLabel}
             </span>
           ) : null}
           {notice ? (
-            <span className="rounded-md bg-secondary px-2 py-1 text-2xs text-foreground">
+            <span className="rounded-md bg-secondary px-2.5 py-1 text-xs text-foreground">
               {notice}
             </span>
           ) : null}
-          <Button size="xs" variant="outline" onClick={handleExport} title="Export JSON">
-            <DownloadIcon className="size-3.5" />
+          <Button size="sm" variant="outline" onClick={handleExport} title="Export JSON">
+            <DownloadIcon className="size-4" />
             Export
           </Button>
           <Button
-            size="xs"
+            size="sm"
             variant="outline"
             onClick={() => fileInputRef.current?.click()}
             title="Import JSON"
           >
-            <UploadIcon className="size-3.5" />
+            <UploadIcon className="size-4" />
             Import
           </Button>
           <input
@@ -410,8 +410,8 @@ export function UsageBillingSection({
               e.currentTarget.value = "";
             }}
           />
-          <Button size="xs" onClick={() => setDraft(createDraftFromPlan())}>
-            <PlusIcon className="size-3.5" />
+          <Button size="sm" onClick={() => setDraft(createDraftFromPlan())}>
+            <PlusIcon className="size-4" />
             Add plan
           </Button>
         </div>
@@ -419,7 +419,7 @@ export function UsageBillingSection({
 
       {/* Filter pills */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ["all", `All (${plans.length})`],
@@ -433,7 +433,7 @@ export function UsageBillingSection({
               type="button"
               onClick={() => setFilter(key)}
               className={cn(
-                "cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                "cursor-pointer rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
                 filter === key
                   ? "border-border bg-secondary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",
@@ -443,8 +443,8 @@ export function UsageBillingSection({
             </button>
           ))}
         </div>
-        <span className="text-2xs text-muted-foreground">
-          Sorted by nearest renewal · Agent CLI: ~/.t3/billing-plans/plans.json
+        <span className="text-xs text-muted-foreground">
+          Sorted by nearest renewal · ~/.t3/billing-plans/plans.json
         </span>
       </div>
 
@@ -468,8 +468,8 @@ export function UsageBillingSection({
         return (
           <section key={provider} className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <span className="inline-flex size-5 items-center justify-center rounded-md border bg-secondary text-2xs font-semibold">
+              <h2 className="flex items-center gap-2.5 text-base font-semibold text-foreground">
+                <span className="inline-flex size-6 items-center justify-center rounded-md border bg-secondary text-xs font-semibold">
                   {providerInitials(displayName)}
                 </span>
                 {displayName}
@@ -513,20 +513,20 @@ export function UsageBillingSection({
                 <div
                   key={plan.id}
                   className={cn(
-                    "flex flex-col gap-3 rounded-xl border bg-card/40 p-4",
+                    "flex flex-col gap-3.5 rounded-xl border bg-card/40 p-5",
                     plan.status === "canceled" && "opacity-75",
                   )}
                 >
-                  <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[190px_1fr]">
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[210px_1fr]">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
                         <span className="font-medium text-foreground">{plan.planName}</span>
                         {plan.accountLabel ? <span>· {plan.accountLabel}</span> : null}
                       </div>
                       <div className="flex items-baseline gap-1.5 tabular-nums">
                         <span
                           className={cn(
-                            "text-2xl leading-tight font-semibold tracking-tight",
+                            "text-3xl leading-tight font-semibold tracking-tight",
                             urgent
                               ? "text-destructive"
                               : soon
@@ -538,16 +538,16 @@ export function UsageBillingSection({
                         >
                           {countdownText}
                         </span>
-                        <span className="text-xs text-muted-foreground">{countdownUnit}</span>
+                        <span className="text-sm text-muted-foreground">{countdownUnit}</span>
                       </div>
-                      <div className="text-2xs text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {plan.status === "canceled" ? "Ends" : "Renews"} {formatFullDate(effDate)}
                       </div>
                     </div>
 
                     {/* Hatched progress bar matching UsageLimits */}
                     <div
-                      className="relative flex h-8 items-center overflow-hidden rounded-lg border"
+                      className="relative flex h-9 items-center overflow-hidden rounded-lg border"
                       style={{
                         backgroundImage:
                           "repeating-linear-gradient(-45deg, rgba(128,128,128,0.12) 0px, rgba(128,128,128,0.12) 2px, transparent 2px, transparent 7px)",
@@ -557,55 +557,55 @@ export function UsageBillingSection({
                         className="h-full rounded-l-md transition-all"
                         style={{ width: `${Math.max(4, progress)}%`, ...barFillStyle }}
                       />
-                      <span className="pointer-events-none absolute start-2.5 text-2xs font-medium text-foreground">
+                      <span className="pointer-events-none absolute start-3 text-xs font-medium text-foreground">
                         {plan.status === "canceled"
                           ? "Canceled · Final cycle"
                           : `Cycle ${progress}%`}
                       </span>
-                      <span className="pointer-events-none absolute end-1.5 rounded border bg-card/90 px-2 py-0.5 text-2xs font-medium text-foreground tabular-nums">
+                      <span className="pointer-events-none absolute end-2 rounded border bg-card/90 px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums">
                         ↻ {formatShortDate(effDate)}
                       </span>
                     </div>
                   </div>
 
                   {/* Metadata & Actions row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground">
                       {plan.paymentCard ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border bg-secondary/70 px-2 py-0.5 text-2xs font-medium text-foreground">
-                          <CreditCardIcon className="size-3 text-muted-foreground" />
+                        <span className="inline-flex items-center gap-1.5 rounded-md border bg-secondary/70 px-2.5 py-1 text-xs font-medium text-foreground">
+                          <CreditCardIcon className="size-3.5 text-muted-foreground" />
                           {plan.paymentCard}
                         </span>
                       ) : null}
                       {plan.price !== undefined ? (
-                        <span className="tabular-nums">
+                        <span className="text-xs font-medium text-foreground/90 tabular-nums">
                           {plan.currency === "VND"
                             ? `${plan.price.toLocaleString()}₫`
                             : `${plan.currency === "USD" ? "$" : `${plan.currency} `}${plan.price}`}
                           /{plan.cycle === "yearly" ? "yr" : plan.cycle === "custom" ? `${plan.cycleDays ?? 30}d` : "mo"}
                         </span>
                       ) : null}
-                      <span>Started {formatFullDate(plan.startDate)}</span>
+                      <span className="text-xs">Started {formatFullDate(plan.startDate)}</span>
                       {plan.notes ? (
-                        <span className="max-w-xs truncate text-foreground/80">· {plan.notes}</span>
+                        <span className="max-w-sm truncate text-xs text-foreground/80">· {plan.notes}</span>
                       ) : null}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {plan.billingUrl ? (
                         <Button
-                          size="xs"
+                          size="sm"
                           variant="outline"
                           onClick={() =>
                             window.open(plan.billingUrl, "_blank", "noopener,noreferrer")
                           }
                         >
                           Manage sub
-                          <ExternalLinkIcon className="size-3" />
+                          <ExternalLinkIcon className="size-3.5" />
                         </Button>
                       ) : null}
                       <Button
-                        size="xs"
+                        size="sm"
                         variant="ghost"
                         onClick={() => toggleStatus(plan.id)}
                         title={
@@ -614,15 +614,15 @@ export function UsageBillingSection({
                             : "Resume auto-renew tracking"
                         }
                       >
-                        <RotateCcwIcon className="size-3" />
+                        <RotateCcwIcon className="size-3.5" />
                         {plan.status === "active" ? "Mark canceled" : "Resume"}
                       </Button>
                       <Button
-                        size="xs"
+                        size="sm"
                         variant="ghost"
                         onClick={() => setDraft(createDraftFromPlan(plan))}
                       >
-                        <PencilIcon className="size-3" />
+                        <PencilIcon className="size-3.5" />
                         Edit
                       </Button>
                     </div>
@@ -636,34 +636,34 @@ export function UsageBillingSection({
 
       {/* Detected accounts from T3 Code not yet configured */}
       {unconfiguredAccounts.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <h3 className="px-0.5 text-xs font-medium text-muted-foreground">
+        <section className="flex flex-col gap-3">
+          <h3 className="px-0.5 text-sm font-medium text-muted-foreground">
             Detected in T3 Code (chưa đặt ngày gia hạn)
           </h3>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2.5">
             {unconfiguredAccounts.map((acct) => (
               <div
                 key={acct.key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-4 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3.5"
               >
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex size-5 items-center justify-center rounded-md border bg-secondary text-2xs font-semibold">
+                <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                  <span className="inline-flex size-6 items-center justify-center rounded-md border bg-secondary text-xs font-semibold">
                     {providerInitials(acct.providerLabel)}
                   </span>
                   <span className="font-medium text-foreground">{acct.providerLabel}</span>
                   {acct.accountLabel ? (
                     <span className="text-muted-foreground">· {acct.accountLabel}</span>
                   ) : null}
-                  <span className="rounded bg-secondary px-1.5 py-0.5 text-2xs text-muted-foreground">
+                  <span className="rounded bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
                     {acct.planName}
                   </span>
                 </div>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   onClick={() => setDraft(createDraftFromPlan(undefined, acct))}
                 >
-                  <PlusIcon className="size-3" />
+                  <PlusIcon className="size-3.5" />
                   Set renewal date
                 </Button>
               </div>
@@ -741,24 +741,24 @@ function PlanEditModal({
         role="dialog"
         aria-modal="true"
         aria-label={draft.isNew ? "Add billing plan" : "Edit billing plan"}
-        className="flex w-full max-w-lg flex-col gap-4 rounded-xl border bg-card p-5 shadow-xl"
+        className="flex w-full max-w-2xl flex-col gap-5 rounded-2xl border bg-card p-6 shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b pb-3">
+        <div className="flex items-center justify-between border-b pb-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="text-base font-semibold text-foreground">
               {draft.isNew ? "Add subscription plan" : `Edit · ${draft.providerLabel}`}
             </h3>
-            <p className="text-2xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Lưu đồng bộ với ~/.t3/billing-plans/plans.json
             </p>
           </div>
-          <Button size="icon-xs" variant="ghost" onClick={onClose} aria-label="Close">
+          <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close">
             <XIcon className="size-4" />
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Provider
             <select
               value={draft.provider}
@@ -772,7 +772,7 @@ function PlanEditModal({
                   ...(draft.isNew && preset ? { planName: preset.defaultPlan } : {}),
                 });
               }}
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             >
               {PROVIDER_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -782,69 +782,69 @@ function PlanEditModal({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Plan name
             <input
               type="text"
               value={draft.planName}
               onChange={(e) => update({ planName: e.target.value })}
               placeholder="ChatGPT Plus / Google AI Pro"
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Account / Email
             <input
               type="text"
               value={draft.accountLabel}
               onChange={(e) => update({ accountLabel: e.target.value })}
               placeholder="sonct_chat / email@..."
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Payment card / Method
             <input
               type="text"
               value={draft.paymentCard}
               onChange={(e) => update({ paymentCard: e.target.value })}
               placeholder="Visa **4242 / Apple Pay"
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Signup date
             <input
               type="date"
               value={draft.startDate}
               onChange={(e) => update({ startDate: e.target.value })}
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Next renewal / Expiry date
             <input
               type="date"
               value={draft.nextRenewalDate}
               onChange={(e) => update({ nextRenewalDate: e.target.value, nextTouched: true })}
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
 
-          <div className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Billing cycle
-            <div className="flex gap-1">
+            <div className="flex gap-1.5">
               {(["monthly", "yearly", "custom"] as const).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => update({ cycle: c })}
                   className={cn(
-                    "h-8 flex-1 cursor-pointer rounded-md border text-xs capitalize",
+                    "h-9 flex-1 cursor-pointer rounded-lg border text-sm capitalize",
                     draft.cycle === c
                       ? "border-foreground bg-secondary font-medium text-foreground"
                       : "bg-background text-muted-foreground",
@@ -856,7 +856,7 @@ function PlanEditModal({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             {draft.cycle === "custom" ? "Cycle days" : "Price (optional)"}
             {draft.cycle === "custom" ? (
               <input
@@ -865,10 +865,10 @@ function PlanEditModal({
                 max={3650}
                 value={draft.cycleDays}
                 onChange={(e) => update({ cycleDays: e.target.value })}
-                className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+                className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
               />
             ) : (
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 <input
                   type="number"
                   min={0}
@@ -876,12 +876,12 @@ function PlanEditModal({
                   value={draft.price}
                   onChange={(e) => update({ price: e.target.value })}
                   placeholder="20"
-                  className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2.5 text-xs text-foreground"
+                  className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm text-foreground"
                 />
                 <select
                   value={draft.currency}
                   onChange={(e) => update({ currency: e.target.value })}
-                  className="h-8 w-20 rounded-md border bg-background px-2 text-xs text-foreground"
+                  className="h-9 w-24 rounded-lg border bg-background px-2.5 text-sm text-foreground"
                 >
                   <option value="USD">USD</option>
                   <option value="VND">VND</option>
@@ -891,16 +891,16 @@ function PlanEditModal({
             )}
           </div>
 
-          <div className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Remind before
-            <div className="flex gap-1">
+            <div className="flex gap-1.5">
               {[3, 5, 7].map((days) => (
                 <button
                   key={days}
                   type="button"
                   onClick={() => update({ remindDaysBefore: days })}
                   className={cn(
-                    "h-8 flex-1 cursor-pointer rounded-md border text-xs",
+                    "h-9 flex-1 cursor-pointer rounded-lg border text-sm",
                     draft.remindDaysBefore === days
                       ? "border-foreground bg-secondary font-medium text-foreground"
                       : "bg-background text-muted-foreground",
@@ -912,9 +912,9 @@ function PlanEditModal({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground">
+          <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Status
-            <div className="flex gap-1">
+            <div className="flex gap-1.5">
               {(
                 [
                   ["active", "Auto-renew"],
@@ -926,7 +926,7 @@ function PlanEditModal({
                   type="button"
                   onClick={() => update({ status: st })}
                   className={cn(
-                    "h-8 flex-1 cursor-pointer rounded-md border text-xs",
+                    "h-9 flex-1 cursor-pointer rounded-lg border text-sm",
                     draft.status === st
                       ? "border-foreground bg-secondary font-medium text-foreground"
                       : "bg-background text-muted-foreground",
@@ -938,43 +938,43 @@ function PlanEditModal({
             </div>
           </div>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground sm:col-span-2">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
             Subscription / Billing URL
             <input
               type="url"
               value={draft.billingUrl}
               onChange={(e) => update({ billingUrl: e.target.value })}
               placeholder="https://chatgpt.com/#settings/Subscription"
-              className="h-8 rounded-md border bg-background px-2.5 font-mono text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 font-mono text-sm text-foreground"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-2xs font-medium text-muted-foreground sm:col-span-2">
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground sm:col-span-2">
             Notes
             <input
               type="text"
               value={draft.notes}
               onChange={(e) => update({ notes: e.target.value })}
               placeholder="Hủy trước 24/12 nếu ít dùng..."
-              className="h-8 rounded-md border bg-background px-2.5 text-xs text-foreground"
+              className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             />
           </label>
         </div>
 
-        <div className="flex items-center justify-between border-t pt-3">
+        <div className="flex items-center justify-between border-t pt-4">
           {onDelete ? (
-            <Button size="xs" variant="ghost" className="text-destructive" onClick={onDelete}>
-              <Trash2Icon className="size-3.5" />
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete}>
+              <Trash2Icon className="size-4" />
               Delete
             </Button>
           ) : (
             <span />
           )}
           <div className="flex items-center gap-2">
-            <Button size="xs" variant="outline" onClick={onClose}>
+            <Button size="sm" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button size="xs" onClick={onSave}>
+            <Button size="sm" onClick={onSave}>
               Save plan
             </Button>
           </div>
