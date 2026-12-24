@@ -157,6 +157,11 @@ export function useBillingPlanSync() {
           const saved = await request(
             JSON.stringify({ revision: snapshot.revision, upsert, remove }),
           );
+          if (saved.status === 403) {
+            token = "";
+            pending = true;
+            return;
+          }
           if (saved.status === 409) {
             pending = true;
             return;

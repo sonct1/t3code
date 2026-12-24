@@ -29,10 +29,12 @@ import {
   formatFullDate,
   formatShortDate,
   isPlanRenewingSoon,
+  isValidHttpUrl,
+  normalizeBillingPlans,
   parseBillingPlansJson,
   PROVIDER_PRESETS,
-  sanitizePlanId,
   todayIsoDate,
+  uniquePlanId,
   type BillingCycle,
   type BillingPlan,
   type BillingStatus,
@@ -129,9 +131,8 @@ function createDraftFromPlan(plan?: BillingPlan, seed?: Partial<DetectedAccount>
   const nextRenewalDate =
     seed?.suggestedRenewalDate ?? computeNextRenewalDate(startDate, "monthly");
   const accountLabel = seed?.accountLabel ?? "";
-  const idSeed = accountLabel ? `${provider}-${accountLabel}` : `${provider}-${preset?.defaultPlan ?? "plan"}`;
   return {
-    id: sanitizePlanId(idSeed),
+    id: "",
     isNew: true,
     provider,
     providerLabel: seed?.providerLabel ?? preset?.label ?? providerDisplayName(provider),
@@ -171,6 +172,7 @@ export function UsageBillingSection({
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const [filter, setFilter] = useState<FilterKind>("all");
   const [draft, setDraft] = useState<PlanDraft | null>(null);
+  const [modalError, setModalError] = useState<string>("");
   const [notice, setNotice] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -231,9 +233,13 @@ export function UsageBillingSection({
     return out;
   }, [presentations, selectedEnvironmentIds, hiddenProviderIds]);
 
+  const providerFilteredPlans = useMemo(
+    () => plans.filter((p) => !hiddenProviderIds.has(p.provider)),
+    [plans, hiddenProviderIds],
+  );
+
   const visiblePlans = useMemo(() => {
-    return plans
-      .filter((p) => !hiddenProviderIds.has(p.provider))
+    return providerFilteredPlans
       .filter((p) => {
         if (filter === "soon") return isPlanRenewingSoon(p, now);
         if (filter === "active") return p.status === "active";
@@ -244,7 +250,7 @@ export function UsageBillingSection({
         if (a.status !== b.status) return a.status === "active" ? -1 : 1;
         return effectiveRenewalDate(a, now).localeCompare(effectiveRenewalDate(b, now));
       });
-  }, [plans, hiddenProviderIds, filter, now]);
+  }, [providerFilteredPlans, filter, now]);
 
   const unconfiguredAccounts = useMemo(() => {
     if (filter === "soon" || filter === "canceled") return [];
@@ -267,14 +273,14 @@ export function UsageBillingSection({
     return [...map.entries()];
   }, [visiblePlans]);
 
-  const renewingSoonCount = countRenewingSoon(plans, now);
-  const activeCount = plans.filter((p) => p.status === "active").length;
-  const canceledCount = plans.filter((p) => p.status === "canceled").length;
+  const renewingSoonCount = countRenewingSoon(providerFilteredPlans, now);
+  const activeCount = providerFilteredPlans.filter((p) => p.status === "active").length;
+  const canceledCount = providerFilteredPlans.filter((p) => p.status === "canceled").length;
 
   const monthlyUsdTotal = useMemo(() => {
     let total = 0;
     let hasPrice = false;
-    for (const p of plans) {
+    for (const p of providerFilteredPlans) {
       if (p.status !== "active" || p.price === undefined) continue;
       if ((p.currency ?? "USD") !== "USD") continue;
       hasPrice = true;
@@ -283,7 +289,7 @@ export function UsageBillingSection({
       else total += p.price;
     }
     return hasPrice ? Math.round(total * 100) / 100 : null;
-  }, [plans]);
+  }, [providerFilteredPlans]);
 
   const handleExport = () => {
     const json = exportBillingPlansJson(plans);
@@ -301,8 +307,9 @@ export function UsageBillingSection({
     try {
       const text = await file.text();
       const imported = parseBillingPlansJson(text);
-      setPlans(imported);
-      setNotice(`Imported ${imported.length} plan(s)`);
+      const merged = normalizeBillingPlans([...plans, ...imported]);
+      setPlans(merged);
+      setNotice(`Imported & merged ${imported.length} plan(s)`);
     } catch {
       setNotice("Invalid JSON file");
     }
@@ -311,12 +318,28 @@ export function UsageBillingSection({
   const handleSaveDraft = () => {
     if (!draft) return;
     if (!draft.planName.trim()) {
-      setNotice("Plan name is required");
+      setModalError("Plan name is required.");
+      return;
+    }
+    const rawUrl = draft.billingUrl.trim();
+    if (rawUrl && !isValidHttpUrl(rawUrl)) {
+      setModalError("Subscription URL must be a valid http:// or https:// URL.");
       return;
     }
     const parsedPrice = draft.price.trim() ? Number(draft.price.trim()) : undefined;
+    if (parsedPrice !== undefined && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
+      setModalError("Price must be a valid non-negative number.");
+      return;
+    }
+    const existingIds = new Set(plans.map((p) => p.id));
+    const finalId = draft.isNew
+      ? uniquePlanId(
+          `${draft.provider}-${draft.accountLabel.trim() || draft.planName.trim()}`,
+          existingIds,
+        )
+      : draft.id;
     const saved = upsertPlan({
-      id: draft.isNew ? sanitizePlanId(draft.id || `${draft.provider}-${draft.accountLabel || draft.planName}`) : draft.id,
+      id: finalId,
       provider: draft.provider,
       providerLabel: draft.providerLabel.trim() || providerDisplayName(draft.provider),
       planName: draft.planName.trim(),
@@ -328,13 +351,14 @@ export function UsageBillingSection({
       ...(draft.accountLabel.trim() ? { accountLabel: draft.accountLabel.trim() } : {}),
       ...(draft.cycle === "custom" ? { cycleDays: Math.max(1, Number(draft.cycleDays) || 30) } : {}),
       ...(draft.paymentCard.trim() ? { paymentCard: draft.paymentCard.trim() } : {}),
-      ...(parsedPrice !== undefined && Number.isFinite(parsedPrice) && parsedPrice >= 0
+      ...(parsedPrice !== undefined
         ? { price: parsedPrice, currency: draft.currency.trim() || "USD" }
         : {}),
-      ...(draft.billingUrl.trim() ? { billingUrl: draft.billingUrl.trim() } : {}),
+      ...(rawUrl ? { billingUrl: rawUrl } : {}),
       ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
     });
     if (saved) {
+      setModalError("");
       setDraft(null);
       setNotice(`Saved ${saved.providerLabel ?? saved.provider} · ${saved.planName}`);
     }
@@ -422,7 +446,7 @@ export function UsageBillingSection({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              ["all", `All (${plans.length})`],
+              ["all", `All (${providerFilteredPlans.length})`],
               ["soon", `Renewing soon (${renewingSoonCount})`],
               ["active", `Auto-renew (${activeCount})`],
               ["canceled", `Canceled (${canceledCount})`],
@@ -592,13 +616,15 @@ export function UsageBillingSection({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {plan.billingUrl ? (
+                      {plan.billingUrl && isValidHttpUrl(plan.billingUrl) ? (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            window.open(plan.billingUrl, "_blank", "noopener,noreferrer")
-                          }
+                          onClick={() => {
+                            if (plan.billingUrl && isValidHttpUrl(plan.billingUrl)) {
+                              window.open(plan.billingUrl, "_blank", "noopener,noreferrer");
+                            }
+                          }}
                         >
                           Manage sub
                           <ExternalLinkIcon className="size-3.5" />
@@ -676,14 +702,22 @@ export function UsageBillingSection({
       {draft ? (
         <PlanEditModal
           draft={draft}
-          onChange={setDraft}
-          onClose={() => setDraft(null)}
+          error={modalError}
+          onChange={(next) => {
+            setModalError("");
+            setDraft(next);
+          }}
+          onClose={() => {
+            setModalError("");
+            setDraft(null);
+          }}
           onSave={handleSaveDraft}
           onDelete={
             draft.isNew
               ? undefined
               : () => {
                   removePlan(draft.id);
+                  setModalError("");
                   setDraft(null);
                   setNotice("Deleted plan");
                 }
@@ -696,21 +730,28 @@ export function UsageBillingSection({
 
 function PlanEditModal({
   draft,
+  error,
   onChange,
   onClose,
   onSave,
   onDelete,
 }: {
   readonly draft: PlanDraft;
+  readonly error: string;
   readonly onChange: (next: PlanDraft) => void;
   readonly onClose: () => void;
   readonly onSave: () => void;
   readonly onDelete?: (() => void) | undefined;
 }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
+    dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
@@ -738,10 +779,12 @@ function PlanEditModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={draft.isNew ? "Add billing plan" : "Edit billing plan"}
-        className="flex w-full max-w-2xl flex-col gap-5 rounded-2xl border bg-card p-6 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-5 overflow-y-auto rounded-2xl border bg-card p-6 shadow-2xl outline-none"
       >
         <div className="flex items-center justify-between border-b pb-3.5">
           <div>
@@ -757,23 +800,42 @@ function PlanEditModal({
           </Button>
         </div>
 
+        {error ? (
+          <div className="rounded-lg border border-destructive/40 bg-destructive-surface px-3 py-2 text-xs text-destructive">
+            {error}
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Provider
             <select
               value={draft.provider}
               onChange={(e) => {
-                const provider = e.target.value;
-                const preset = PROVIDER_PRESETS.find((p) => p.id === provider);
+                const nextProvider = e.target.value;
+                const preset = PROVIDER_PRESETS.find((p) => p.id === nextProvider);
+                const prevDefaultUrl = DEFAULT_BILLING_URLS[draft.provider] ?? "";
+                const shouldReplaceUrl =
+                  !draft.billingUrl.trim() || draft.billingUrl.trim() === prevDefaultUrl;
                 update({
-                  provider,
-                  providerLabel: preset?.label ?? providerDisplayName(provider),
-                  billingUrl: draft.billingUrl || DEFAULT_BILLING_URLS[provider] || "",
+                  provider: nextProvider,
+                  providerLabel:
+                    nextProvider === "custom"
+                      ? ""
+                      : (preset?.label ?? providerDisplayName(nextProvider)),
+                  ...(shouldReplaceUrl
+                    ? { billingUrl: DEFAULT_BILLING_URLS[nextProvider] ?? "" }
+                    : {}),
                   ...(draft.isNew && preset ? { planName: preset.defaultPlan } : {}),
                 });
               }}
               className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
             >
+              {!PROVIDER_PRESETS.some((p) => p.id === draft.provider) ? (
+                <option value={draft.provider}>
+                  {draft.providerLabel || draft.provider}
+                </option>
+              ) : null}
               {PROVIDER_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
@@ -781,6 +843,19 @@ function PlanEditModal({
               ))}
             </select>
           </label>
+
+          {draft.provider === "custom" ? (
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+              Provider name
+              <input
+                type="text"
+                value={draft.providerLabel}
+                onChange={(e) => update({ providerLabel: e.target.value })}
+                placeholder="GitHub Copilot / Perplexity..."
+                className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
+              />
+            </label>
+          ) : null}
 
           <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Plan name
@@ -857,8 +932,35 @@ function PlanEditModal({
           </div>
 
           <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-            {draft.cycle === "custom" ? "Cycle days" : "Price (optional)"}
-            {draft.cycle === "custom" ? (
+            Price (optional)
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={draft.price}
+                onChange={(e) => update({ price: e.target.value })}
+                placeholder="20"
+                className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm text-foreground"
+              />
+              <select
+                value={draft.currency}
+                onChange={(e) => update({ currency: e.target.value })}
+                className="h-9 w-24 rounded-lg border bg-background px-2.5 text-sm text-foreground"
+              >
+                {!["USD", "VND", "EUR"].includes(draft.currency) && draft.currency ? (
+                  <option value={draft.currency}>{draft.currency}</option>
+                ) : null}
+                <option value="USD">USD</option>
+                <option value="VND">VND</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </div>
+          </div>
+
+          {draft.cycle === "custom" ? (
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+              Cycle days
               <input
                 type="number"
                 min={1}
@@ -867,29 +969,8 @@ function PlanEditModal({
                 onChange={(e) => update({ cycleDays: e.target.value })}
                 className="h-9 rounded-lg border bg-background px-3 text-sm text-foreground"
               />
-            ) : (
-              <div className="flex gap-1.5">
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={draft.price}
-                  onChange={(e) => update({ price: e.target.value })}
-                  placeholder="20"
-                  className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm text-foreground"
-                />
-                <select
-                  value={draft.currency}
-                  onChange={(e) => update({ currency: e.target.value })}
-                  className="h-9 w-24 rounded-lg border bg-background px-2.5 text-sm text-foreground"
-                >
-                  <option value="USD">USD</option>
-                  <option value="VND">VND</option>
-                  <option value="EUR">EUR</option>
-                </select>
-              </div>
-            )}
-          </div>
+            </label>
+          ) : null}
 
           <div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
             Remind before

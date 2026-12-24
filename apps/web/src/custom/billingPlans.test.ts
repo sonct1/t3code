@@ -6,8 +6,10 @@ import {
   daysUntilIso,
   effectiveRenewalDate,
   exportBillingPlansJson,
+  isValidHttpUrl,
   normalizeBillingPlan,
   parseBillingPlansJson,
+  uniquePlanId,
   type BillingPlan,
 } from "./billingPlans";
 import { mergeBillingPlans } from "./billingPlanMerge";
@@ -15,14 +17,20 @@ import { mergeBillingPlans } from "./billingPlanMerge";
 const NOW = new Date(2026, 11, 24, 10, 0, 0).getTime(); // 2026-12-24
 
 describe("billingPlans", () => {
-  it("computes next monthly renewal date from startDate", () => {
+  it("computes next monthly renewal date without month-end drift and advances future start dates", () => {
     expect(computeNextRenewalDate("2026-09-26", "monthly", undefined, NOW)).toBe("2026-12-26");
-    expect(computeNextRenewalDate("2026-01-31", "monthly", undefined, new Date(2026, 1, 10).getTime())).toBe(
-      "2026-02-28",
-    );
+    // Jan 31 -> Feb 28 -> Mar 31 (no drift to Mar 28)
+    expect(
+      computeNextRenewalDate("2026-01-31", "monthly", undefined, new Date(2026, 1, 10).getTime()),
+    ).toBe("2026-02-28");
+    expect(
+      computeNextRenewalDate("2026-01-31", "monthly", undefined, new Date(2026, 2, 10).getTime()),
+    ).toBe("2026-03-31");
+    // Future start date still computes first renewal 1 cycle later
+    expect(computeNextRenewalDate("2027-01-10", "monthly", undefined, NOW)).toBe("2027-02-10");
   });
 
-  it("rolls past active renewal dates forward while keeping canceled dates fixed", () => {
+  it("rolls past active renewal dates forward without drift while keeping canceled dates fixed", () => {
     const active = normalizeBillingPlan({
       id: "codex-plus",
       provider: "codex",
@@ -38,9 +46,32 @@ describe("billingPlans", () => {
     expect(cycleProgressPercent(active, NOW)).toBeGreaterThan(85);
     expect(countRenewingSoon([active], NOW)).toBe(1);
 
+    const monthEnd = normalizeBillingPlan({
+      id: "end-of-month",
+      provider: "claude",
+      planName: "Claude Pro",
+      startDate: "2026-01-31",
+      nextRenewalDate: "2026-01-31",
+      cycle: "monthly",
+      status: "active",
+    })!;
+    expect(effectiveRenewalDate(monthEnd, new Date(2026, 2, 15).getTime())).toBe("2026-03-31");
+
     const canceled: BillingPlan = { ...active, status: "canceled" };
     expect(effectiveRenewalDate(canceled, NOW)).toBe("2026-11-26");
     expect(countRenewingSoon([canceled], NOW)).toBe(0);
+  });
+
+  it("deduplicates plan IDs and validates http/https URLs strictly", () => {
+    const existing = new Set(["codex-chatgpt-plus", "codex-chatgpt-plus-2"]);
+    expect(uniquePlanId("codex-chatgpt-plus", existing)).toBe("codex-chatgpt-plus-3");
+    expect(uniquePlanId("claude-pro", existing)).toBe("claude-pro");
+
+    expect(isValidHttpUrl("https://chatgpt.com/#settings/Subscription")).toBe(true);
+    expect(isValidHttpUrl("https://")).toBe(false);
+    expect(isValidHttpUrl("http://bad host/path")).toBe(false);
+    expect(isValidHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isValidHttpUrl("claude.ai/settings/billing")).toBe(false);
   });
 
   it("round-trips JSON with paymentCard and billingUrl", () => {
@@ -66,7 +97,7 @@ describe("billingPlans", () => {
     expect(parsed[0]?.billingUrl).toBe("https://claude.ai/settings/billing");
   });
 
-  it("merges local and remote billing plans cleanly", () => {
+  it("merges local and remote billing plans cleanly across timezone offsets", () => {
     const base = [
       normalizeBillingPlan({
         id: "codex-plus",
@@ -78,26 +109,16 @@ describe("billingPlans", () => {
         status: "active",
       })!,
     ];
-    const remoteAdded = [
-      ...base,
-      normalizeBillingPlan({
-        id: "claude-pro",
-        provider: "claude",
-        planName: "Claude Pro",
-        startDate: "2026-10-29",
-        nextRenewalDate: "2026-12-29",
-        cycle: "monthly",
-        paymentCard: "Visa **4242",
-        status: "active",
-      })!,
+    // 2026-12-24T04:00:00Z (04:00 UTC) is LATER than 2026-12-24T10:00:00+07:00 (03:00 UTC)
+    const localOlder = [
+      { ...base[0]!, paymentCard: "Visa **1111", updatedAt: "2026-12-24T10:00:00+07:00" },
     ];
-    const localEdited = [
-      { ...base[0]!, paymentCard: "Visa **1111", updatedAt: "2026-12-24T10:00:00Z" },
+    const remoteNewer = [
+      { ...base[0]!, paymentCard: "Visa **9999", updatedAt: "2026-12-24T04:00:00Z" },
     ];
-    const merged = mergeBillingPlans(base, localEdited, remoteAdded);
-    expect(merged.result).toHaveLength(2);
-    expect(merged.upsert).toHaveLength(1);
-    expect(merged.upsert[0]?.id).toBe("codex-plus");
-    expect(merged.result.find((p) => p.id === "claude-pro")?.paymentCard).toBe("Visa **4242");
+    const merged = mergeBillingPlans(base, localOlder, remoteNewer);
+    expect(merged.result).toHaveLength(1);
+    expect(merged.result[0]?.paymentCard).toBe("Visa **9999");
+    expect(merged.upsert).toHaveLength(0);
   });
 });

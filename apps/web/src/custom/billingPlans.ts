@@ -86,18 +86,40 @@ export function addMonthsLocal(date: Date, months: number): Date {
   return new Date(targetYear, targetMonth, Math.min(date.getDate(), lastDay));
 }
 
+export function isValidHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function uniquePlanId(base: string, existingIds: ReadonlySet<string>): string {
+  const slug = sanitizePlanId(base);
+  if (!existingIds.has(slug)) return slug;
+  for (let n = 2; n < 1000; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = `${slug.slice(0, 120 - suffix.length)}${suffix}`;
+    if (!existingIds.has(candidate)) return candidate;
+  }
+  return sanitizePlanId(`${slug.slice(0, 100)}-${Date.now().toString(36)}`);
+}
+
 export function stepRenewalDate(
-  date: Date,
+  anchor: Date,
   cycle: BillingCycle,
   cycleDays?: number,
-  direction: 1 | -1 = 1,
+  steps = 1,
 ): Date {
-  if (cycle === "yearly") return addMonthsLocal(date, 12 * direction);
+  if (cycle === "yearly") return addMonthsLocal(anchor, 12 * steps);
   if (cycle === "custom") {
     const days = Math.max(1, Math.min(3650, Math.round(cycleDays ?? 30)));
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days * direction);
+    return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + days * steps);
   }
-  return addMonthsLocal(date, direction);
+  return addMonthsLocal(anchor, steps);
 }
 
 export function computeNextRenewalDate(
@@ -106,33 +128,31 @@ export function computeNextRenewalDate(
   cycleDays?: number,
   now = Date.now(),
 ): string {
-  const start = parseLocalDate(startIso);
-  if (!start) return todayIsoDate(now);
+  const anchor = parseLocalDate(startIso);
+  if (!anchor) return todayIsoDate(now);
   const ref = parseLocalDate(todayIsoDate(now)) ?? new Date(now);
-  let cursor = start;
-  let guard = 0;
-  while (cursor.getTime() < ref.getTime() && guard < 600) {
-    cursor = stepRenewalDate(cursor, cycle, cycleDays, 1);
-    guard += 1;
+  let k = 1;
+  let candidate = stepRenewalDate(anchor, cycle, cycleDays, k);
+  while (candidate.getTime() < ref.getTime() && k < 600) {
+    k += 1;
+    candidate = stepRenewalDate(anchor, cycle, cycleDays, k);
   }
-  if (cursor.getTime() === start.getTime() && cursor.getTime() <= ref.getTime()) {
-    cursor = stepRenewalDate(cursor, cycle, cycleDays, 1);
-  }
-  return formatLocalIso(cursor);
+  return formatLocalIso(candidate);
 }
 
 export function effectiveRenewalDate(plan: BillingPlan, now = Date.now()): string {
   if (plan.status !== "active") return plan.nextRenewalDate;
-  const next = parseLocalDate(plan.nextRenewalDate);
+  const anchor = parseLocalDate(plan.nextRenewalDate);
   const ref = parseLocalDate(todayIsoDate(now));
-  if (!next || !ref) return plan.nextRenewalDate;
-  let cursor = next;
-  let guard = 0;
-  while (cursor.getTime() < ref.getTime() && guard < 600) {
-    cursor = stepRenewalDate(cursor, plan.cycle, plan.cycleDays, 1);
-    guard += 1;
+  if (!anchor || !ref) return plan.nextRenewalDate;
+  if (anchor.getTime() >= ref.getTime()) return formatLocalIso(anchor);
+  let k = 1;
+  let candidate = stepRenewalDate(anchor, plan.cycle, plan.cycleDays, k);
+  while (candidate.getTime() < ref.getTime() && k < 600) {
+    k += 1;
+    candidate = stepRenewalDate(anchor, plan.cycle, plan.cycleDays, k);
   }
-  return formatLocalIso(cursor);
+  return formatLocalIso(candidate);
 }
 
 export function daysUntilIso(iso: string, now = Date.now()): number {
@@ -235,7 +255,7 @@ export function normalizeBillingPlan(raw: Partial<BillingPlan>): BillingPlan | n
   } else if (typeof raw.currency === "string" && raw.currency.trim()) {
     plan.currency = raw.currency.trim().toUpperCase().slice(0, 8);
   }
-  if (typeof raw.billingUrl === "string" && /^https?:\/\//i.test(raw.billingUrl.trim())) {
+  if (typeof raw.billingUrl === "string" && isValidHttpUrl(raw.billingUrl)) {
     plan.billingUrl = raw.billingUrl.trim();
   }
   if (typeof raw.notes === "string" && raw.notes.trim()) {

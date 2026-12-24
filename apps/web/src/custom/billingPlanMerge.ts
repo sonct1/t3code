@@ -70,10 +70,12 @@ export function mergeBillingPlans(
       if (r) result.push(r);
       continue;
     }
-    // Both changed: prefer whichever has a newer updatedAt, defaulting to remote.
+    // Both changed: prefer whichever has a newer parsed timestamp, defaulting to remote.
     if (l && r) {
+      const lTime = l.updatedAt ? Date.parse(l.updatedAt) : Number.NaN;
+      const rTime = r.updatedAt ? Date.parse(r.updatedAt) : Number.NaN;
       const winner =
-        l.updatedAt && r.updatedAt && l.updatedAt > r.updatedAt ? l : r;
+        Number.isFinite(lTime) && Number.isFinite(rTime) && lTime > rTime ? l : r;
       result.push(winner);
       if (winner === l && !same(l, r)) upsert.push(l);
     } else if (l) {
